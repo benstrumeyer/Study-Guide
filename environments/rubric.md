@@ -1,0 +1,38 @@
+# Environments — Local, Staging & Production Done Right — Self-Assessment Rubric (1–10)
+
+> Honest placement on the ladder tells you exactly which lesson to read next — and which habits to drop first.
+
+## How to use this rubric
+
+Read each level description and find the highest one that is **fully true of you today** — not aspirationally, not "I know what that means," but "this is how I actually work right now." That is your score. Most working engineers land between 3 and 6; anything above 7 is genuinely uncommon. The goal is not a high number — it is an accurate one, because the gap between your current level and the next is the exact thing to study.
+
+---
+
+## The Scale
+
+| Level | Label | What you actually do |
+|-------|-------|----------------------|
+| **1** | One environment | You have a single environment: production. You develop directly on the live server, run SQL against the live database, and test by refreshing the browser. Bugs reach users immediately. There is no safety net between a keystroke and a customer impact. You may not yet have a mental model of why multiple environments are needed. |
+| **2** | Local exists, prod is still the ground truth | You do some work locally, but it is unreliable. Your local setup drifts from production constantly — different Node version, missing env vars, a service you can't run locally so you skip it. When something works locally but not in prod you accept that as normal. Deployments are manual (copy files via FTP, SSH in and `git pull`). Secrets are copy-pasted into shell sessions or hardcoded in files. There is no staging. |
+| **3** | Basic staging, but it is mostly cosmetic | You have a staging server. In practice it runs a different version of the database schema, has stale data from six months ago, and half the external integrations point at production endpoints. You deploy to staging by running the same manual steps as prod. Team members rarely use it because it "doesn't work the same." Config differences between staging and prod are managed by hand and undocumented. Environment differences produce surprises on every release. |
+| **4** | Same artifact, injected config | You understand the core principle: **build once, deploy everywhere**. Your CI pipeline produces one artifact (Docker image, compiled binary, zip) and you inject environment-specific configuration via environment variables at runtime — no per-environment rebuilds. Secrets are no longer in source code; they are in a secrets manager or at minimum in CI secrets. You can describe which config keys change per environment and where they live. You are beginning to read the sibling guide *secrets-management*. |
+| **5** | A working three-tier ladder with documented gates | You maintain local → staging → production as real, distinct environments. Each environment has a purpose you can articulate: local for fast iteration, staging for integration verification, prod for customers. Promotion follows a written (even if lightweight) process — staging must pass before prod. Environment variables are tracked in a `.env.example` committed to the repo. Your local dev environment runs the same backing services (database, cache, queue) via Docker Compose so that "works on my machine" incidents are rare. You have read *L02-the-environment-ladder* and *L05-local-dev-environments*. |
+| **6** | Parity is actively managed | You treat environment drift as a bug, not an inconvenience. You pin tool versions (Node, Python, Go) the same way you pin library versions, using `.tool-versions`, `.nvmrc`, or a devcontainer spec. Your staging environment uses the same container image as production — not a separate Dockerfile. You periodically scrub staging config against prod config to catch missing keys. Database migrations are tested against a schema dump from prod before being promoted. You have read *L03-environment-parity* and are actively applying it. |
+| **7** | Ephemeral / preview environments on demand | Pull requests spin up isolated, short-lived environments automatically — either via your platform (Vercel preview deployments, Railway PR envs, Render preview) or via your own IaC templates. Each preview env gets its own subdomain, its own database seeded from a sanitised snapshot, and is torn down when the PR closes. You use feature flags (covered in *release-management*) to ship dark features to prod without a separate environment. You can explain when an ephemeral env is the right tool and when shared staging is. |
+| **8** | Data strategy is explicit per environment | You have a written policy for data at every rung. Production data never appears in local or staging without anonymisation. Staging has a realistic, regularly refreshed data set that was generated from a prod snapshot with PII scrubbed (a script exists and runs on a schedule). Seed scripts and fixture factories are first-class code, reviewed and maintained. You can restore staging to a known-good state in under 10 minutes. You have read *L08-data-across-environments* and the data hygiene practices are team habit, not individual discipline. |
+| **9** | Isolation and access control are enforced by policy | Environment boundaries are enforced structurally, not by convention. Separate AWS accounts (or GCP projects, Azure subscriptions) ensure a prod credential cannot reach staging resources even if leaked. IAM roles follow least-privilege per environment — a staging deploy key physically cannot write to prod. Blast radius from a misconfiguration in staging is bounded. Access to production is gated (break-glass procedures, audit logs). You have implemented the patterns in *L09-isolation-and-access* and can defend the threat model in an architecture review. |
+| **10** | Written environment strategy, IaC-provisioned, continuously evolved | You have authored or substantially shaped a written **environment strategy document** — covering the full topology, the rationale for each rung, the promotion gates, data policies, access model, and the cost/complexity trade-offs made. Every environment is provisioned by IaC (Terraform, Pulumi, CDK — see *terraform* sibling guide) so that creating a new environment is a parameter change, not a wiki page and three Slack threads. The strategy is versioned, reviewed when the architecture changes, and onboards new engineers without tribal knowledge. You can teach the discipline end-to-end. |
+
+---
+
+## Scoring guide
+
+**1–3 — Foundational gaps.** The basics are not yet in place. Start at *L01-why-environments-exist* and *L02-the-environment-ladder*. The highest-leverage move is establishing a real staging environment and stopping the habit of testing in prod.
+
+**4–5 — Solid foundation, rough edges.** You have the right mental model but execution has drift. Focus on *L03-environment-parity* and *L05-local-dev-environments*. The goal is making the ladder reliable enough that teammates trust and use it.
+
+**6–7 — Competent practitioner.** You are doing this well. The next gains come from automation: ephemeral preview envs (*L06-staging-that-catches-bugs*, *L07-promoting-across-environments*) and tightening data safety (*L08-data-across-environments*).
+
+**8–9 — Advanced.** You handle the hard cases. Study *L09-isolation-and-access* if you have not already locked down cross-environment credentials, and read the *secrets-management* sibling guide if secrets rotation is still manual.
+
+**10 — Architect level.** The work now is documentation, teaching, and evolving the strategy as the system grows. Read *L10-environment-strategy* as a checklist against your existing document, and cross-reference *cicd-pipelines*, *kubernetes*, and *slos-and-alerting* for the adjacent disciplines that your environment strategy must account for.
