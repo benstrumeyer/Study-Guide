@@ -1,0 +1,13 @@
+# Testing Async & Distributed Systems — Concepts (the route up)
+
+1. **sampling-vs-proof** — Start here: internalize that a passing async/distributed test is one sample drawn from a combinatorial interleaving/ordering space, not a proof that every ordering is correct. Everything else in this guide exists to shrink the gap between "sampled once" and "verified."
+2. **controllable-time** — Replace "freeze now" with an advanceable virtual clock so timeouts, backoff, retries, and TTL expiry can be fast-forwarded through instantly instead of waited out in real time.
+3. **race-provocation** — Stop hoping a suspected-bad thread or goroutine interleaving shows up in CI by accident; deliberately force it with injected sync points, then confirm both the provocation and the fix with race-detector tooling and stress/soak runs.
+4. **delivery-semantics-under-test** — Build a fault-injecting fake broker that reorders, duplicates, and drops messages on command, and use it to prove a consumer's idempotency and ordering handling actually holds rather than merely looking correct on the happy path.
+5. **convergence-testing** — Replace "sleep and hope it replicated" with bounded poll-until-converged assertions, then extend the same discipline to conflict resolution and session guarantees like read-your-writes.
+6. **network-fault-injection-in-ci** — Bring fault injection down from production chaos experiments into the integration-test layer, using fault-injecting proxies to simulate partitions and latency safely and repeatably in CI.
+7. **realtime-connection-lifecycle-testing** — Apply everything so far to a live domain: simulate multiple streaming clients to test reconnection/resume, backpressure under a slow consumer, and ordering across fan-out.
+8. **deterministic-simulation-testing** — Go further still — run the whole system against a seeded, simulated network/disk/clock substrate so cluster behavior under faults becomes bit-for-bit reproducible and exhaustively fuzzable.
+9. **correctness-verification** — Stop asking "does it seem to work" and start recording real operation histories under an active fault schedule, then check them against a named consistency model with a linearizability checker, Jepsen-style.
+10. **testability-by-construction** — Turn the lesson into a platform convention: injectable clock, network, ID, and random sources become the default for every service from day one, not a retrofit bolted on after the first outage.
+11. **flaky-by-nature-ci-policy** — Finish at the top: set stability gates, seed-replay requirements, and quarantine rules for a class of test that is probabilistic by design, distinguishing that from ordinary flaky-by-bug tests that just need fixing.

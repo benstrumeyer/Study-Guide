@@ -1,0 +1,14 @@
+# Concepts Ladder: PKI & Certificate Lifecycle Management
+
+The route up, one rung at a time.
+
+1. **X.509 certificate anatomy and the public/private keypair it binds.** A certificate is a signed data structure binding a public key to an identity; understanding its fields (subject, issuer, validity window, SAN, signature) is the prerequisite for everything else in PKI.
+2. **Chains of trust: root CA, intermediate CA, leaf certificate, and OS/browser trust stores.** No certificate is trusted in isolation — it's trusted because a chain of signatures connects it back to a root that your OS, browser, or runtime already trusts, with roots kept offline and intermediates doing the day-to-day signing.
+3. **CSR generation and the DV/OV/EV issuance flow.** Before a CA signs a public key, the requester generates a keypair and CSR and proves control over what's being certified, at increasing levels of vetting from domain-only up to full organizational identity.
+4. **TLS handshake certificate validation: hostname/SAN matching, validity window, chain building.** The padlock is the output of a specific validation checklist run during the handshake — matching the hostname against the SAN, checking the validity window, and building a chain to a trusted root.
+5. **Certificate lifetimes, renewal timing, and expiry as a recurring outage class.** Every certificate has a deadline, industry lifetimes keep shrinking, and renewal-timing discipline — not "it worked yesterday" — is what keeps expiry from becoming an outage.
+6. **Revocation mechanics: CRL, OCSP, OCSP stapling, and the shift toward short-lived certs.** CRLs and OCSP exist to say "this cert is no longer valid," but both have real scaling and reliability problems, which is why OCSP stapling and, increasingly, deliberately short-lived certs have become the practical answer.
+7. **ACME protocol and automated issuance (Let's Encrypt, challenge types).** ACME turns issuance and renewal into something a machine can run unattended, using domain-control challenges (HTTP-01, DNS-01, TLS-ALPN-01) instead of a human filling out a form.
+8. **mTLS and certificate-based service identity for zero-trust networking.** Flipping TLS around so the server also verifies the client's certificate turns a cert into a machine-verifiable identity card — the basis for zero-trust service-to-service auth.
+9. **Private CA architecture: root/intermediate separation, HSMs, CP/CPS governance.** Running your own CA is real infrastructure: an offline root, online issuing intermediates, HSM-protected keys, and a CP/CPS that governs who gets a certificate and how.
+10. **Architect-level judgment: build-vs-buy, incident response, and key-compromise handling.** At the top of the ladder, PKI becomes a standing risk-management decision — build vs. buy, how you respond to a cert-related outage, and exactly what you do the day a private key leaks.

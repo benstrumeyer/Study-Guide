@@ -1,0 +1,16 @@
+# Data Privacy & PII Lifecycle — The Route Up
+
+Twelve rungs from spotting a personal-data field to running an org-wide privacy program. Classification (rung 1) and data mapping (rung 2) are the lens every later rung applies; minimization and consent (rungs 3–4) constrain what's collected and kept in the first place; hygiene, de-identification, retention, and erasure (rungs 5–8) are the enforced mechanics that make policy real; access control and DSAR fulfillment (rungs 9–10) prove the mechanics work end-to-end for a real request; vendor governance and organizational governance (rungs 11–12) extend the whole discipline beyond your own systems into a managed program.
+
+1. **PII classification.** Direct identifiers, quasi-identifiers, and sensitive categories are three different risk tiers hiding in the same schema, and telling them apart is the prerequisite for every other rung.
+2. **Data mapping and inventory.** Once you can classify a field, the next question is where it actually lives and flows — across systems, caches, and vendors — because you can't protect or delete what you haven't traced.
+3. **Data minimization and purpose limitation.** Every field on the map should tie back to a stated purpose; collecting "just in case" data expands the blast radius of every later control.
+4. **Consent capture and lawful basis.** For data that depends on user permission, consent has to be modeled as versioned, auditable state — not a checkbox that's forgotten the moment signup completes.
+5. **PII hygiene in logs, traces, and telemetry.** Even a perfectly minimized, consented dataset leaks if redaction discipline isn't applied everywhere the data gets logged, traced, or reported on error.
+6. **De-identification techniques.** Tokenization, pseudonymization, and hashing vs encryption each trade off reversibility and risk differently, and choosing the wrong one for a field either over-protects (breaking utility) or under-protects (leaving it re-identifiable).
+7. **Retention policy and TTL enforcement.** A policy that says "delete after 90 days" is fiction until it's turned into an automated expiry mechanism running against real storage.
+8. **Right-to-erasure and cascading deletion.** Deleting a user for real means a dependency-ordered cascade across every system on the data map, without breaking referential integrity or legitimate audit needs.
+9. **Least-privilege access control and audit logging.** Restricting who can read PII, and proving every read after the fact, closes the gap between "we protect data" and "we can show exactly who touched it and why."
+10. **DSAR fulfillment.** Access, portability, rectification, and deletion requests are where every earlier rung — the map, de-identification, erasure, and access controls — gets orchestrated into one time-boxed workflow for a real person.
+11. **Third-party and vendor data governance.** The data map and every enforcement mechanism have to extend past your own systems to sub-processors, via DPAs and tracked cross-boundary data sharing.
+12. **Organizational privacy governance.** DPIA gates, privacy-by-design, breach response, and privacy-as-code enforcement are where classification, mapping, and every operational control fuse into one governed, org-wide program.
