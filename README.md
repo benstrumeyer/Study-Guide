@@ -2,7 +2,7 @@
 
 Deep, plain-English, laddered engineering reference guides. Most guides are a 10-rung ladder from beginner to mastery: a **rubric** (rate yourself 1-10), a **concepts** ladder (the route up), a **dictionary** (every term), and **10 lessons** in a consistent house style (Intuition / What's actually happening / The workflow / Produce the artifact / Pitfalls / Terms used / Going deeper). A handful are hands-on lab tracks (L01-L10 exercises).
 
-**231 guides** across 14 areas.
+**239 guides** across  areas.
 
 ## Roadmaps
 
@@ -40,6 +40,7 @@ Deep, plain-English, laddered engineering reference guides. Most guides are a 10
 ## Frontend
 
 - [Accessibility (a11y) by Design — Building Interfaces Everyone Can Operate, Designed In Not Bolted On](./accessibility/_index.md)
+- [Angular](./angular/_index.md)
 - [Browser Performance](./browser-performance/)
 - [CSS](./css/)
 - [D3.js — Data-Driven Documents](./d3/_index.md)
@@ -60,6 +61,7 @@ Deep, plain-English, laddered engineering reference guides. Most guides are a 10
 - [p5.js — Creative Coding](./p5js/_index.md)
 - [React Native — Cross-Platform Mobile](./react-native/_index.md)
 - [React — From Components to Architecture](./react/_index.md)
+- [SEO for Engineers](./seo-for-engineers/_index.md)
 - [Shadow DOM — Encapsulated Components](./shadow-dom/_index.md)
 - [Tables & Data Grids](./tables-and-data-grids/_index.md)
 - [TanStack — Query, Router, Table & the Headless Stack](./tanstack/_index.md)
@@ -96,6 +98,7 @@ Deep, plain-English, laddered engineering reference guides. Most guides are a 10
 - [Background Jobs & Idempotency — Work That Survives Being Retried](./background-jobs/_index.md)
 - [Billing & Subscriptions](./billing-and-subscriptions/_index.md)
 - [Caching & Invalidation — Speed Without Lying](./caching/_index.md)
+- [Content Management Systems](./content-management-systems/_index.md)
 - [Customer-Facing Integrations](./customer-facing-integrations/_index.md)
 - [Distributed Systems Fundamentals — When the Network Stops Being Invisible](./distributed-systems/_index.md)
 - [Domain-Driven Design & Bounded Contexts — Aligning Code to the Business](./domain-driven-design/_index.md)
@@ -116,6 +119,7 @@ Deep, plain-English, laddered engineering reference guides. Most guides are a 10
 - [Payments, Marketplaces & Payouts](./payments-marketplaces-payouts/_index.md)
 - [Permissions in Practice](./permissions-in-practice/_index.md)
 - [Rate Limiting & Quotas](./rate-limiting-and-quotas/_index.md)
+- [Razor Pages, MVC & MVVM in ASP.NET Core](./razor-pages-and-mvc/_index.md)
 - [Realtime Collaboration](./realtime-collaboration/_index.md)
 - [Resilience & Failure Handling — Building Systems That Survive](./resilience-failure-handling/_index.md)
 - [REST — Designing HTTP APIs](./rest/_index.md)
@@ -201,6 +205,7 @@ Deep, plain-English, laddered engineering reference guides. Most guides are a 10
 - [Jest — JavaScript Testing Framework](./jest/_index.md)
 - [Load & Performance Testing](./load-performance-testing/_index.md)
 - [Playwright — End-to-End Testing](./playwright/_index.md)
+- [Postman](./postman/_index.md)
 - [Property-Based & Fuzz Testing](./property-based-fuzz-testing/_index.md)
 - [Quality Assurance — Strategy, Process & Release Quality](./quality-assurance/_index.md)
 - [Test Data Management](./test-data-management/_index.md)
@@ -219,6 +224,7 @@ Deep, plain-English, laddered engineering reference guides. Most guides are a 10
 - [Data Protection — Encryption at Rest, in Transit, and in Use](./data-protection/_index.md)
 - [Defense in Depth — Securing Every Layer](./defense-in-depth/_index.md)
 - [Input Validation & Output Encoding](./input-validation-output-encoding/_index.md)
+- [Microsoft Entra External ID & CIAM](./entra-external-id-ciam/_index.md)
 - [OWASP Top 10 in Practice — Shipping the Fix](./owasp-top-10/_index.md)
 - [PKI & Certificate Lifecycle Management](./pki-certificate-management/_index.md)
 - [Privacy & Compliance Law for Engineers](./privacy-compliance-law/_index.md)
@@ -256,6 +262,7 @@ Deep, plain-English, laddered engineering reference guides. Most guides are a 10
 
 - [B2B / Enterprise UX Patterns — Designing for the Expert Daily User](./b2b-enterprise-ux/_index.md)
 - [Design for Engineers — Closing the Design-to-Code Gap When You Don't Have a Designer](./design-for-engineers/_index.md)
+- [Experimentation & A/B Testing](./experimentation-and-ab-testing/_index.md)
 - [Interaction Design & Microinteractions — Making an Interface Feel Alive](./interaction-design/_index.md)
 - [UI & Visual Design — The Craft That Makes a Screen Feel Right](./ui-visual-design/_index.md)
 - [UX Design Fundamentals — User-Centered Design for Engineers Who Make UX Calls](./ux-design-fundamentals/_index.md)
