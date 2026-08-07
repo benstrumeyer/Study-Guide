@@ -60,6 +60,20 @@ CloudFormation drift detection scans all resources in a stack, compares live pro
 
 The correct operational response to detected drift is not always "revert to template." Sometimes the manual change was correct and the template needs updating. The important discipline is that drift is *visible* and *acknowledged* — not silently accumulating.
 
+```mermaid
+flowchart TD
+    A[Template in version control] -->|deploy| B[Live AWS resources: IN_SYNC]
+    B -->|someone edits in console| C[Live state diverges from template]
+    C -->|detect-stack-drift| D{Compare live vs template}
+    D -->|no differences| B
+    D -->|DRIFTED| E[Choose a resolution]
+    E -->|revert the manual change| B
+    E -->|update the template to match| A
+    E -->|drift-aware change set reconciles it| A
+```
+
+**Drift is a gap that must be closed one of two ways — revert the console change or update the template — never left to accumulate silently.**
+
 ### The observability triad: metrics, logs, traces
 
 Observability is the property of a system that lets you answer questions about its internal state by examining its external outputs. The three canonical signal types each answer different questions:
@@ -69,6 +83,26 @@ Observability is the property of a system that lets you answer questions about i
 **Logs** answer "what exactly happened at this moment?" They are textual records of discrete events. CloudWatch Logs ingests log streams from EC2 (via the CloudWatch agent), Lambda (automatic), ECS, and many managed services. The critical modern discipline is **structured logging** — emitting logs as JSON rather than free-text strings so that CloudWatch Logs Insights can query them with SQL-like syntax and metric filters can extract numeric fields automatically.
 
 **Traces** answer "which path did this specific request take through my system, and where did it spend its time?" AWS X-Ray instruments requests at the entry point, propagates a trace ID through downstream service calls (Lambda invocations, HTTP calls, DynamoDB operations, SQS messages), and stitches the segments into a waterfall diagram. A trace shows you: this HTTP request arrived at the ALB, hit Lambda function A (12 ms), called DynamoDB (47 ms), called Lambda function B (8 ms), and returned in total 94 ms — with the DynamoDB call as the obvious bottleneck.
+
+```mermaid
+sequenceDiagram
+    participant Client
+    participant ALB
+    participant LambdaA as Lambda Function A
+    participant DynamoDB
+    participant LambdaB as Lambda Function B
+
+    Client->>ALB: HTTP request (trace ID injected)
+    ALB->>LambdaA: invoke (12 ms)
+    LambdaA->>DynamoDB: query (47 ms)
+    DynamoDB-->>LambdaA: result
+    LambdaA->>LambdaB: invoke (8 ms)
+    LambdaB-->>LambdaA: result
+    LambdaA-->>ALB: response
+    ALB-->>Client: 94 ms total
+```
+
+**X-Ray stitches every hop into one waterfall, making the DynamoDB call the obvious bottleneck in an otherwise opaque 94 ms request.**
 
 All three signals are necessary. Metrics tell you *that* p99 latency spiked. Logs tell you *which* requests errored. Traces tell you *where* in the call chain the time went.
 
@@ -128,6 +162,29 @@ Create a file `stack.yaml`. At minimum it must declare:
 - An Auto Scaling Group referencing the launch template and target group
 
 Tag every resource with at least `env`, `app`, and `managed-by: cloudformation`.
+
+```mermaid
+graph TD
+    Internet((Internet)) --> IGW[Internet Gateway]
+    IGW --- VPC
+
+    subgraph VPC["VPC 10.0.0.0/16"]
+        PS1[Public Subnet 1]
+        PS2[Public Subnet 2]
+        ALB[Application Load Balancer]
+        TG[Target Group]
+        ASG[Auto Scaling Group]
+    end
+
+    PS1 --- ALB
+    PS2 --- ALB
+    ALBSG["ALB Security Group (80/443 from 0.0.0.0/0)"] -.protects.-> ALB
+    InstSG["Instance Security Group (80 from ALB SG only)"] -.protects.-> ASG
+    ALB -->|forwards to| TG
+    TG -.registers.-> ASG
+```
+
+**Traffic enters through the Internet Gateway and is filtered by two layered security groups — instances are reachable only through the ALB, never directly from the internet.**
 
 ### Step 2 — Preview with a change set before first deploy
 

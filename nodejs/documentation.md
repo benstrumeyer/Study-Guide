@@ -18,6 +18,18 @@ Node's legacy style is error-first callbacks `(err, result) => …`. Modern Node
 
 libuv's loop runs ordered phases each tick: **timers** (`setTimeout`/`setInterval`), **pending callbacks**, **poll** (retrieve I/O, run I/O callbacks), **check** (`setImmediate`), and **close** callbacks. Two queues drain between phases: `process.nextTick` (highest priority, before promises) and the Promise microtask queue. Practical consequences: `setImmediate` fires after I/O in the same tick while `setTimeout(…,0)` waits for the timers phase; flooding `nextTick` can starve I/O.
 
+```mermaid
+flowchart TD
+    T["timers — setTimeout / setInterval"] --> PC["pending callbacks"]
+    PC --> POLL["poll — retrieve I/O, run I/O callbacks"]
+    POLL --> CHK["check — setImmediate"]
+    CHK --> CLS["close callbacks"]
+    CLS --> T
+    Q["between every phase:<br/>1. drain process.nextTick queue<br/>2. drain Promise microtask queue"] -.-> POLL
+```
+
+**Takeaway: the loop cycles timers → pending → poll → check → close, and the nextTick + microtask queues fully drain between every phase transition.**
+
 ## Core APIs
 
 Use the `node:` prefix for built-ins. Essentials: `fs`/`fs/promises` (files), `path` (cross-platform paths), `http`/`https` (servers and clients), `url`, `crypto`, `os`, `events` (the `EventEmitter` base for much of Node), and `Buffer` (fixed-length binary outside V8's heap — for bytes, encodings, and streams).

@@ -85,6 +85,16 @@ When you set rotation, the sprite rotates around its pivot. When you set positio
 
 Getting the pivot wrong is one of the most common beginner frustrations. A coin spinning in place looks fine with center pivot. A door hinging open looks fine with edge pivot. A character walking looks fine with bottom-center pivot. Mix these up and objects orbit strange invisible points or don't sit on surfaces correctly.
 
+```mermaid
+flowchart TD
+    Q{What is the sprite doing?}
+    Q -->|Spins in place — coin, gem, icon| P1["pivot = (0.5, 0.5) — center"]
+    Q -->|Hinges open — door, lever, chest lid| P2["pivot = edge nearest the hinge"]
+    Q -->|Stands on the ground — character, prop| P3["pivot = (0.5, 1.0) — bottom-center"]
+```
+
+**Pick the pivot from how the object moves, not by habit — the wrong pivot makes objects orbit invisible points or float off the ground.**
+
 ### Alpha Transparency
 
 PNG files support an alpha channel — a fourth value per pixel, 0 = fully transparent, 255 = fully opaque. When the GPU draws a sprite with transparent pixels over an existing background, it blends the colors together. This is the mechanism behind every sprite that is not a boring rectangle: the character outline is opaque, the space around the character is transparent, and the background shows through.
@@ -118,11 +128,34 @@ A common layer organization for a basic game:
 3. Foreground decorations (in front of characters)
 4. UI/HUD (top)
 
+```mermaid
+graph TD
+    A["1. Background tiles"] --> B["2. Ground-level objects & characters (y-sorted)"]
+    B --> C["3. Foreground decorations"]
+    C --> D["4. UI / HUD"]
+```
+
+**Each layer paints over the last, so later = higher z = visually on top.**
+
 ---
 
 ## The Workflow (copy this)
 
 This is the repeatable sequence you will follow every time you introduce a new sprite sheet into a project. Engine specifics vary, but the logical steps are universal.
+
+```mermaid
+flowchart TD
+    A["1. Prepare the asset"] --> B["2. Load the texture"]
+    B --> C["3. Describe the grid"]
+    C --> D["4. Compute a frame's source rect"]
+    D --> E["5. Create sprite, assign region"]
+    E --> F["6. Set the pivot"]
+    F --> G["7. Set the transform"]
+    G --> H["8. Draw it"]
+    H --> I["9. Verify visually"]
+```
+
+**Nine steps, same order every time — skipping or reordering one (e.g. drawing before the pivot is set) is where most bugs creep in.**
 
 **1. Prepare the asset**
 - Use a consistent cell size (e.g., 32×32 or 64×64 pixels). Document it.

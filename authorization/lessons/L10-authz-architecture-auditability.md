@@ -48,6 +48,15 @@ The architect's job is *deliberate blending*. You name, explicitly, which model 
 
 Each model has a designated enforcement path through the PDP. The PEP at each enforcement point knows which model to invoke. Decisions from all three models are written to the same audit log with the same structured format.
 
+```mermaid
+flowchart TD
+    A["Admin console actions"] -->|RBAC| PDP["Unified PDP"]
+    B["Document sharing"] -->|ReBAC| PDP
+    C["Data export"] -->|"RBAC + ABAC overlay"| PDP
+    PDP --> D["Single structured audit log"]
+```
+**Every concern keeps its own model but routes through one PDP, so every decision lands in the same audit trail.**
+
 ### Auditability designed in
 
 Auditability is not a feature you add after the authorization system is built. It is a constraint that shapes the design from the start. It has three components.
@@ -100,6 +109,17 @@ When you sit down to architect a system's authorization layer, you are answering
 - **Can you enumerate the full set of roles in a matrix an auditor can sign?** If the matrix is unmanageably large (role explosion), RBAC is being misused as a proxy for attribute logic — move those cases to ABAC.
 - **Are you storing one role-per-resource-instance?** That is a sign you are simulating ReBAC with RBAC — extract the relationships into a proper relationship store.
 - **Is the complexity of your ABAC policies making decisions unexplainable?** Factor out the object-graph portions into a ReBAC component with explicit relationship tuples.
+
+```mermaid
+flowchart TD
+    Start["New authorization concern"] --> Q1{"Primarily about job<br/>function or org role?"}
+    Q1 -->|Yes| RBAC["RBAC"]
+    Q1 -->|No| Q2{"Depends on runtime conditions:<br/>time, location, classification,<br/>account state?"}
+    Q2 -->|Yes| ABAC["ABAC"]
+    Q2 -->|No| Q3{"Access flows through an<br/>object graph or sharing<br/>hierarchy?"}
+    Q3 -->|Yes| ReBAC["ReBAC"]
+```
+**The three diagnostic questions, in order, are what actually pick the model — not preference.**
 
 The output of this analysis is not a single choice — it is a map: "concern X uses model Y, enforced at PEP Z, decided by PDP component W."
 

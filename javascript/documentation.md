@@ -42,6 +42,17 @@ Know the array toolkit cold: `map/filter/reduce`, `find/findIndex/some/every`, `
 
 JS is single-threaded with an event loop. The call stack runs to completion, then the runtime drains the **microtask queue** (Promise callbacks, `queueMicrotask`) fully, then takes **one macrotask** (timers, I/O, DOM events) and repeats. This is why a resolved Promise's `.then` runs before a `setTimeout(…, 0)`.
 
+```mermaid
+flowchart TD
+    A[Run call stack to completion] --> B{Microtask queue empty?}
+    B -- No --> C[Run next microtask<br/>Promise .then, queueMicrotask]
+    C --> B
+    B -- Yes --> D[Take ONE macrotask<br/>timer, I/O, DOM event]
+    D --> A
+```
+
+**Microtasks drain completely between every macrotask — so Promise callbacks always beat `setTimeout(…, 0)`.**
+
 Promises model a single future value with states pending → fulfilled/rejected. `async/await` is syntactic sugar over promises; `await` suspends the async function and schedules resumption as a microtask. Concurrency primitives: `Promise.all` (fail-fast, all results), `allSettled` (never rejects), `race` (first settle), `any` (first fulfillment). A common performance bug is awaiting in a loop sequentially when the calls are independent — collect promises and `await Promise.all`.
 
 ## Generators, iterators, and modules

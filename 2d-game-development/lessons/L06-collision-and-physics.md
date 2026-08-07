@@ -89,6 +89,17 @@ The industry solution is a two-phase pipeline:
 
 **Narrow phase** runs the precise shape test on the surviving candidate pairs from the broad phase.
 
+```mermaid
+flowchart TD
+    A["All object pairs (N objects)"] --> B["Broad phase\nspatial hash / SAP / BVH"]
+    B --> C["Candidate pairs\n(cheap culling)"]
+    C --> D["Narrow phase\nprecise AABB / circle / SAT test"]
+    D --> E["Confirmed overlaps"]
+    E --> F["Collision response"]
+```
+
+**The broad phase's only job is to cheaply throw out pairs that obviously aren't touching, so the expensive narrow-phase math only runs on the few pairs that might actually collide.**
+
 For a tile-based game at beginner-to-intermediate level you almost never need to think about broad phase explicitly — checking "which tiles are near the player" is already a spatial hash, just an obvious one. Build your tile collision by querying the few tiles in a small neighborhood of the player. Problem solved without a general spatial structure.
 
 ---
@@ -193,6 +204,14 @@ Physics engines distinguish three categories of body:
 
 In Unity 2D: `Rigidbody2D` with `bodyType` set to `Static`, `Dynamic`, or `Kinematic`. In Godot 4: `StaticBody2D`, `RigidBody2D`, `CharacterBody2D` (the modern kinematic). In Phaser with Matter.js: you set `isStatic: true` on static fixtures and control player bodies directly.
 
+| Body type | Moves? | Forces applied by engine? | Who sets velocity | Typical use |
+|---|---|---|---|---|
+| Static | No | No | N/A | Walls, floors, tiles |
+| Dynamic (rigidbody) | Yes | Yes (gravity, forces, collisions) | Engine | Crates, barrels, coins |
+| Kinematic | Yes | No | Your code | Player character, moving platform |
+
+**Static bodies never move, dynamic bodies are fully simulated, and kinematic bodies move under your direct control while still colliding correctly — which is why players are almost always kinematic.**
+
 ---
 
 ### Gravity
@@ -223,6 +242,16 @@ Use cases: checkpoints, damage zones, dialogue triggers, pickup radii, line-of-s
 The implementation is usually a boolean flag on the collider: `is_trigger = true` or `sensor = true`. The physics engine still tracks overlaps but skips the separation step.
 
 In Godot: `Area2D` with a `CollisionShape2D` child. You connect the `body_entered` signal. In Unity 2D: add a `Collider2D`, check "Is Trigger", connect `OnTriggerEnter2D`. In Phaser/Matter: set `isSensor: true` on the body and listen for the `collisionstart` event filtered by body pair.
+
+```mermaid
+stateDiagram-v2
+    [*] --> Inactive
+    Inactive --> Active: overlap begins\non_enter() fires
+    Active --> Active: still overlapping\n(no event)
+    Active --> Inactive: overlap ends\non_exit() fires
+```
+
+**A trigger's `was_active` flag turns every-frame overlap checks into a clean one-shot enter/exit event instead of firing 60 times a second.**
 
 ---
 

@@ -48,6 +48,18 @@ A long, flat tail that extends far to the right is a warning sign. It means ther
 
 A bimodal or multimodal histogram — one that shows two or more distinct humps — tells you there are two or more fundamentally different code paths being measured together. Maybe authenticated and unauthenticated requests have different work to do. Maybe cached responses and cache-miss responses live in the same bucket. When you see multiple humps, your instinct should be to disaggregate: split the histogram into subgroups and understand each separately. A single p99 across two populations can be deeply misleading about both.
 
+```mermaid
+flowchart TD
+    H[Look at the histogram shape] --> S1[Single tight body,<br/>tail thins out fast]
+    H --> S2[Single body,<br/>long flat tail]
+    H --> S3[Two or more<br/>distinct humps]
+    S1 --> R1[p99 close to p95<br/>Healthy: slow cases aren't much worse]
+    S2 --> R2[p99 far above p50<br/>Warning: investigate the slow code path]
+    S3 --> R3[Mixed populations<br/>Disaggregate before trusting any single p99]
+```
+
+**A histogram's shape tells you what kind of bad it is — tight, long-tailed, or hiding two different populations — before you chase a fix.**
+
 The key insight from histograms is that percentile numbers are samples from a shape. The shape has structure, and the structure tells you where to look. The numbers alone tell you how bad it is; the histogram tells you what kind of bad it is.
 
 ### The gap between mean and p99
@@ -69,6 +81,26 @@ In practice this matters because monitoring systems that aggregate percentiles b
 Everything above applies to a single service making a single call. Fan-out makes the problem dramatically worse, and understanding fan-out is one of the most important things a beginner can internalize about tail latency.
 
 Fan-out is what happens when one user-facing request triggers multiple downstream calls. A page load that queries a user service, a product catalog, a recommendations engine, and an inventory checker is fanning out to four backends. The page cannot render until all four respond. The user's wait time is not determined by the average of the four backend latencies — it is determined by the maximum. The page is done when the slowest backend finishes.
+
+```mermaid
+sequenceDiagram
+    participant User
+    participant Page as Page Service
+    participant Auth
+    participant Catalog
+    participant Pricing
+
+    User->>Page: Request page
+    Page->>Auth: fan-out call
+    Page->>Catalog: fan-out call
+    Page->>Pricing: fan-out call
+    Auth-->>Page: 10ms (fast)
+    Pricing-->>Page: 15ms (fast)
+    Catalog-->>Page: 500ms (its p99 case)
+    Page-->>User: Response after 500ms — gated by the slowest child
+```
+
+**The user's wait is the max of the fan-out, not the average — one slow dependency's tail becomes everyone's tail.**
 
 This changes the math in a striking way. Suppose each backend has a p99 of two hundred milliseconds — meaning one in a hundred requests to that backend takes at least two hundred milliseconds. If you fan out to four independent backends, the probability that at least one of them is in its slow one-percent is not one percent. It is closer to four percent, because you are taking four independent chances at hitting the tail. Fan out to ten backends and you are taking ten chances: a ten-percent chance that at least one backend is slow on any given page load. With fifty backends, it approaches certainty.
 
@@ -105,6 +137,21 @@ Not every service needs to optimize to p99. A background batch job might be appr
 **Step 5: Reason about fan-out amplification.**
 
 Does this service get called by a client that fans out to multiple things? Does this service itself fan out to multiple backends? If so, name the fan-out degree and reason qualitatively about what each dependency's tail does to the parent. A rough mental model: if there are N independent dependencies each with a one-percent tail probability, the parent request has roughly an N-percent chance of hitting at least one slow dependency. For high fan-out, shift your attention from p99 to p99.9 or beyond.
+
+```mermaid
+flowchart TD
+    A[Step 1: Collect raw latency samples] --> B[Step 2: Compute count, mean, p50, p95, p99, max]
+    B --> C{Step 3: Mean-to-p99 gap?}
+    C -->|Tight: mean≈p50, p99≈p95| D[Slow cases aren't much worse than typical]
+    C -->|Wide: p99 far above p95| E[Tail is real and severe]
+    D --> F[Step 4: Name the percentile<br/>this service is judged by]
+    E --> F
+    F --> G{Step 5: Does it fan out<br/>to N dependencies?}
+    G -->|Yes| H[Reason about compound tail:<br/>~N% chance of hitting a slow dependency]
+    G -->|No| I[Judge the service on its own percentile alone]
+```
+
+**The workflow is a funnel: raw samples become a summary, the mean-p99 gap tells you if the tail is real, and fan-out tells you how far that tail reaches.**
 
 ---
 

@@ -28,6 +28,25 @@ What you have traded is this: instead of authorization logic scattered through e
 
 The split matters because the two concerns have different rates of change and different audiences. Policy changes (who can do what under which conditions) are a business and security concern; they should be reviewable by security engineers, audited, tested. Enforcement changes (how to route a request, what HTTP status to return) are a software engineering concern. When you mix them, both suffer: security reviewers cannot easily read the policy, and engineers cannot easily refactor enforcement.
 
+```mermaid
+sequenceDiagram
+    participant Client
+    participant PEP as PEP (application)
+    participant PDP as PDP (policy engine)
+    Client->>PEP: request (action, resource)
+    PEP->>PEP: gather subject/resource/env attributes
+    PEP->>PDP: evaluate(context)
+    PDP->>PDP: apply policy rules
+    PDP-->>PEP: allow / deny
+    alt allow
+        PEP-->>Client: proceed with action
+    else deny
+        PEP-->>Client: 403 Forbidden
+    end
+```
+
+**The PEP gathers facts and enforces; the PDP only decides — neither side does the other's job.**
+
 ### What the PEP gathers
 
 Before the PEP can ask the PDP, it must assemble the authorization context. This is where most of the real complexity lives. A typical context object contains:
@@ -93,6 +112,15 @@ Policy-as-code is not a single switch you flip. It is a spectrum:
 
 Most mature systems end up at stage 3 or 4, sometimes with a hybrid: an embedded engine that syncs its policy bundle from a central store, giving you low-latency decisions with centralized policy management.
 
+```mermaid
+flowchart TD
+    S1["Stage 1: Inline if-statements<br/>No separation, no tests"] --> S2["Stage 2: Shared authorization module<br/>Centralized logic, still bundled with app"]
+    S2 --> S3["Stage 3: Embedded policy engine<br/>In-process, testable, no network hop"]
+    S3 --> S4["Stage 4: Centralized PDP service<br/>Consistent, auditable, network dependency"]
+```
+
+**Policy-as-code maturity is a spectrum from scattered ifs to a fully centralized decision service, not a single switch.**
+
 ### The centralized vs embedded tradeoff in detail
 
 **Centralized PDP service — the case for it:**
@@ -120,6 +148,16 @@ Most mature systems end up at stage 3 or 4, sometimes with a hybrid: an embedded
 - Each team is responsible for keeping their embedded engine version and policy bundle current.
 
 **The hybrid:** Many systems use an embedded engine that pulls its policy bundle from a central bundle server (OPA's bundle API pattern is an example of this structure). The decision evaluation is local and fast; the policy source of truth is centralized; the bundle server is not in the hot path for individual decisions, only for periodic syncs. This is often the right answer for high-traffic production systems.
+
+| | Centralized PDP service | Embedded policy engine |
+|---|---|---|
+| Consistency | Same policy version everywhere | Risk of version drift across instances |
+| Latency | Network hop per decision | In-process, no hop |
+| Availability | New critical-path dependency | No single point of failure from the PDP |
+| Audit logging | Naturally centralized | Must aggregate logs from every instance |
+| Deployment | Decoupled from application deploys | Coupled to bundle sync propagation |
+
+**Centralized buys consistency and audit at the cost of latency and a critical-path dependency; embedded buys speed at the cost of drift risk.**
 
 ### Feeding the PDP without killing your database
 

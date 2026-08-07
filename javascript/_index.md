@@ -6,6 +6,7 @@
 - [Rubric (rate yourself 1-10)](./rubric.md)
 - [Concepts ladder (the route up)](./concepts.md)
 - [Dictionary (every term)](./dictionary.md)
+- [High-level lesson (the whole surface in one pass)](./high-level-lesson.md)
 
 ## Lessons
 - [L01: values types and the typeof map](./lessons/L01-values-types-and-the-typeof-map.md)

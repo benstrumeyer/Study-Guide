@@ -38,6 +38,22 @@ Many garbage collectors need to pause your program — all of your threads, brie
 
 Here is the critical thing: a GC pause doesn't care what your program was doing. If a request was 180ms into a 200ms journey and a pause fires, that request now takes 200ms plus the pause duration. It didn't do anything wrong. Its code path was identical to the request before it and after it. But it was in the wrong place at the wrong time.
 
+```mermaid
+sequenceDiagram
+    participant A as Request A (in flight)
+    participant App as Application Threads
+    participant GC as Garbage Collector
+
+    A->>App: enters handler (t = 0ms)
+    App->>App: processing... (180ms elapsed, on track for 200ms)
+    GC->>App: stop-the-world pause begins
+    Note over App: All threads frozen, including Request A —<br/>it did nothing wrong, it was just in flight
+    GC->>App: pause ends (+40ms)
+    App->>A: resumes, completes at 220ms instead of 200ms
+```
+
+**A GC pause freezes every in-flight request regardless of how far along it was — that's why p99 spikes even when the request's code path is identical to a fast one.**
+
 This is exactly the shape of a p99 spike with no obvious code cause. When you look at a percentile breakdown (Rung 2) and you see that p50 is 30ms, p95 is 45ms, but p99 is 280ms, and you can't find anything in a CPU profiler or query log that explains the 280ms, you are almost certainly looking at GC pauses hitting the tail. The allocation rate and the pause frequency determine how often requests get hit; the pause duration determines how bad the spike is.
 
 This connection — mysterious p99 spikes explained by GC pauses — is an advanced diagnostic skill. It requires knowing that the GC is a performance actor at all, knowing what a heap profiler looks like, and knowing where to look in your runtime's metrics or GC logs for pause timing. Once you see it once, you recognize the shape forever.
@@ -47,6 +63,17 @@ This connection — mysterious p99 spikes explained by GC pauses — is an advan
 Most modern collectors use a generational strategy, based on a well-observed empirical pattern: most objects die very young. A string you build to format a log line is dead the instant the log call returns. A request-scoped object is dead when the request handler finishes. A DTO you construct to pass to a serializer is gone almost immediately.
 
 Collectors exploit this by dividing the heap into regions by age. The young generation (sometimes called eden, nursery, or the minor heap depending on the runtime) is where new objects land. It is collected frequently and cheaply: because most things are dead, there isn't much to trace, and collection is fast. Objects that survive long enough — because they're a cache, a connection pool, a configuration object, something with genuine longevity — get promoted to the old generation (sometimes called tenured space or the major heap). Old-generation collection is rarer but expensive: the region is larger, there are more live objects to trace, and a full collection of the old generation is where the longest pauses come from.
+
+```mermaid
+graph TD
+    A[New object allocated] --> B[Young generation<br/>eden / nursery]
+    B -->|Most objects die here| C[Reclaimed<br/>cheap, frequent collection]
+    B -->|Survives repeated young-gen collections| D[Promoted]
+    D --> E[Old generation<br/>tenured space]
+    E -->|Eventually dies| F[Reclaimed<br/>expensive, rare collection]
+```
+
+**Most objects die young and are reclaimed cheaply; only long-lived survivors get promoted into the expensive-to-collect old generation.**
 
 The practical implication: short-lived garbage is relatively cheap. Creating lots of objects per request and having them all die at end-of-request is the normal case, and the young-generation collector handles it. What gets you into trouble is one of two things. First, a very high allocation rate that overflows the young generation and forces full collections to happen more often than they should. Second, objects that have intermediate lifetimes — they survive long enough to get promoted to the old generation but then die there, polluting the expensive region with garbage that demands an expensive collection.
 
@@ -61,6 +88,17 @@ There is an important diagnostic distinction between allocation churn and a memo
 **A memory leak** is different in shape: memory grows over time and does not come back down. Objects are being allocated but not collected, because references to them are still being held somewhere — they are retained memory, not garbage. A leaked connection added to a list that is never cleared. An event listener registered but never removed. A cache with no eviction policy that grows forever. The signature in the heap profiler is a growing retained object graph, not a high allocation rate. Left unchecked, a leak ends in OOM: the process is killed because it ran out of memory.
 
 You can have both problems simultaneously. A process can have a memory leak in one subsystem and healthy-but-high churn in another. They are separate diagnoses. The memory profiler distinguishes them by showing you what is retained (held alive across GC cycles) versus what is collected (turned over rapidly). Treat them with different tools: fix a leak by finding and releasing the retained reference; fix excessive churn by reducing allocation on the hot path.
+
+```mermaid
+flowchart TD
+    A[Memory time-series graph] --> B{What's the shape?}
+    B -->|Rises and falls,<br/>bounded ceiling, sawtooth| C[Churn]
+    B -->|Climbs steadily,<br/>never comes back down| D[Memory leak]
+    C --> E[Fix: reduce allocation<br/>on the hot path]
+    D --> F[Fix: find and release<br/>the retained reference]
+```
+
+**Read the shape of the memory graph, not just the allocation rate — a bounded sawtooth is churn, an unbounded climb is a leak, and each needs a different fix.**
 
 ### The lever: reduce per-request allocation
 

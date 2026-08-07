@@ -11,11 +11,11 @@ Picture a backpack.
 
 When a function is defined, JavaScript lets it pack a backpack with every variable it can see at that moment — its own parameters, the local variables of any enclosing function, anything reachable from that scope. When the function later travels somewhere else — gets returned, stored in an array, passed as a callback — it carries that backpack with it. That backpack is the **closure**.
 
-Here is the critical point that separates programmers who understand closures from those who merely use them: the backpack does not contain *copies* of those variables. It contains *live references* to the storage slots themselves. If the value inside a slot changes, the function sees the new value the next time it opens the backpack and reads it.
+Here is the critical point: the backpack does not contain *copies* of those variables. It contains *live references* to the storage slots themselves. If the value inside a slot changes, the function sees the new value the next time it reads it. The backpack holds keys to the drawers, not photographs of their contents.
 
-Consider a snack shop analogy. You hire a cashier (a function). On their first day you give them a key to the register drawer (a variable in an enclosing scope). They carry that key home with them every night. Whoever is still on shift and changes the cash in the drawer — the cashier will see the new balance tomorrow when they unlock it. The key is not a photograph of the money; it is the actual key.
+> **Common misconception:** Closures capture the *value* a variable had when the function was defined. They don't — they capture the variable's storage *slot*. Mutations after capture are fully visible to the closure.
 
-This single idea — that inner functions hold live references to the variables of their surrounding scope — explains nearly every "surprising" closure behavior you will encounter.
+This single idea — inner functions hold live references to the variables of their surrounding scope — explains nearly every "surprising" closure behavior you will encounter.
 
 ---
 
@@ -23,21 +23,20 @@ This single idea — that inner functions hold live references to the variables 
 
 ### The lexical environment
 
-Every time a block of code runs, the JavaScript engine creates a **lexical environment**: a record that maps every name declared in that scope to its current value, plus a reference to the outer lexical environment (forming the scope chain you studied in L03).
+Every time a block of code runs, the engine creates a **lexical environment**: a record mapping every name declared in that scope to its current value, plus a reference to the outer lexical environment (the scope chain from L03).
 
-When a function object is created — not called, *created* — the engine attaches a `[[Environment]]` slot to it, pointing at the lexical environment that was active at the moment of creation. This internal slot is what the spec calls the function's **closure**. Every function in JavaScript has one; it is not optional.
+When a function object is *created* — not called, created — the engine attaches an internal `[[Environment]]` slot to it, pointing at the lexical environment active at that moment. This retained reference is what makes the function a closure. Every function in JavaScript has one; it is not optional.
 
-```
-outer call:
-  Lexical Environment {
-    count: 0          <-- the storage slot
-    outer: global env
-  }
-    |
-    +-- inner function [[Environment]] points here
+```mermaid
+graph TD
+    F["inner function<br/>[[Environment]] slot"] --> O["outer call's lexical env<br/>count: 0"]
+    O --> G["global lexical env<br/>tag: 'session-1'"]
+    style F fill:#e8f0fe,stroke:#4285f4
 ```
 
-When the inner function is returned and the outer call frame exits, you might expect those variables to be garbage-collected. They are not — because the inner function's `[[Environment]]` slot still points to that lexical environment. The garbage collector sees a live reference, so the record stays alive. The outer function's *call stack frame* is gone, but the *variable storage* remains.
+**Every function holds a live pointer up the whole environment chain — that pointer, not the call stack, is what keeps variables alive.**
+
+When the inner function is returned and the outer call frame exits, you might expect those variables to be garbage-collected. They are not — the inner function's `[[Environment]]` slot still points at that environment, the garbage collector sees a live reference, and the record survives. The outer function's *call stack frame* is gone; the *variable storage* remains.
 
 ### Captured by reference
 
@@ -52,7 +51,7 @@ const add5 = makeAdder(5);
 console.log(add5(3)); // 8
 ```
 
-`add5` carries an `[[Environment]]` that has `x = 5`. When you call `add5(3)`, the engine evaluates `x` by walking up the scope chain and finding it in that retained environment. The outer `makeAdder` frame is long gone; `x` is still there.
+`add5` carries an `[[Environment]]` that has `x = 5`. When you call `add5(3)`, the engine resolves `x` by walking the scope chain into that retained environment. The `makeAdder` frame is long gone; `x` is still there.
 
 Now watch what happens when the slot is *mutated* after capture:
 
@@ -72,11 +71,11 @@ m.increment();
 console.log(m.read()); // 2
 ```
 
-Both `increment` and `read` were created inside `makeMutable`, so they share the same `[[Environment]]`. They are looking at *the same `value` slot*. When `increment` changes it, `read` sees the new value. This is how closures create private, mutable state.
+Both `increment` and `read` were created inside the same call, so they share the same `[[Environment]]` — the same `value` slot. When `increment` changes it, `read` sees the new value. This is how closures create private, mutable state.
 
 ### The scope chain at work
 
-A closure does not just retain the immediately-enclosing scope — it retains the entire chain.
+A closure retains the *entire* chain, not just the immediately-enclosing scope.
 
 ```js
 const tag = 'session-1';
@@ -95,11 +94,11 @@ function outer() {
 outer()(); // "session-1" 42
 ```
 
-`inner` can read `id` from `outer`'s environment and `tag` from the global environment because the chain is live all the way up.
+`inner` reads `id` from `outer`'s environment and `tag` from the global environment because the chain is live all the way up.
 
 ### Memory lifetime
 
-A closure keeps its entire retained environment alive as long as the function is reachable. If you store closures in long-lived data structures (module-level arrays, event listener registries, caches without eviction), every variable that was in scope when those closures were created stays in memory. This is not a bug — it is the mechanism — but it is the main reason closures are the most common source of JavaScript memory leaks.
+A closure keeps its retained environment alive as long as the function is reachable. Store closures in long-lived structures (module-level arrays, event listener registries, caches without eviction) and every variable in scope at creation time stays in memory. This is not a bug — it is the mechanism — but it is the main reason closures are the most common source of JavaScript memory leaks.
 
 ---
 
@@ -107,27 +106,27 @@ A closure keeps its entire retained environment alive as long as the function is
 
 Use this procedure any time you need stateful behavior without a class or a global:
 
-1. **Identify the private state.** Write down what data needs to persist across calls and who is allowed to see it.
+1. **Identify the private state.** What data persists across calls, and who may see it?
 
-2. **Write an outer function that owns that state.** Declare the variables locally. They will not be accessible from outside.
+2. **Write an outer function that owns that state.** Declare the variables locally; they will not be accessible from outside.
 
 3. **Write inner function(s) that read or mutate the state.** These automatically capture the outer environment.
 
-4. **Return the inner function(s).** Return a single function if one operation is needed, or an object of functions if multiple operations share the same state.
+4. **Return the inner function(s).** One function for one operation; an object of functions when several operations share state.
 
 5. **Call the outer function to instantiate.** Each call produces an independent closure with its own private environment.
 
-6. **Explain what survives in the backpack.** For every closure you create, be able to say: "This function retains environment X, which contains variables A, B, C. It stays alive because this function is referenced by Y."
+6. **Explain what survives in the backpack.** For every closure: "This function retains environment X, containing A, B, C. It stays alive because this function is referenced by Y."
 
 ---
 
 ## Produce the Artifact
 
-Below are three utilities to implement. Each skeleton compiles and runs; your job is to replace every `// TODO` with real code and then answer the "What does the closure retain?" question for each one in a comment.
+Three utilities to implement. Each skeleton runs as-is; replace every `// TODO` with real code, then answer the "What does the closure retain?" question in a comment.
 
 ### Utility 1: Counter factory
 
-A counter factory returns an object with three methods that share private state. Each call to `makeCounter` must produce an *independent* counter — calling one must not affect another.
+Returns an object of methods sharing private state. Each call to `makeCounter` must produce an *independent* counter.
 
 ```js
 function makeCounter(start = 0, step = 1) {
@@ -180,13 +179,13 @@ function makeCounter(start = 0, step = 1) {
 }
 ```
 
-Each call to `makeCounter` creates a fresh lexical environment containing its own `current`, `start`, and `step` slots. The four returned methods all have their `[[Environment]]` pointing at *that specific call's* environment. `a` and `b` are independent because each invocation of `makeCounter` produced a separate environment — they are distinct backpacks.
+Each call to `makeCounter` creates a fresh lexical environment with its own `current`, `start`, and `step` slots, and all four returned methods point at *that call's* environment. `a` and `b` are independent because each invocation produced a separate environment — distinct backpacks.
 
 ---
 
 ### Utility 2: `once()`
 
-`once` is a higher-order function: it accepts any function `fn` and returns a new function. The returned function will call `fn` the first time it is invoked and capture the return value. On every subsequent call it returns that cached return value without calling `fn` again.
+`once` is a higher-order function: given any function `fn`, it returns a wrapper that calls `fn` on first invocation, caches the return value, and returns that cached value on every later call without calling `fn` again.
 
 ```js
 function once(fn) {
@@ -237,9 +236,9 @@ function once(fn) {
 }
 ```
 
-The returned function retains an environment with three slots: `called` (a boolean), `result` (initially `undefined`, then the return value of `fn`), and `fn` itself (the original function reference). `fn` is captured because it was a parameter of `once` — parameters live in the same lexical environment as the function body's local declarations. As long as the returned wrapper is reachable anywhere, `fn`, `called`, and `result` all stay in memory.
+The wrapper retains three slots: `called`, `result`, and `fn` itself — parameters live in the same lexical environment as the body's local declarations. As long as the wrapper is reachable, all three stay in memory.
 
-A subtle point: after the first call, `fn` has done its job but it remains in memory because the closure still holds a reference to it. If `fn` is a large anonymous function or closes over a large data structure, this matters. A production-grade `once` might null out `fn` after first call:
+A subtle point: after the first call, `fn` has done its job but remains in memory because the closure still references it. If `fn` closes over a large data structure, this matters. A production-grade `once` nulls it out:
 
 ```js
 function once(fn) {
@@ -260,7 +259,7 @@ This is a real-world example of deliberately managing what a closure keeps alive
 
 ### Utility 3: `memoize()`
 
-Memoize wraps a *pure unary function* (one argument, no side effects, same input always gives the same output) and caches its results. The first call with a given argument runs `fn`; subsequent calls with the same argument return the cached value instantly.
+Memoize wraps a *pure unary function* (one argument, no side effects, same input → same output) and caches its results. First call with a given argument runs `fn`; repeats return the cached value instantly.
 
 ```js
 function memoize(fn) {
@@ -311,19 +310,19 @@ function memoize(fn) {
 }
 ```
 
-The returned function retains an environment with two slots: `fn` and `cache`. The `Map` object lives on the heap; the closure holds a reference to it. Every unique argument you call the wrapper with adds one entry to that `Map`. The `Map` itself is never garbage-collected as long as the wrapper function is reachable, because the closure's environment references it, and the environment is referenced by the function's `[[Environment]]` slot.
+The wrapper retains two slots: `fn` and `cache`. Every unique argument adds one `Map` entry, and the `Map` is never garbage-collected while the wrapper is reachable — the closure's environment references it.
 
-This is the memory tradeoff of memoization: speed for memory. For a function called with many distinct inputs over a long-lived application, an unbounded memoize cache can grow without limit. Real memoization libraries add LRU eviction policies — but that is a concern for the caching layer, not the closure mechanism itself.
+This is the memoization tradeoff: speed for memory. For a long-lived application with many distinct inputs, an unbounded cache grows without limit. Real memoization libraries add LRU eviction — but that is a caching-layer concern, not part of the closure mechanism.
 
 **Why `Map` instead of a plain object?**
 
-A plain object `{}` would work for string and integer keys, but `Map` handles any key type correctly (objects, arrays, `null`, `undefined`) and has no inherited properties that could collide with input values like `"constructor"` or `"__proto__"`. Prefer `Map` as the default cache structure.
+A plain object `{}` works for string and integer keys, but `Map` handles any key type correctly (objects, arrays, `null`, `undefined`) and has no inherited properties that could collide with input values like `"constructor"` or `"__proto__"`. Prefer `Map` as the default cache structure.
 
 ---
 
 ## Closures Over Loop Variables
 
-This is the single most famous closure pitfall. It deserves its own section because the correct fix requires understanding the mechanism, not just the symptom.
+The single most famous closure pitfall. The correct fix requires understanding the mechanism, not just the symptom.
 
 ### The broken version
 
@@ -340,7 +339,23 @@ fns[1](); // 3  — not 1!
 fns[2](); // 3  — not 2!
 ```
 
-Why? `var` is function-scoped, not block-scoped (you learned this in L03). There is exactly **one** `i` variable for the entire loop, and all three functions close over the same slot. By the time any of them runs, the loop has finished and that one slot holds `3`.
+Why? `var` is function-scoped, not block-scoped (L03). There is exactly **one** `i` for the entire loop, all three functions close over that one slot, and by the time any of them runs the loop has finished and the slot holds `3`.
+
+```mermaid
+graph TD
+    subgraph varloop ["var loop - broken"]
+        A1[fn 0] --> S["single slot i = 3"]
+        A2[fn 1] --> S
+        A3[fn 2] --> S
+    end
+    subgraph letloop ["let loop - fixed"]
+        B1[fn 0] --> T0["iteration env: i = 0"]
+        B2[fn 1] --> T1["iteration env: i = 1"]
+        B3[fn 2] --> T2["iteration env: i = 2"]
+    end
+```
+
+**`var` gives all closures one shared slot; `let` gives each iteration its own slot — that difference is the whole bug and the whole fix.**
 
 ### Fix 1: `let` (the modern way)
 
@@ -357,7 +372,7 @@ fns[1](); // 1
 fns[2](); // 2
 ```
 
-`let` in a `for` loop creates a *new binding* for `i` per iteration. Each iteration's block gets its own lexical environment with its own `i` slot. Each function closes over a different environment, so each sees a different value.
+`let` in a `for` loop creates a *new binding* for `i` per iteration. Each iteration's block gets its own lexical environment with its own `i` slot, so each function closes over a different environment.
 
 ### Fix 2: IIFE (the pre-ES6 way — still appears in legacy code)
 
@@ -374,9 +389,9 @@ fns[1](); // 1
 fns[2](); // 2
 ```
 
-The IIFE (Immediately Invoked Function Expression) creates a new function scope on each iteration. The current value of `i` is passed as `captured` and frozen as a parameter in that scope. The inner function closes over `captured`, not over `i`, so each iteration's closure sees a different value.
+The IIFE (Immediately Invoked Function Expression) creates a new function scope each iteration. The current value of `i` is passed in and frozen as the parameter `captured`; the inner function closes over `captured`, not `i`.
 
-Understanding why the broken version breaks — one slot, shared by all — and why both fixes work — each creating a distinct slot per iteration — is the clearest possible demonstration that closures capture variable *slots*, not values.
+Both fixes work the same way — each iteration gets a distinct slot — which is the clearest possible demonstration that closures capture variable *slots*, not values.
 
 ---
 
@@ -409,15 +424,15 @@ console.log(counter.value()); // 2
 console.log(counter._count);  // undefined — not accessible
 ```
 
-The IIFE runs once, creates a lexical environment containing `_count`, `_step`, and `_validate`, and returns an object of closures. Because the IIFE's environment is not accessible from outside — only the returned object is — those private variables are effectively encapsulated. The returned methods are the only code that can reach into that environment.
+The IIFE runs once, creates an environment containing `_count`, `_step`, and `_validate`, and returns an object of closures. That environment is unreachable from outside — the returned methods are the only code that can touch it, so the private variables are effectively encapsulated.
 
-ES modules achieve the same isolation at the file level without the IIFE boilerplate, but the mechanism is identical: a lexical environment that only the exported functions can reach.
+ES modules achieve the same isolation at the file level without the IIFE boilerplate; the mechanism is identical — a lexical environment only the exported functions can reach.
 
 ---
 
 ## Factory Functions and Partial Application
 
-A **factory function** is any function whose job is to produce other functions or objects with closure-captured configuration. `makeCounter` above is one. Here is another pattern you will see constantly: **partial application**.
+A **factory function** is any function whose job is to produce other functions or objects with closure-captured configuration. `makeCounter` is one. Another pattern you will see constantly: **partial application**.
 
 ```js
 function multiply(a, b) {
@@ -438,7 +453,7 @@ console.log(triple(5));  // 15
 console.log(double(triple(4))); // 24
 ```
 
-Each call to `partial` produces a closure over `fn` and `presetArgs`. `double` and `triple` are independent functions that each carry a different `presetArgs` array in their backpacks. The environment is read-only in this case — nothing mutates it — but it is still a live retained environment, not a value snapshot.
+Each call to `partial` produces a closure over `fn` and `presetArgs`. `double` and `triple` each carry a different `presetArgs` array in their backpacks. Nothing mutates this environment, but it is still a live retained environment, not a value snapshot.
 
 ---
 
@@ -446,7 +461,7 @@ Each call to `partial` produces a closure over `fn` and `presetArgs`. `double` a
 
 ### 1. Expecting capture-by-value
 
-**Mistake:** Assuming a closure captures the value of a variable at the moment the function is defined.
+**Mistake:** Assuming a closure captures a variable's value at the moment the function is defined.
 
 ```js
 let message = 'hello';
@@ -456,7 +471,7 @@ message = 'goodbye';
 greet(); // "goodbye", not "hello"
 ```
 
-**Fix:** Remember — the backpack contains the *slot*, not a copy of the value. If you need a snapshot, copy explicitly:
+**Fix:** The backpack contains the *slot*, not a copy. If you need a snapshot, copy explicitly:
 
 ```js
 const snapshot = message; // copy the value into a new slot
@@ -515,7 +530,7 @@ function process(bigData) {
 
 ### 4. Shared state when you wanted independence
 
-**Mistake:** Returning multiple functions from one object literal defined outside a factory — all sharing the same single environment.
+**Mistake:** Defining an object of functions outside a factory — all sharing one environment.
 
 ```js
 // BUG: one shared environment for all instances
@@ -564,7 +579,7 @@ const check = fetchThenLog('/api/data');
 // call check() after a delay and it will say "done"
 ```
 
-This is not necessarily a bug — it is the mechanism working correctly. But programmers who do not understand it expect the console.log to say "done" or expect the returned function to always say "pending." The closure sees *whichever value the slot holds at the moment the function is called*.
+This is not a bug — it is the mechanism working correctly. The closure sees *whichever value the slot holds at the moment the function is called*, so the returned function reports "pending" before the fetch resolves and "done" after.
 
 ---
 
@@ -602,6 +617,39 @@ A memoization cache with no eviction policy — entries accumulate indefinitely.
 
 ---
 
+## Check yourself
+
+1. A closure "captures" a variable. What exactly does it capture — and what does it *not* capture?
+2. `makeCounter()` is called twice, producing `a` and `b`. Why don't they share state, mechanically?
+3. Why does the `var`-in-a-loop version print the final value from every callback, and why does switching to `let` fix it?
+4. Your `memoize()` wrapper has been running in a server for a month. What is growing, and what keeps the garbage collector from reclaiming it?
+5. In the production-grade `once()`, why set `fn = null` after the first call?
+
+<details><summary>Answers</summary>
+
+1. It captures a live reference to the variable's **storage slot** (via the function's `[[Environment]]` pointer to the enclosing lexical environment). It does *not* capture a copy of the value — later mutations of the slot are visible to the closure.
+2. Each call to `makeCounter` creates a **fresh lexical environment** with its own `current`/`start`/`step` slots. `a`'s methods point at one environment, `b`'s at another — two separate backpacks.
+3. `var` is function-scoped, so the whole loop shares **one** `i` slot; every callback closes over that same slot, which holds the final value when the callbacks run. `let` creates a **new binding per iteration**, so each callback closes over its own slot.
+4. The `Map` cache grows by one entry per unique argument. The wrapper function's `[[Environment]]` references the environment holding `cache`, so as long as the wrapper is reachable, the entire `Map` (and every cached result) is reachable too.
+5. After the first call, `fn` is never needed again, but the closure would otherwise keep it — and everything *it* closes over — alive forever. Nulling the slot releases that reference so the GC can reclaim it.
+
+</details>
+
+---
+
+## TL;DR
+
+- A closure = a function + its `[[Environment]]` pointer to the lexical environment where it was created. Every JS function has one.
+- Closures capture **slots, not values** — mutations after capture are visible.
+- Functions created in the same call share one environment → shared private mutable state (the factory pattern: `makeCounter`).
+- Each *call* to a factory creates a fresh environment → independent instances.
+- The retained environment stays alive as long as the closure is reachable — the #1 source of JS memory leaks (unbounded caches, listener registries, accidentally-captured big objects).
+- `var` in a loop = one shared slot (all callbacks see the final value); `let` = one slot per iteration. IIFE is the legacy fix.
+- IIFE modules and ES modules both get privacy the same way: an environment only the exported closures can reach.
+- `once()`, `memoize()`, `partial()` are higher-order functions built entirely on captured state; know exactly which slots each retains.
+
+---
+
 ## Going Deeper
 
 ### What to study next
@@ -616,4 +664,4 @@ A memoization cache with no eviction policy — entries accumulate indefinitely.
 
 ### Bridge to the next rung
 
-L05 covers **objects, the prototype chain, and `this`-binding.** You have just seen that closures provide privacy and state by hiding variables in retained environments. The prototype system provides a different kind of sharing: objects that delegate property lookups to a shared prototype object rather than copying methods onto every instance. The collision between these two models — and the question of *when to use which* — is one of the most practically important design decisions in JavaScript. You are ready for it.
+L05 covers **objects, the prototype chain, and `this`-binding.** Closures provide privacy and state by hiding variables in retained environments. The prototype system provides a different kind of sharing: objects that delegate property lookups to a shared prototype rather than copying methods onto every instance. When to use which is one of the most practically important design decisions in JavaScript. You are ready for it.

@@ -142,6 +142,16 @@ In a 2D game you can fake this with layers:
 - A **far background layer** scrolls at maybe 0.2× the camera's movement.
 - A **sky layer** might not scroll at all, or scroll at 0.05×.
 
+```mermaid
+graph TD
+    Cam[Camera moves 100px right] --> GP["Gameplay layer — scroll factor 1.0 → moves 100px"]
+    Cam --> Mid["Mid-ground layer — scroll factor 0.5 → moves 50px"]
+    Cam --> Far["Far background layer — scroll factor 0.2 → moves 20px"]
+    Cam --> Sky["Sky layer — scroll factor 0.05 → moves 5px"]
+```
+
+**Lower scroll factor reads as farther away: each layer inherits a shrinking fraction of the camera's motion.**
+
 The math is simple. Each layer has a **scroll factor** between 0 and 1. When rendering a layer:
 
 ```
@@ -238,6 +248,18 @@ final_cam_y = cam_y + offset_y
 Apply shake **after** all other camera logic (follow, clamp, look-ahead) and **before** rendering. Shake is purely a presentational offset — it should not affect the underlying camera position that your follow logic is tracking.
 
 For a more polished shake, use a perlin/simplex noise function instead of pure random. Noise-based shake moves smoothly between shake frames rather than jumping to a fully uncorrelated position each frame. The result feels more organic and less like a teleporting camera.
+
+```mermaid
+flowchart TD
+    A["Compute target from player position\n(+ dead zone check)"] --> B["Lerp cam toward target\n(× delta_time)"]
+    B --> C["Add look-ahead offset\n(lerped, not raw velocity)"]
+    C --> D["Clamp to level bounds"]
+    D --> E["Round to nearest pixel\n(if pixel-perfect)"]
+    E --> F["Add screen-shake offset\n(render-only, not fed back)"]
+    F --> G["Render frame"]
+```
+
+**Order is the whole game: clamp after lerp so edges ease instead of snap, and shake last so it never pollutes the follow state that next frame's lerp reads from.**
 
 ### Multiple Viewports and Split Screen
 

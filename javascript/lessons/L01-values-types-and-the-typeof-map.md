@@ -8,18 +8,16 @@
 
 ## Intuition
 
-Imagine you are a postal worker sorting packages. Every package that arrives gets a label: "fragile," "liquid," "electronics," "documents." Those labels tell you how to handle each one. Drop a box labeled "documents" and nothing breaks. Drop one labeled "fragile" and you have a problem.
+Imagine you are a postal worker sorting packages. Every package gets a handling label: "fragile," "liquid," "documents." Drop a box labeled "documents" and nothing breaks. Drop one labeled "fragile" and you have a problem.
 
-JavaScript values are the packages. Types are the handling labels. But here is the catch: the built-in labeling machine — `typeof` — was designed in the first ten days of the language and shipped with a few misprints that can never be corrected because the web depends on them. If you trust the machine blindly, you will occasionally route a package wrong.
-
-This lesson gives you an accurate sorting system. By the end you will know exactly what every value is, why `typeof null` lies to you, and how to write a classifier that does not.
+JavaScript values are the packages. Types are the labels. The catch: the built-in labeling machine — `typeof` — was designed in the first ten days of the language and shipped with a few misprints that can never be corrected, because the web depends on them. Trust it blindly and you will occasionally route a package wrong.
 
 The core mental model has two shelves:
 
 - **Primitives shelf**: values that are data. They sit still. When you copy one, you get a true copy. There are seven kinds.
 - **Objects shelf**: values that are containers. They live at an address. When you copy one, you copy the address, not the contents.
 
-Everything in JavaScript is one or the other. The confusion comes from the fact that primitives can temporarily pretend to be objects (autoboxing), and the `typeof` operator does not always tell you which shelf something is on.
+Everything in JavaScript is one or the other. The confusion comes from two facts: primitives can temporarily pretend to be objects (autoboxing), and `typeof` does not always tell you which shelf something is on.
 
 ---
 
@@ -68,9 +66,9 @@ typeof notDeclaredAtAll  // "undefined"  ← this is the one safe use of typeof 
 typeof null           // "object"   ← THE LIE. null is a primitive, not an object.
 ```
 
-This is the most famous bug in JavaScript. In the original implementation, values were stored as tagged pointers. The tag for objects was `000`. `null` was represented as a null pointer — all zeros — so its tag was also `000`, and `typeof` read the tag and reported `"object"`. This was recognized as a mistake almost immediately but could not be fixed without breaking existing pages. The wart is permanent. You must work around it.
+This is the most famous bug in JavaScript. In the original implementation, values were stored as tagged pointers, and the type tag for objects was `000`. `null` was represented as a null pointer — all zeros — so `typeof` read its tag as `000` and reported `"object"`. The mistake was recognized almost immediately but could not be fixed without breaking existing pages. The wart is permanent. You must work around it.
 
-**`symbol`** — A guaranteed-unique value used as a property key that cannot collide with any other key, including string keys. Created by calling `Symbol()` (not `new Symbol()`). Symbols are the mechanism behind well-known behaviors like making objects iterable (L06 will cover this in depth).
+**`symbol`** — A guaranteed-unique value used as a property key that cannot collide with any other key, including string keys. Created by calling `Symbol()` (not `new Symbol()`). Symbols are the mechanism behind well-known behaviors like making objects iterable (L06 covers this in depth).
 
 ```js
 const id = Symbol("id")
@@ -78,12 +76,15 @@ typeof id             // "symbol"
 Symbol("id") === Symbol("id")  // false — every call produces a unique value
 ```
 
-**`bigint`** — An integer of arbitrary precision. Created with an `n` suffix on a literal or by calling `BigInt()`. Exists because `number` cannot represent integers beyond a certain size exactly (verify the current spec for exact limits rather than relying on this text). You cannot mix `bigint` and `number` in arithmetic without explicit conversion.
+**`bigint`** — An integer of arbitrary precision. Created with an `n` suffix on a literal or by calling `BigInt()`. Exists because `number` cannot represent integers beyond `Number.MAX_SAFE_INTEGER` (2^53 − 1, i.e. `9007199254740991`) exactly. You cannot mix `bigint` and `number` in arithmetic without explicit conversion.
 
 ```js
-typeof 42n            // "bigint"
-typeof BigInt(9007199254740993)  // "bigint"
+typeof 42n                        // "bigint"
+typeof BigInt("9007199254740993") // "bigint"  ← pass big values as strings —
+                                  // a number literal that large already lost precision
 ```
+
+> **Common misconception:** `BigInt(9007199254740993)` gives you that exact integer. It does not — the *number literal* is rounded to `9007199254740992` before `BigInt` ever sees it. Use an `n` literal or a string for values above `Number.MAX_SAFE_INTEGER`.
 
 ### Objects
 
@@ -105,7 +106,21 @@ b = "world"
 console.log(a)      // "hello" — unchanged
 ```
 
-This is the entire difference between value semantics and reference semantics. It determines how function arguments behave, how equality works between complex values, and where bugs involving "why did my object change" come from.
+```mermaid
+graph TD
+    subgraph Primitives["Primitive assignment: b = a"]
+        A1["a: 'hello'"] 
+        B1["b: 'hello' (independent copy)"]
+    end
+    subgraph Objects["Object assignment: b = a"]
+        A2["a: ref ──►"] --> H["heap: { x: 1 }"]
+        B2["b: ref ──►"] --> H
+    end
+```
+
+**Copying a primitive duplicates the value; copying an object duplicates only the pointer, so both variables see the same heap data.**
+
+This is the entire difference between value semantics and reference semantics. It determines how function arguments behave, how equality works between complex values, and where "why did my object change" bugs come from.
 
 ### What `typeof` Actually Returns
 
@@ -127,15 +142,17 @@ This is the entire difference between value semantics and reference semantics. I
 | `typeof (() => {})` | `"function"` | arrow functions too |
 | `typeof class Foo{}` | `"function"` | classes are syntactic sugar over functions |
 
-The standout entries are:
+The standout entries:
 
-- `null` returns `"object"` — it is the only primitive that does.
-- Functions return `"function"` — they are objects, but `typeof` gives them their own tag as a special accommodation.
-- Arrays, dates, regex, Maps, Sets — all return `"object"`. There is no way to distinguish them from a plain `{}` using `typeof` alone.
+- `null` returns `"object"` — the only primitive that does.
+- Functions return `"function"` — they are objects, but `typeof` gives them their own tag.
+- Arrays, dates, regex, Maps, Sets — all return `"object"`. `typeof` alone cannot distinguish them from a plain `{}`.
+
+> **Common misconception:** `typeof x === "object"` means x is a plain object. It actually matches `null`, arrays, dates, regexes, Maps, Sets, and every other non-function object. Two extra checks are always required: rule out `null`, then use `Array.isArray` / `instanceof` for specific kinds.
 
 ### Distinguishing Objects from Each Other
 
-Once `typeof` tells you something is an `"object"` or `"function"`, you need other tools to go further.
+Once `typeof` says `"object"` or `"function"`, you need other tools to go further.
 
 **`Array.isArray(x)`** — The reliable way to detect arrays. Works correctly across iframe boundaries where `instanceof` breaks.
 
@@ -145,7 +162,7 @@ Array.isArray({})           // false
 Array.isArray(new Array())  // true
 ```
 
-**`Object.prototype.toString.call(x)`** — The nuclear option. Every built-in type has an internal `[[Class]]` tag that this method exposes as a string like `"[object Array]"`, `"[object Date]"`, `"[object RegExp]"`, `"[object Null]"`, `"[object Undefined]"`. It is verbose but unambiguous.
+**`Object.prototype.toString.call(x)`** — The nuclear option. Every built-in type has an internal tag that this method exposes as a string like `"[object Array]"`, `"[object Date]"`, `"[object Null]"`, `"[object Undefined]"`. Verbose but unambiguous.
 
 ```js
 Object.prototype.toString.call(null)      // "[object Null]"
@@ -157,9 +174,9 @@ Object.prototype.toString.call(/regex/)   // "[object RegExp]"
 **`instanceof`** — Tests whether a constructor's `prototype` appears in the value's prototype chain. Works for custom classes. Unreliable across iframes (different realms have different `Array` constructors) and useless on primitives.
 
 ```js
-[] instanceof Array     // true
-{} instanceof Object    // true
-"hi" instanceof String  // false — primitive strings are not String instances
+[] instanceof Array       // true
+({}) instanceof Object    // true  (parens keep {} from parsing as a block)
+"hi" instanceof String    // false — primitive strings are not String instances
 ```
 
 **`x === null`** — The only reliable null check. Use it.
@@ -171,8 +188,8 @@ You can write `"hello".toUpperCase()` even though string primitives are not obje
 The engine temporarily wraps the primitive in its corresponding wrapper object (`String`, `Number`, `Boolean`) for the duration of the property access, then discards the wrapper. This is called autoboxing. You never see the wrapper; it evaporates immediately.
 
 ```js
-"hello".toUpperCase()     // "HELLO" — autoboxed to String, method called, wrapper discarded
-(42).toFixed(2)           // "42.00" — autoboxed to Number
+"hello".toUpperCase();    // "HELLO" — autoboxed to String, method called, wrapper discarded
+(42).toFixed(2);          // "42.00" — autoboxed to Number
 
 // You can create wrapper objects explicitly, but don't:
 const s = new String("hello")
@@ -180,11 +197,11 @@ typeof s                  // "object" — not "string"!
 s === "hello"             // false — object vs primitive
 ```
 
-Creating wrapper objects with `new` is almost always a mistake. `String("hello")` (without `new`) is fine — it returns a primitive. `new String("hello")` returns an object that behaves unexpectedly in comparisons and `typeof`. Avoid `new` with the primitive constructors.
+Creating wrapper objects with `new` is almost always a mistake: they break `typeof` and comparisons. `String("hello")` *without* `new` is fine — it returns a primitive.
 
 ### Value Semantics vs. Reference Semantics in Practice
 
-Consider a function that modifies its argument:
+A function that modifies an object argument mutates the caller's object:
 
 ```js
 function zeroOut(obj) {
@@ -196,7 +213,7 @@ zeroOut(point)
 console.log(point.x)   // 0 — the original was mutated
 ```
 
-The function received the reference. It reached through it and changed the original object. Now the same pattern with a primitive:
+The same pattern with a primitive:
 
 ```js
 function zeroOut(n) {
@@ -208,14 +225,16 @@ zeroOut(count)
 console.log(count)   // 5 — the original was unaffected
 ```
 
-The function received a copy of the value. Reassigning the local `n` has no effect on `count`. This distinction is not a quirk — it is fundamental to how you design functions that either mutate in place or return new values.
+The function received a copy of the value; reassigning the local `n` has no effect on `count`. This distinction is fundamental to designing functions that either mutate in place or return new values.
+
+> **Common misconception:** "JavaScript passes objects by reference." Not quite — it passes *references by value*. Mutating `obj.x` inside a function changes the caller's object, but reassigning the parameter (`obj = {}`) does **not** change the caller's variable. If it were true pass-by-reference, it would.
 
 Equality is also affected. Two objects are equal only if they refer to the same address:
 
 ```js
-{ x: 1 } === { x: 1 }   // false — two different addresses
+({ x: 1 }) === ({ x: 1 })   // false — two different addresses
 const a = { x: 1 }
-a === a                   // true — same address
+a === a                     // true — same address
 ```
 
 ---
@@ -224,13 +243,29 @@ a === a                   // true — same address
 
 When you encounter an unknown value and need to know what it is, follow this decision tree in order:
 
-1. **Check for `null` first.** `x === null` — if true, stop. It is null. Do not use `typeof` for this.
-2. **Call `typeof x`.** If the result is anything other than `"object"` or `"function"`, you have your answer. The result is directly meaningful for all seven primitives except null.
-3. **If `typeof` returned `"function"`, it is callable.** It may also be a class. For most purposes, knowing it is callable is enough. `typeof x === "function"` is reliable.
+1. **Check for `null` first.** `x === null` — if true, stop. Do not use `typeof` for this.
+2. **Call `typeof x`.** If the result is anything other than `"object"` or `"function"`, you have your answer — the result is directly meaningful for all primitives except null.
+3. **If `typeof` returned `"function"`, it is callable.** It may also be a class; for most purposes, knowing it is callable is enough.
 4. **If `typeof` returned `"object"`, drill down:**
-   a. Call `Array.isArray(x)` — if true, it is an array.
-   b. Check other specific types you care about with `instanceof` or `Object.prototype.toString.call(x)`.
-   c. If none of the above match, treat it as a plain object.
+   a. `Array.isArray(x)` — if true, it is an array.
+   b. Check other specific types with `instanceof` or `Object.prototype.toString.call(x)`.
+   c. Otherwise, treat it as a plain object.
+
+```mermaid
+flowchart TD
+    A[unknown value x] --> B{x === null?}
+    B -- yes --> N["'null'"]
+    B -- no --> C{typeof x}
+    C -- "string / number / boolean /<br/>undefined / symbol / bigint" --> P[primitive — typeof is the answer]
+    C -- "'function'" --> F[callable — function or class]
+    C -- "'object'" --> D{Array.isArray?}
+    D -- yes --> AR[array]
+    D -- no --> E{"instanceof Date / RegExp /<br/>Map / Set ...?"}
+    E -- yes --> S[that specific type]
+    E -- no --> O[plain object]
+```
+
+**Null check first, then trust `typeof` for primitives and functions, then drill into `"object"` with `Array.isArray` and `instanceof`.**
 
 Write this tree once as `classifyValue` and call it everywhere instead of scattering ad-hoc `typeof` checks.
 
@@ -316,7 +351,7 @@ new String("hi")               "object"        ← wrapper object! typeof lies h
 
 42                             "number"
 3.14                           "number"
-NaN                            "number"        ← NaN IS a number type (Name means Not-a-Number)
+NaN                            "number"        ← NaN IS a number type (name means Not-a-Number)
 Infinity                       "number"
 -Infinity                      "number"
 Number("abc")                  "number"        ← this value IS NaN; typeof still "number"
@@ -335,7 +370,7 @@ Symbol()                       "symbol"
 Symbol.iterator                "symbol"        well-known symbols are still symbols
 
 42n                            "bigint"
-BigInt(9007199254740993)       "bigint"
+BigInt("9007199254740993")     "bigint"        pass big values as strings or n-literals
 
 {}                             "object"
 []                             "object"        ← arrays are objects; use Array.isArray()
@@ -358,8 +393,8 @@ SUMMARY OF GOTCHAS:
   3. typeof [] === "object"            — arrays are objects; use Array.isArray()
   4. typeof function(){} === "function"— functions are objects but get a special tag
   5. typeof new String("x") === "object" — wrapper objects are objects, not primitives
-  6. typeof undeclaredVar === "undefined" — safe; does NOT throw
-  7. typeof undeclaredVar returns "undefined" but that does not mean the var exists
+  6. typeof undeclaredVar === "undefined" — safe, does NOT throw; but "undefined"
+     does not prove the variable exists
 ```
 
 ---
@@ -407,7 +442,7 @@ if (Number.isNaN(result)) {
 }
 ```
 
-`Number.isNaN(x)` returns `true` only if `x` is actually the `NaN` value. The legacy global `isNaN("hello")` returns `true` because it converts `"hello"` to `NaN` first — that behavior is almost never what you want.
+> **Common misconception:** the global `isNaN()` tells you whether a value is NaN. It coerces first — `isNaN("hello")` is `true` because `Number("hello")` is NaN. `Number.isNaN(x)` returns `true` only if `x` is actually the `NaN` value; it is the one to use.
 
 ### Pitfall 3: Using `typeof` to detect arrays
 
@@ -459,11 +494,9 @@ if (a === b) {
 
 **Fix:** There is no built-in deep-equality operator in JavaScript. Your options:
 - Compare specific properties: `a.id === b.id`
-- Use a utility like `JSON.stringify(a) === JSON.stringify(b)` (fragile — key order, functions, undefined values all cause issues)
+- Use `JSON.stringify(a) === JSON.stringify(b)` (fragile — key order, functions, undefined values all cause issues)
 - Use a proper deep-equal library for complex cases
 - For arrays with primitive elements, compare length then individual elements
-
-Understanding that `===` compares references for objects is the prerequisite to avoiding this class of bug.
 
 ### Pitfall 6: Accessing a property on `null` or `undefined`
 
@@ -499,7 +532,7 @@ Understanding that `null` and `undefined` are distinct non-values — and that n
 
 **The `typeof null` bug** — A historical implementation artifact where `typeof null` returns `"object"` instead of `"null"`. It is permanent. Work around it with `x === null`.
 
-**`NaN`** — A value of type `number` that represents the result of an arithmetic operation that cannot produce a meaningful number (e.g., `0/0`, `Number("abc")`). `NaN !== NaN` is the only value in JavaScript not equal to itself. Use `Number.isNaN()` to detect it.
+**`NaN`** — A value of type `number` that represents the result of an arithmetic operation that cannot produce a meaningful number (e.g., `0/0`, `Number("abc")`). `NaN !== NaN` — it is the only value in JavaScript not equal to itself. Use `Number.isNaN()` to detect it.
 
 **Autoboxing** — The engine's temporary wrapping of a primitive in its corresponding wrapper object (`String`, `Number`, `Boolean`) when a property or method is accessed on the primitive. The wrapper is discarded immediately after the access.
 
@@ -529,3 +562,35 @@ Before moving on, confirm you can do all of the following without looking at not
 - [ ] Explain why `typeof []` is not useful for detecting arrays
 - [ ] Explain why `{} === {}` is `false`
 - [ ] Write `classifyValue` from scratch and have it pass all the test cases above
+
+---
+
+## Check yourself
+
+1. Name the seven primitive types. Which one does `typeof` misreport, what does it report, and why?
+2. What is the difference between `isNaN("hello")` and `Number.isNaN("hello")`, and which should you use?
+3. A function receives an object and reassigns its parameter: `function f(obj) { obj = { x: 1 } }`. Does the caller's object change? What if the function had instead done `obj.x = 1`?
+4. Why does `typeof` alone fail to distinguish an array from a plain object, and what is the correct array check?
+5. What does `new String("hi") === "hi"` evaluate to, and why is `new` with primitive constructors a trap?
+
+<details><summary>Answers</summary>
+
+1. `string`, `number`, `boolean`, `undefined`, `null`, `symbol`, `bigint`. `typeof null` reports `"object"` — a permanent bug from the original tagged-pointer implementation, where null's all-zero representation matched the object type tag. Check null with `x === null`.
+2. `isNaN` coerces first, so `isNaN("hello")` is `true` (because `Number("hello")` is NaN). `Number.isNaN` returns `true` only for the actual `NaN` value, so `Number.isNaN("hello")` is `false`. Use `Number.isNaN`.
+3. Reassigning the parameter does nothing to the caller — the reference itself was passed by value, so `obj` just points somewhere new locally. `obj.x = 1` *would* mutate the caller's object, because both references point to the same heap address.
+4. Arrays are objects, so `typeof [] === "object"` — the same as `{}`, `new Date()`, etc. Use `Array.isArray(x)`, which also works across iframe/realm boundaries where `instanceof Array` fails.
+5. `false`. `new String("hi")` creates a wrapper *object*; `===` between an object and a primitive is false. Wrapper objects also break `typeof` (it reports `"object"`) and truthiness (`new Boolean(false)` is truthy). Never use `new` with `String`/`Number`/`Boolean`.
+
+</details>
+
+## TL;DR
+
+- Every JavaScript value is either a **primitive** (copied by value: `string`, `number`, `boolean`, `undefined`, `null`, `symbol`, `bigint`) or an **object** (copied by reference).
+- `typeof` returns one of eight strings and is reliable for every primitive **except `null`**, which returns `"object"` — a permanent historical bug. Check null with `x === null`, always first.
+- `typeof NaN === "number"`; detect NaN with `Number.isNaN()`, never the coercing global `isNaN()`.
+- All non-function objects — arrays, dates, regexes, Maps, Sets — report `"object"`. Use `Array.isArray()` for arrays; `instanceof` or `Object.prototype.toString.call(x)` for the rest.
+- Functions (including arrows and classes) report `"function"`.
+- Autoboxing lets primitives borrow methods (`"hi".toUpperCase()`); never create wrappers yourself with `new String/Number/Boolean`.
+- Objects compare by address: `({x:1}) === ({x:1})` is `false`; there is no built-in deep equality.
+- References are passed **by value**: mutating a parameter's properties affects the caller; reassigning the parameter does not.
+- Classification order: `null` check → `typeof` → `Array.isArray` → `instanceof` → fall back to `"object"` — that is `classifyValue`.

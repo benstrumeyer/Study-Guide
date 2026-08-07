@@ -83,6 +83,20 @@ The name comes from an analogy: a sheriff (the deputy) has the authority to acce
 
 In software, the deputy is typically a backend service that has broad permissions: a payment processor, a file storage layer, a mailer, a job scheduler. A user-facing API receives a request and calls the downstream service. If the API verifies authentication (the user is logged in) but skips authorization (the user is allowed to do this specific thing), it passes an authorized-looking request to the deputy. The deputy, trusting its caller, acts on it.
 
+```mermaid
+sequenceDiagram
+    participant U as User (low privilege)
+    participant API as User-facing API
+    participant D as Deputy Service (high privilege)
+    U->>API: Request action (authenticated only)
+    API->>API: Checks authentication, skips authorization
+    API->>D: Forwards request as if authorized
+    D->>D: Trusts caller, does not re-validate permission
+    D-->>U: Privileged action executed
+```
+
+**The deputy trusts its immediate caller instead of re-validating the original principal, so a skipped authorization check upstream becomes a completed privileged action downstream.**
+
 Confused deputy vulnerabilities tend to concentrate at service boundaries — places where one service assumes another has already checked what needs to be checked, and the other makes the same assumption in reverse. The fix is defense in depth at boundaries: each service re-validates the identity and permission of the originating principal for the action being requested, not just the identity of its immediate caller.
 
 ### Vector 5: TOCTOU — time-of-check to time-of-use
@@ -93,6 +107,21 @@ A simple example: a user's subscription is checked at the start of a long operat
 
 A more dangerous example: a workflow involves checking whether a resource is owned by the caller, then modifying it. Between the ownership check and the modification, another request changes the ownership (perhaps through a transfer or reassignment endpoint). The modification now runs against a resource that the caller no longer owns.
 
+```mermaid
+sequenceDiagram
+    participant U as Caller
+    participant S as Server
+    participant R as Resource State
+    U->>S: Request operation
+    S->>R: Check authorization (t1)
+    R-->>S: Allowed at t1
+    Note over R: State changes — ownership transferred, subscription lapses
+    S->>R: Execute action (t2)
+    R-->>S: Action applied using stale permission
+```
+
+**The gap between the check at t1 and the use at t2 is where a permission that was valid becomes invalid without the server noticing.**
+
 TOCTOU is harder to close than the other vectors because it requires either holding a lock across the check-and-use sequence (which has its own complexity costs) or re-validating at the point of use rather than only at the point of check. For long-running operations, the practical answer is often to bind the check and the relevant state together — capture the permission decision and the data it was evaluated against at the same moment, and reject the operation if that state has changed by the time the effect is applied.
 
 ### The structural skill: entry point enumeration
@@ -100,6 +129,17 @@ TOCTOU is harder to close than the other vectors because it requires either hold
 All five vectors share a single enabling condition: a path to a sensitive operation that is not passing through the expected enforcement. The adversarial mindset required to find these paths is not about memorizing attack patterns — it is about systematically doubting your own assumption that enforcement is everywhere.
 
 The discipline is entry point enumeration: for a given sensitive operation, list every code path that can trigger it. Not just the routes a user can click through in the UI. Routes a user can reach by modifying a URL directly. Routes exposed in an API that the frontend does not use but an HTTP client can call. Background jobs. Message queue consumers. Scheduled tasks. GraphQL mutations and subscriptions. Admin command-line scripts. Database triggers. Webhook handlers. Internal service-to-service calls. Migration scripts.
+
+```mermaid
+graph TD
+    A[HTTP: POST /users/:id/promote] -->|requirePermission middleware| S((Promote user to admin))
+    B[HTTP: PUT /users/:id] -.->|role field not allow-listed - GAP| S
+    C[Background job: syncRolesFromIdP] -->|validates IdP signature| S
+    D[Admin CLI: promote-user] -.->|no check at all - GAP| S
+    E[Webhook: partner-sync] -.->|"source trusted" only - GAP| S
+```
+
+**Every entry point converges on the same sensitive operation, but only the ones drawn with a solid enforcement label actually gate it — the dashed paths are undocumented or unchecked gaps.**
 
 For each entry point, document exactly what authorization check runs, where in the stack it runs, what trusted state it draws from, and what happens if the check fails (does it fail open or closed?). If you cannot document the check — if you have to say "I assume the middleware handles it" — that entry point is a candidate gap until proven otherwise.
 
@@ -178,7 +218,7 @@ Author: [name]
 ## Entry Points
 
 | # | Entry Point               | Caller Type     | Identity Source           | Permission Check              | Fail Behavior | Notes                        |
-|---|---------------------------|-----------------|---------------------------|-------------------------------|---------------|------------------------------|
+|---|---------------------------|-----------------|---------------------------|--------------------------------|---------------|------------------------------|
 | 1 | POST /users/:id/promote   | Authenticated   | JWT from Authorization    | requirePermission("users:write:role") in middleware | 403 | Primary path. ✓ |
 | 2 | PUT /users/:id            | Authenticated   | JWT from Authorization    | requirePermission("users:write") BUT role field is not allow-listed | 200 with role mutated | GAP: mass assignment ✗ |
 | 3 | adminCLI promote-user     | Server shell    | Hardcoded service account | None                          | N/A           | GAP: no check ✗             |

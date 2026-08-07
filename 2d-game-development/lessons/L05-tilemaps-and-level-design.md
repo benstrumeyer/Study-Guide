@@ -65,6 +65,16 @@ One of the smartest things you can do with a tilemap is split it into multiple s
 
 Separating concerns this way lets an artist redesign the visual layer without accidentally breaking collision, and lets a game programmer tweak the collision geometry without touching art.
 
+```mermaid
+graph TD
+    BG["Background Layer<br/>(decorative, no collision)"] --> COL["Collision Layer<br/>(solid/not-solid, authoritative)"]
+    COL --> PLAYER["Player Sprite<br/>(drawn between the layers)"]
+    PLAYER --> FG["Foreground Layer<br/>(renders in front, e.g. tree canopy)"]
+    OBJ["Object Layer<br/>(spawn points, triggers — not tiles)"] -.->|"read by game logic, never rendered as tiles"| PLAYER
+```
+
+**Draw order and gameplay authority are separate concerns — collision only ever comes from the collision layer, regardless of what's visually on top.**
+
 ### World Coordinates vs. Grid Coordinates
 
 This is the conversion every tilemap user needs to have completely internalized.
@@ -90,6 +100,15 @@ world_y = row * T + T / 2
 ```
 
 The critical operation is `floor` (not `round`, not `truncate`). At `world_x = 31.9` with `T = 32`, you're still in column 0 — you haven't crossed the boundary into column 1 yet. Floor gets this right; round would give you column 1 too early.
+
+```mermaid
+flowchart LR
+    W["World Position (x, y)<br/>continuous float"] -->|"floor(x / T), floor(y / T)"| G["Grid Cell (col, row)<br/>integer"]
+    G -->|"col * T, row * T"| WTL["World Position<br/>(tile's top-left corner)"]
+    G -->|"col*T + T/2, row*T + T/2"| WC["World Position<br/>(tile's center)"]
+```
+
+**World→grid always floors (never rounds); grid→world is exact multiplication back, with an optional +T/2 to land on the tile's center instead of its corner.**
 
 This conversion appears constantly: when the physics engine checks "which tile is the player standing on," when a pathfinding algorithm builds a grid, when a projectile checks "did I hit a solid tile," when a camera clamps to level bounds.
 

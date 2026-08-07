@@ -28,7 +28,18 @@ A sprint is a batch: the team selects a set of items, commits to delivering them
 
 Kanban thinking — and more broadly, flow thinking — shifts the lens. Instead of asking "how much did we commit and how much did we burn," it asks: "is work moving through the system continuously, and how fast?" The unit of health is not the sprint — it is the work item. Is this item moving? How long has it been sitting in this column? What is blocking it?
 
-Work flows through stages. The exact stage names vary by team, but a typical board for a software team might have: **Backlog → Ready → In Development → In Review → In Test → Done**. Each column represents a state a work item can be in. The question flow thinking asks is not "is the team busy" but "is work moving left to right, and where is it stalling."
+Work flows through stages. The exact stage names vary by team, but a typical board for a software team might have: **Backlog → Ready → In Development → In Review → In Test → Done**. Each column represents a state a work item can be in. The question flow thinking asks is not "is the team busy" but "is work moving left to right, and where is it stalling.
+
+```mermaid
+flowchart LR
+    A[Backlog] --> B[Ready]
+    B --> C[In Development]
+    C --> D[In Review]
+    D --> E[In Test]
+    E --> F[Done]
+```
+
+**Flow thinking asks whether work is moving left to right through these stages, not whether people look busy.**
 
 This is a genuinely different question. A team can be maximally busy — every engineer with a full plate — while work is not moving. The engineers are busy because they are each juggling four items, not because they are finishing items. Busyness is a property of individuals. Flow is a property of the system.
 
@@ -73,6 +84,19 @@ The choice between them is not ideological. Sprint batches are useful when the t
 ### Reading a board for flow problems
 
 A board with WIP limits will show you problems if you know what to look for. There are three patterns worth recognizing.
+
+```mermaid
+flowchart TD
+    Start[Look at the board] --> Q1{Column at or above WIP limit,\nwith items waiting upstream?}
+    Q1 -->|Yes| P1[Filling column: bottleneck.\nFix the stage, don't raise the limit]
+    Q1 -->|No| Q2{Item sitting in the same\ncolumn for many days?}
+    Q2 -->|Yes| P2[Aging item: surface it.\nSwarm on it or cut it loose]
+    Q2 -->|No| Q3{Item marked 'in progress'\nbut not actually moving?}
+    Q3 -->|Yes| P3[Silent blocked work: flag it.\nAssign someone to resolve it]
+    Q3 -->|No| Healthy[Board looks healthy]
+```
+
+**Three board symptoms point to three different fixes — none of them is "raise the WIP limit."**
 
 **The filling column.** If a column is consistently at or above its WIP limit while the column to its left is waiting to push work in, that column is a bottleneck. The column is filling because it cannot process work as fast as it receives it. The response is not to raise the WIP limit — that just allows more items to pile up at the same constraint. The response is to ask what is making that stage slow and address the underlying cause: not enough reviewers, reviews too large, unclear review criteria, a single person who is the only one able to approve.
 

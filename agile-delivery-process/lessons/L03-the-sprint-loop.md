@@ -1,3 +1,4 @@
+
 # L03 — The Sprint Loop: Planning, Standup, Review, Retro
 
 > **A sprint is a heartbeat, not a deadline**: four ceremonies pump work through the team and pump feedback back — skip or corrupt one beat and the whole rhythm degrades.
@@ -76,6 +77,18 @@ The tell for a corrupted standup is directional: if everyone is making eye conta
 #### Blockers should not wait for standup
 
 One important nuance: the standup is not the only time blockers should surface. It is a forcing function that ensures every blocker is visible at least once a day, but a blocker that arises at 9 AM on a Tuesday should be surfaced immediately, not held until Wednesday's standup. Teams that treat the standup as their only blocker channel develop a 24-hour latency in clearing friction. The healthy pattern is: raise blockers the moment they appear (in chat, in person, immediately), and use standup to verify that every blocker that emerged since last time has been assigned to someone to clear.
+
+```mermaid
+flowchart TD
+    A[Blocker appears] --> B{Standup happening right now?}
+    B -- Yes --> C[Raise it in standup]
+    B -- No --> D[Raise it immediately: chat / in person]
+    C --> E[Owner assigned to clear it]
+    D --> E
+    E --> F[Next standup verifies:\nevery blocker has an owner]
+```
+
+**Blockers get raised the moment they appear; standup only verifies every one of them has an owner, it doesn't originate the clearing.**
 
 #### The timebox is not optional
 
@@ -159,6 +172,18 @@ The four ceremonies are not independent rituals that happen to share a calendar.
 **Retro** improves the machine. It answers: is the way we are working producing good outcomes, and what would we change about it?
 
 Notice that each operates on a different timescale and a different subject. Planning is forward-looking about the sprint. Standup is present-looking about today. Review is outward-looking at the product. Retro is inward-looking at the process. Together they cover all four orientations. Remove any one of them and you lose a dimension of feedback entirely.
+
+```mermaid
+stateDiagram-v2
+    [*] --> Planning
+    Planning --> Standup: sprint begins — intent set
+    Standup --> Standup: daily — steers toward goal
+    Standup --> Review: sprint ends
+    Review --> Retro: external feedback gathered
+    Retro --> Planning: next sprint — machine improved
+```
+
+**Each ceremony answers a different question on a different timescale; drop one and the loop loses a whole dimension of feedback.**
 
 ---
 

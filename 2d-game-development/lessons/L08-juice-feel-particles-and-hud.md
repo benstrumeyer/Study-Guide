@@ -1,4 +1,4 @@
-# L08 — The Difference Between Working and Feeling Good
+     1	# L08 — The Difference Between Working and Feeling Good
 
 > **Game feel is not decoration**: every frame of feedback is a promise the game makes to the player's nervous system — break it and they stop trusting the world.
 
@@ -133,6 +133,21 @@ Both techniques share a philosophy: **never punish the player for being slightly
 **Screen-space UI** is fixed to the screen itself. Your health bar in the corner, the score counter, the minimap — these don't move when the camera moves. They are rendered in a separate pass, usually by a separate camera or canvas that has no relationship to the game world camera.
 
 In Godot, screen-space UI lives on a `CanvasLayer` with `layer = 1` (or higher), placed above the game world nodes. The game world renders on layer 0; the UI renders on top. In Unity, a `Canvas` component set to **Screen Space - Overlay** does the same thing. In Phaser, you can create a second camera that is not scrolled and place UI elements under it.
+
+```mermaid
+graph TD
+    subgraph "Layer 1 — rendered on top"
+        HUD["Screen-space UI (CanvasLayer / Canvas Overlay)<br/>health bar, score, minimap — fixed to viewport"]
+    end
+    subgraph "Layer 0 — game world"
+        World["World camera + game world nodes"]
+        WSUI["World-space UI<br/>damage numbers, speech bubbles, enemy health bars"]
+        World --> WSUI
+    end
+    World -. "does not move" .-> HUD
+```
+
+**Screen-space UI sits on its own render layer above the world and ignores camera movement; world-space UI is a child of the world and moves with the camera.**
 
 **Anchoring and responsive layout** matters even in game HUDs. If you hardcode `health_bar.position = Vector2(20, 20)`, your game looks fine at 1920×1080 but broken at 2560×1440 or on a phone at 360×640. Instead, anchor UI elements to corners or edges of the screen using relative anchors. Godot's `Control` nodes have anchor properties (`anchor_left`, `anchor_top`, etc.) with values from 0.0 (left/top edge) to 1.0 (right/bottom edge). A health bar anchored to the top-left with a fixed margin of 20px will sit correctly at any resolution. Unity's `RectTransform` uses the same concept.
 
@@ -336,6 +351,27 @@ func on_hit_detected(hit_position: Vector2) -> void:
     play_hit_sound()
     hud.take_damage(damage_amount)
 ```
+
+```mermaid
+sequenceDiagram
+    participant Hitbox as Hitbox / collision handler
+    participant Particles as Particle emitter
+    participant Time as Engine time scale
+    participant Camera as Camera (trauma)
+    participant Player as Player sprite (tween)
+    participant Audio as AudioStreamPlayer
+    participant HUD as Health bar (real + ghost fill)
+
+    Hitbox->>Particles: spawn_particles(hit_position)
+    Hitbox->>Time: trigger_hit_stop(0.08) — real-time timer starts
+    Hitbox->>Camera: add_trauma(0.4)
+    Hitbox->>Player: play_hit_squash() — tween to (1.35,0.65) then back
+    Hitbox->>Audio: play_hit_sound() — pitch randomised
+    Hitbox->>HUD: take_damage(amount) — real fill snaps, ghost lags
+    Time-->>Time: after 80ms real time, restore time_scale = 1.0
+```
+
+**One hit event fans out into six independent systems fired together, not a chain of sequential waits — the only true sequencing is hit-stop's own restore timer.**
 
 Play through it. Watch it 20 times. The moment should feel like a punch — not a touch.
 

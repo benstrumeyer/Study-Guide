@@ -10,18 +10,13 @@
 
 Picture a hospital operating room. Two things are non-negotiable:
 
-1. **When something goes wrong, everyone in the room hears about it immediately and precisely.** Not a vague "problem occurred" but "patient O2 saturation dropped below 90 — check the ventilator." The signal is typed, specific, and carries context about what caused it.
+1. **When something goes wrong, everyone hears about it immediately and precisely.** Not a vague "problem occurred" but "patient O2 saturation dropped below 90 — check the ventilator." The signal is typed, specific, and carries context about what caused it.
 
-2. **The surgical tray is set once and stays set.** Nobody swaps out instruments mid-surgery. The arrangement is fixed at the start so every hand reaching in gets exactly what it expects.
+2. **The surgical tray is set once and stays set.** Nobody swaps out instruments mid-surgery, so every hand reaching in gets exactly what it expects.
 
-JavaScript's error system and immutability tools are your versions of these two guarantees. Without them you have:
+JavaScript's error system and immutability tools are your versions of these two guarantees. Without them: errors are strings caught by some try/catch three levels up with no idea what actually failed, and objects are quietly mutated by a function you thought was a pure reader. With them: typed, chainable errors that carry full causal history, and values that are structurally locked so change always produces a new copy you can inspect.
 
-- Errors that are strings caught by some try/catch three levels up with no idea what actually failed.
-- Objects quietly mutated by a function you thought was a pure reader, leaving the caller with corrupt state.
-
-With them you have typed, chainable errors that carry full causal history, and values that are structurally locked so mutation is impossible without producing a new copy you can inspect.
-
-The goal of this lesson is not defensive programming as bureaucracy. It is defensive programming as *precision engineering* — the minimum mechanism that makes failures loud and state trustworthy.
+This is not defensive programming as bureaucracy. It is defensive programming as *precision engineering* — the minimum mechanism that makes failures loud and state trustworthy.
 
 ---
 
@@ -29,7 +24,7 @@ The goal of this lesson is not defensive programming as bureaucracy. It is defen
 
 ### The Error object and its subclass protocol
 
-Every JavaScript runtime provides `Error` as a constructor. When you `throw new Error("oops")`, the engine captures a stack trace, attaches it to `.stack`, and stores your message in `.message`. The `.name` property defaults to `"Error"`.
+Every JavaScript runtime provides `Error` as a constructor. When you `throw new Error("oops")`, the engine captures a stack trace on `.stack` and stores your message in `.message`. The `.name` property defaults to `"Error"`.
 
 Subclassing `Error` is the standard way to introduce typed errors:
 
@@ -60,9 +55,9 @@ Now the caller catches a `ValidationError` and can inspect `.cause` to find the 
 
 ### throw / try / catch / finally — the actual control flow
 
-`throw` is an expression. You can throw anything — a string, a number, an object literal — but you should always throw an `Error` instance because only `Error` instances carry stack traces.
+`throw` is a statement. You can throw anything — a string, a number, an object literal — but you should always throw an `Error` instance because only `Error` instances carry stack traces.
 
-`try/catch/finally` behaves exactly like most languages with one critical wrinkle: **`finally` always runs, even when the `try` block returns.** The return value of `finally` *replaces* any value being returned from `try` or `catch`:
+`try/catch/finally` behaves like most languages with one critical wrinkle: **`finally` always runs, even when the `try` block returns.** A `return` inside `finally` *replaces* any value being returned from `try` or `catch`:
 
 ```js
 function example() {
@@ -98,6 +93,22 @@ Synchronous throws bubble up the call stack frame by frame until caught. If noth
 
 `async` functions transform their internal throws into rejected promises. This is the key model shift: **in async land, errors travel as rejected promises, not as thrown exceptions.** `await` reverses this: it re-throws the rejection reason back into synchronous-looking control flow inside the async function.
 
+```mermaid
+flowchart TD
+    A[Error occurs] --> B{Inside async function?}
+    B -- no --> C[Sync throw unwinds call stack]
+    C --> D{Caught by try/catch?}
+    D -- yes --> E[Handler runs]
+    D -- no --> F[Uncaught exception → window.onerror / uncaughtException]
+    B -- yes --> G[Throw becomes rejected promise]
+    G --> H{Awaited or .catch attached?}
+    H -- yes, awaited --> I[await re-throws into caller's try/catch]
+    I --> D
+    H -- no --> J[Unhandled rejection → unhandledrejection event / Node kills process]
+```
+
+**Caption: the same error travels two different roads — sync throws unwind the stack, async throws become rejections, and `await` is the bridge that turns a rejection back into a throw.**
+
 ```js
 async function fetchUser(id) {
   const res = await fetch(`/users/${id}`); // rejects on network failure
@@ -108,7 +119,9 @@ async function fetchUser(id) {
 
 If the caller uses `await fetchUser(id)` without a try/catch, the rejection propagates up to the next async boundary or becomes an unhandled rejection.
 
-**Unhandled promise rejections** are a distinct runtime signal. Browsers fire `window.unhandledrejection`; Node.js fires `process.on('unhandledRejection', ...)`. In current versions of Node.js, an unhandled rejection will terminate the process by default. You should treat missing rejection handlers as bugs in the same category as missing catch blocks.
+> **Common misconception:** `try/catch` around a call that *returns a promise* does not catch the rejection unless you `await` it inside the `try`. `try { fetchUser(id); } catch (e) {}` catches nothing — the promise rejects later, outside the block.
+
+**Unhandled promise rejections** are a distinct runtime signal. Browsers fire an `unhandledrejection` event on `window`; Node.js fires `process.on('unhandledRejection', ...)`. In current versions of Node.js, an unhandled rejection terminates the process by default. Treat missing rejection handlers as bugs in the same category as missing catch blocks.
 
 ### The result pattern — converting failures to values
 
@@ -140,6 +153,8 @@ user.name = "Bob"; // perfectly legal — the binding is const, the object is no
 user = {};         // TypeError — cannot reassign a const binding
 ```
 
+> **Common misconception:** `const` makes a value immutable. It only locks the *variable name* to the object; the object's properties remain fully mutable unless you freeze them.
+
 `Object.freeze()` makes an object non-extensible and marks all own properties as non-writable and non-configurable. Assignments to frozen properties silently fail in sloppy mode and throw a `TypeError` in strict mode.
 
 **But `Object.freeze` is shallow.** It only freezes the immediate properties of the object. Nested objects are not frozen:
@@ -154,7 +169,7 @@ config.timeout = 9999;       // silently fails (or throws in strict mode)
 config.server.host = "evil"; // succeeds — config.server is a separate unfrozen object
 ```
 
-This is the trap. Shallow freeze gives a false sense of security for nested data. To achieve deep immutability you must either recursively freeze (which can cause problems with shared references) or adopt a structural-sharing approach where you produce a new frozen object for each update rather than mutating in place.
+This is the trap. Shallow freeze gives a false sense of security for nested data. To achieve deep immutability you must either recursively freeze (risky with shared references) or adopt a structural-sharing approach where every update produces a new frozen object rather than mutating in place.
 
 ### Structural sharing for immutable updates
 
@@ -179,9 +194,20 @@ console.log(config1.server.port); // 3000 — unchanged
 console.log(config2.server.port); // 4000 — new object
 ```
 
-The original object is never touched. The new object shares the parts that did not change (in this case, `config1.timeout` is a primitive — no sharing needed; for large nested objects, unmodified sub-trees are genuinely shared by reference).
+The original object is never touched. For large nested objects, unmodified sub-trees are genuinely shared by reference — only the path you changed is copied:
 
-`structuredClone()` is available in modern runtimes and produces a deep copy of most serializable values. It is useful when you need to hand a mutable working copy to some code that expects to own its input, then freeze the result when you get it back.
+```mermaid
+graph TD
+    C1[config1] --> S1[server v1<br/>port: 3000]
+    C1 --> T[timeout: 5000]
+    C2[config2] --> S2[server v2<br/>port: 4000]
+    C2 -.shares unchanged parts.-> T
+    S1 -.copied, not mutated.-> S2
+```
+
+**Caption: an immutable update copies only the changed path — everything else is shared by reference, so updates are cheap and the old version stays intact.**
+
+`structuredClone()` is available in modern runtimes and produces a deep copy of most serializable values. It is useful when you need to hand a mutable working copy to code that expects to own its input, then freeze the result when you get it back.
 
 ### Fail-fast vs. recover
 
@@ -199,9 +225,9 @@ function processOrder(order) {
 }
 ```
 
-**Recovery** is the deliberate decision to catch a known failure mode and continue with a fallback. Not all errors should crash the program — a failed network request for a user avatar should probably produce a default icon, not terminate a session.
+**Recovery** is the deliberate decision to catch a known failure mode and continue with a fallback. Not all errors should crash the program — a failed network request for a user avatar should produce a default icon, not terminate a session.
 
-The discipline is in deciding which errors are recoverable at which call site. A rule of thumb: **recover at the boundary of a feature or user action, not deep inside utilities**. Utilities should fail-fast and let the feature boundary decide whether to retry, fallback, or propagate to the user.
+The discipline is in deciding which errors are recoverable at which call site. Rule of thumb: **recover at the boundary of a feature or user action, not deep inside utilities**. Utilities should fail-fast and let the feature boundary decide whether to retry, fallback, or propagate to the user.
 
 ### Error boundaries in async code
 
@@ -319,7 +345,7 @@ console.assert(e.name === "ValidationError"); // true — explicit assignment wo
 Below is the full skeleton. Fill in the `// TODO` sections, run it in Node.js or a browser console, and verify each assertion passes.
 
 ```js
-"use strict";
+"use strict"; // must be the first statement — freeze violations below will throw
 
 // ─── 1. Error taxonomy ───────────────────────────────────────────────────────
 
@@ -408,8 +434,6 @@ async function fetchData(id) {
 
 // ─── 4. freeze vs const demo ─────────────────────────────────────────────────
 
-"use strict"; // freeze violations throw in strict mode
-
 const CONFIG = Object.freeze({
   server: { host: "localhost", port: 3000 }, // NOT frozen — nested object
   timeout: 5000,
@@ -424,7 +448,7 @@ console.assert(user.name === "Bob", "const does not prevent property mutation");
 CONFIG.server.host = "hacked"; // succeeds — nested object is not frozen
 console.assert(CONFIG.server.host === "hacked", "shallow freeze: nested object is mutable");
 
-// Prove top-level is frozen
+// Prove top-level is frozen (throws because of the top-of-file "use strict")
 try {
   CONFIG.timeout = 9999;
 } catch (e) {
@@ -551,7 +575,7 @@ throw "something went wrong"; // no stack trace, no instanceof check
 throw { code: 42 };           // no stack trace
 ```
 
-**Fix:** Always `throw new SomeErrorClass(...)`. The `safeCall` wrapper in this lesson normalizes non-Error throws into `Error` instances, but the problem is that all stack information is already lost by the time normalization happens.
+**Fix:** Always `throw new SomeErrorClass(...)`. The `safeCall` wrapper in this lesson normalizes non-Error throws into `Error` instances, but the stack information is already lost by the time normalization happens.
 
 ---
 
@@ -601,7 +625,7 @@ If two parts of your state share a reference to the same nested object, deep-fre
 
 **`const` binding** — A variable declaration that prevents *reassignment* of the identifier. Does not make the referenced value immutable.
 
-**`Object.freeze()`** — A runtime operation that makes an object's own enumerable properties non-writable and non-configurable, and prevents new property addition. Freeze is **shallow** — nested objects are unaffected.
+**`Object.freeze()`** — A runtime operation that makes an object's own properties non-writable and non-configurable, and prevents new property addition. Freeze is **shallow** — nested objects are unaffected.
 
 **shallow immutability** — Immutability that applies only to the top-level properties of an object, not to nested values.
 
@@ -615,18 +639,35 @@ If two parts of your state share a reference to the same nested object, deep-fre
 
 ---
 
-## Going deeper
+## Check yourself
 
-**Study next:**
+1. You catch a `SyntaxError` from `JSON.parse` and want to throw a `ValidationError` instead, without losing the original stack. What exactly do you pass, and where does the original error end up?
+2. Why does `err.name` return `"Error"` for a subclass that forgot one line in its constructor — and what is that line?
+3. `const cfg = Object.freeze({ db: { url: "prod" } })` — which of these succeed: `cfg = {}`, `cfg.timeout = 1`, `cfg.db.url = "x"`? Why?
+4. `try { fetchUser(1); } catch (e) { ... }` — the fetch rejects but the catch never runs. Why, and what is the fix?
+5. Where should you recover from errors, and where should you fail fast?
 
-- **Custom error serialization** — When errors cross a network boundary (e.g., in a REST API or a message queue), you need to serialize them to JSON and deserialize them on the other side while preserving type information. Study how to add a `toJSON()` method to your error classes and how to reconstruct typed errors from serialized payloads.
+<details><summary>Answers</summary>
 
-- **The `AggregateError` class** — A built-in error type used by `Promise.any()` that holds multiple errors in `.errors`. Understand when to subclass it for operations that produce multiple simultaneous failures (e.g., a batch API call where several items fail).
+1. Pass `{ cause: originalError }` as the second argument to the error constructor: `throw new ValidationError("Invalid JSON", { cause: err })`. The original error is stored on the new error's `.cause` property, with its own stack intact.
+2. `Error.prototype.name` is `"Error"` and subclass prototypes inherit it. The missing line is `this.name = "ValidationError";` in the constructor after `super()`.
+3. `cfg = {}` throws (const binding cannot be reassigned). `cfg.timeout = 1` fails — silently in sloppy mode, `TypeError` in strict mode — because the top level is frozen. `cfg.db.url = "x"` **succeeds** because `Object.freeze` is shallow; `cfg.db` is a separate unfrozen object.
+4. `fetchUser` returns a promise; without `await`, the rejection happens after the `try` block has already exited, so it becomes an unhandled rejection. Fix: `await fetchUser(1)` inside the `try` (in an async function), or attach `.catch()`.
+5. Recover at feature/user-action boundaries (retry, fallback, message to user). Fail fast deep inside utilities — throw immediately on invariant violations and let the boundary decide.
 
-- **Immutability libraries** — For large, deeply nested state trees, manual spread-and-freeze becomes verbose. Libraries like Immer let you write mutation-style code inside a "producer" function that uses structural sharing internally. Understanding why these libraries exist (and what they are doing under the hood) is the natural extension of this lesson.
+</details>
 
-- **TypeScript discriminated unions** — The result pattern taught in this lesson maps directly onto TypeScript's `type Result<T> = { ok: true; value: T } | { ok: false; error: AppError }`. Adding types to your error taxonomy makes the compiler enforce exhaustive handling.
+---
 
-**Bridge to L10 — Memory, Garbage Collection, and the Runtime Model:**
+## TL;DR
 
-Error handling and immutability both have memory implications. A deeply chained error keeps all intermediate error objects alive in the `.cause` chain — this can hold large closures or request objects in memory longer than expected. Frozen objects with shared references can prevent garbage collection if a long-lived object holds a reference to something that should be short-lived. The final rung explains exactly how the engine decides what to keep and what to collect, and what to do when those decisions go wrong.
+- Subclass `Error` for typed errors; always set `this.name` explicitly and call `super(message, options)`.
+- Chain origins with ES2022 `{ cause: err }` — wrap low-level failures in domain errors without losing the original stack.
+- Only throw `Error` instances; strings and object literals carry no stack trace.
+- `finally` always runs and its `return` overrides `try`/`catch` returns — use it for cleanup only.
+- Async functions convert throws into rejected promises; `await` converts rejections back into throws. `try/catch` only catches a rejection if you `await` inside the block.
+- Unhandled rejections kill the Node.js process by default — wire `process.on("unhandledRejection")` / `window` `unhandledrejection` in every entry point as a last resort, not primary handling.
+- The result pattern (`{ ok: true, value } | { ok: false, error }`) via a `safeCall` wrapper normalizes all failure modes at feature boundaries; utilities should keep throwing (fail-fast).
+- `const` locks the binding, not the value; `Object.freeze` locks properties but is **shallow** — nested objects stay mutable.
+- Immutable updates: spread + freeze at every changed level; unchanged sub-trees are shared by reference (structural sharing). `structuredClone()` gives a deep mutable copy when needed.
+- Deep-freeze only objects you own; recover at boundaries, fail fast in utilities.

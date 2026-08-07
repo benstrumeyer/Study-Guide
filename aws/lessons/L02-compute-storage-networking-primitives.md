@@ -70,6 +70,19 @@ Some EC2 instance types (the I family most prominently, and some M and C types) 
 
 Instance store survives a *reboot* (the OS restarts but the instance keeps its host assignment). It does not survive a *stop/start* (the instance moves to a different physical host).
 
+```mermaid
+stateDiagram-v2
+    [*] --> Running
+    Running --> Running: Reboot (same host)\ninstance store persists
+    Running --> Stopped: Stop (host released)\ninstance store WIPED
+    Stopped --> Running: Start (new host assigned)\ninstance store empty
+    Running --> Terminated: Terminate\ninstance store WIPED
+    Stopped --> Terminated: Terminate
+    Terminated --> [*]
+```
+
+**Only a reboot keeps instance store data — stop, start, and terminate all reassign the host and wipe it, while the EBS volume rides along untouched through every one of these transitions.**
+
 The lesson artifact is designed to make you feel this distinction viscerally: you will write a file to instance store, stop the instance, start it back up, and find the file gone — while the file you wrote to EBS remains intact.
 
 Valid uses for instance store: shuffle space for Spark, temp sort buffers for databases, Redis cache that you can rebuild from a backing store. Invalid use: anything you care about keeping.
@@ -122,6 +135,18 @@ Every EC2 instance, every RDS database, every Lambda function that needs network
 **Subnets**: A subnet is a slice of your VPC's CIDR block, scoped to a single Availability Zone. `10.0.1.0/24` carved out of your `10.0.0.0/16` gives 256 addresses in one AZ. You typically create at least one public subnet and one private subnet per AZ you care about. The AZ pinning is important: an EC2 instance launched in `us-east-1a` can only attach an EBS volume also in `us-east-1a`.
 
 **Public vs private subnets**: The distinction is not a tag or a flag — it is a routing decision. A subnet is public if its route table contains a default route (`0.0.0.0/0`) pointing to an Internet Gateway. A subnet is private if its default route points to a NAT Gateway (or has no default route at all). Instances in a public subnet can receive inbound traffic from the internet (if their security group allows it). Instances in a private subnet can initiate outbound connections through the NAT Gateway, but no inbound traffic can reach them from the internet.
+
+```mermaid
+flowchart TD
+    A["Subnet's route table"] --> B{"Default route 0.0.0.0/0 exists?"}
+    B -->|"Target: Internet Gateway"| C["Public subnet"]
+    B -->|"Target: NAT Gateway"| D["Private subnet"]
+    B -->|"No default route"| D
+    C --> E["Inbound from internet allowed,\nif security group permits"]
+    D --> F["Outbound via NAT only;\nno unsolicited inbound"]
+```
+
+**Public vs. private is decided entirely by where the subnet's default route points — nothing else about the subnet configuration matters.**
 
 **Internet Gateway (IGW)**: A horizontally scaled, redundant AWS-managed component that you attach to your VPC. It provides the target for the public subnet's default route. There is no capacity to provision, no bandwidth limit, no single point of failure. One IGW per VPC.
 

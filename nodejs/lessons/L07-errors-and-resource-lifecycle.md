@@ -7,11 +7,11 @@
 
 ## Intuition
 
-Imagine a hospital emergency room. When a patient arrives, they get a wristband with a unique ID. Every doctor, nurse, and lab technician who touches that patient writes that ID on every form. If something goes wrong — a blood test comes back wrong, a medication interacts badly — anyone can pull every record for that patient instantly. The wristband ID is the correlation ID. The patient's wristband is the `AsyncLocalStorage` store.
+Imagine a hospital emergency room. Every patient gets a wristband with a unique ID, and every doctor, nurse, and lab tech writes that ID on every form. When something goes wrong, anyone can pull every record for that patient instantly. The ID is the correlation ID; the wristband is the `AsyncLocalStorage` store.
 
-Now imagine a surgeon who starts an operation and then realizes the patient is crashing. They don't just drop the scalpel and walk out. There's a protocol: close the incision, stabilize the patient, document what happened, hand off cleanly. That protocol is resource cleanup. Without it, you leave open wounds (file handles), running monitors (timers), and unfinished business (sockets) scattered across the system.
+Now imagine a surgeon whose patient starts crashing mid-operation. They don't drop the scalpel and walk out — there's a protocol: close the incision, stabilize, document, hand off. That protocol is resource cleanup. Without it you leave open wounds (file handles), running monitors (timers), and unfinished business (sockets) scattered across the system.
 
-The wristband plus the cleanup protocol — that is this lesson. Most Node developers can write async code that works when nothing goes wrong. This lesson teaches you to write code that works *correctly* when things go wrong, which in production is constantly.
+Most Node developers can write async code that works when nothing goes wrong. This lesson is about code that works *correctly* when things go wrong — which in production is constantly.
 
 ---
 
@@ -21,17 +21,26 @@ The wristband plus the cleanup protocol — that is this lesson. Most Node devel
 
 Node's error landscape splits into two categories that demand completely different responses.
 
-**Operational errors** are expected failures at runtime: a database connection times out, a file the user asked for doesn't exist, a downstream API returns 503. These are not bugs. They are conditions your code must anticipate and handle gracefully — log them, return a meaningful response, maybe retry.
+**Operational errors** are expected failures at runtime: a database connection times out, a requested file doesn't exist, a downstream API returns 503. These are not bugs — your code must anticipate and handle them gracefully: log, return a meaningful response, maybe retry.
 
-**Programmer errors** are bugs in your own code: calling `JSON.parse` on `undefined`, accessing `.length` on `null`, passing the wrong type to a function that expected a string. These should not be caught and swallowed. They should crash the process (or at least the request), because if you catch a programmer error silently, you are now running with corrupted state and you have no idea what is true anymore. The let-it-crash philosophy from Erlang applies here: a supervised restart from a known-clean state is far safer than limping forward with unknown corruption.
+**Programmer errors** are bugs in your own code: calling `JSON.parse` on `undefined`, accessing `.length` on `null`, passing the wrong type. These should not be caught and swallowed — they should crash the process (or at least the request), because catching a programmer error silently means running with corrupted state where you no longer know what is true. This is Erlang's let-it-crash philosophy: a supervised restart from a known-clean state beats limping forward with unknown corruption.
 
-The practical test: "Could this happen to a perfectly correct program under realistic conditions?" If yes, it's operational. If no — if it only happens because *you* made a mistake — it's a programmer error.
+The practical test: "Could this happen to a perfectly correct program under realistic conditions?" Yes → operational. No (it only happens because *you* made a mistake) → programmer error.
+
+```mermaid
+flowchart TD
+    E[Error occurs] --> Q{"Could this happen to a<br/>correct program under<br/>realistic conditions?"}
+    Q -->|"Yes: timeout, 503,<br/>file not found"| OP[Operational error]
+    Q -->|"No: null deref,<br/>wrong type, bad logic"| PROG[Programmer error]
+    OP --> H["Catch, log with context,<br/>map to response, maybe retry"]
+    PROG --> C["Let it crash: log, exit,<br/>supervisor restarts clean"]
+```
+
+**The one decision that drives all error handling: operational errors get handled, programmer errors get a clean crash.**
 
 ### Error Subclassing and Error Codes
 
-JavaScript's built-in `Error` class is the foundation, but raw `new Error('something went wrong')` tells the caller nothing machine-readable. You can't `catch` on it by type and you can't distinguish a "not found" from a "permission denied" without parsing the message string, which is brittle.
-
-The right approach: subclass `Error` and add a `code` property.
+Raw `new Error('something went wrong')` tells the caller nothing machine-readable — you can't distinguish "not found" from "permission denied" without parsing the message string, which is brittle. Instead, subclass `Error` and add a `code` property.
 
 ```js
 class AppError extends Error {
@@ -60,10 +69,10 @@ class TimeoutError extends AppError {
 
 Key points:
 - Set `this.name = this.constructor.name` so stack traces print `NotFoundError:` not `Error:`.
-- Use `{ cause }` to chain errors — you wrap a low-level error with a high-level one without losing the original stack.
+- Use `{ cause }` to chain errors — wrap a low-level error with a high-level one without losing the original stack.
 - Codes like `ERR_NOT_FOUND` let callers `switch(err.code)` or map HTTP status codes without string matching.
 
-Node's own built-in errors follow this pattern: `ENOENT`, `ECONNREFUSED`, `ERR_INVALID_ARG_TYPE`. Match that convention in your own code.
+Node's own built-in errors follow this pattern: `ENOENT`, `ECONNREFUSED`, `ERR_INVALID_ARG_TYPE`. Match that convention.
 
 ### Three Propagation Paths
 
@@ -71,17 +80,19 @@ Node has three distinct channels through which errors travel, and you must handl
 
 **1. Synchronous throw**
 
-The oldest path. A function throws; the caller catches it with `try/catch`. This works fine for synchronous code but is invisible across async boundaries — a throw inside a `setTimeout` callback does not propagate to the `try/catch` that set up the timer.
+A function throws; the caller catches with `try/catch`. Fine for synchronous code, but invisible across async boundaries — a throw inside a `setTimeout` callback does not propagate to the `try/catch` that set up the timer.
+
+> **Common misconception:** wrapping async setup code in `try/catch` protects you from errors in its callbacks. It doesn't — by the time a timer or event callback throws, the `try` block exited long ago. Only `await`-ed promises route rejections back into your `try/catch`.
 
 **2. Promise rejection**
 
-The modern async path. A promise that rejects without a handler eventually triggers the `unhandledRejection` process event. Before Node had this event, unhandled rejections were silently swallowed — a source of many mysterious "nothing happened" bugs. Today Node prints a warning and, depending on your Node version and flags, may crash the process. Check current Node docs for the default behavior; it has evolved over major versions.
+The modern async path. A promise that rejects without a handler eventually triggers the `unhandledRejection` process event. Before Node had this event, unhandled rejections were silently swallowed — a source of many mysterious "nothing happened" bugs. Since Node 15, the default is to crash the process on an unhandled rejection.
 
-The key rule: every promise chain must end in a `.catch()` or be `await`-ed inside a `try/catch`. There is no acceptable "I'll handle it later."
+The rule: every promise chain must end in a `.catch()` or be `await`-ed inside a `try/catch`. There is no acceptable "I'll handle it later."
 
 **3. Emitted `'error'` event**
 
-Streams, `EventEmitter`s, and many core APIs emit errors as events rather than throwing or rejecting. If no `'error'` listener is attached when the event fires, Node throws the error synchronously — which will crash your process or surface as an `uncaughtException`. The fix is always the same: attach a `'error'` listener before you start using the emitter.
+Streams, `EventEmitter`s, and many core APIs emit errors as events rather than throwing or rejecting. If no `'error'` listener is attached when the event fires, Node throws the error synchronously — crashing your process or surfacing as `uncaughtException`. The fix is always the same: attach an `'error'` listener before you start using the emitter.
 
 ```js
 const stream = fs.createReadStream('/some/file');
@@ -93,7 +104,7 @@ stream.on('error', (err) => {
 
 ### `unhandledRejection` and `uncaughtException`
 
-These two process-level events are your last line of defense — and also where many developers make their biggest mistake.
+These two process-level events are your last line of defense — and where many developers make their biggest mistake.
 
 ```js
 process.on('unhandledRejection', (reason, promise) => {
@@ -117,13 +128,11 @@ process.on('uncaughtException', (err) => {
 });
 ```
 
-After an `uncaughtException`, the process is in an unknown state. Promises may be in a corrupted resolution queue. Objects may have partially mutated. The only safe response is to log, flush your log buffer if it's async, and exit. A process manager (systemd, PM2, Kubernetes) will restart you from a clean state.
-
-Think of it this way: `uncaughtException` is not a recovery mechanism. It is a last-chance logger. Treat it accordingly.
+> **Common misconception:** `uncaughtException` is a global safety net that lets your server keep serving. After an uncaught exception the process is in an unknown state — promises may never settle, objects may be partially mutated. It is a last-chance logger, not a recovery mechanism: log, flush async log buffers, exit. A process manager (systemd, PM2, Kubernetes) restarts you from a clean state.
 
 ### `try/finally` for Resource Cleanup
 
-The `finally` block runs whether the `try` block succeeds or throws. This makes it the correct place to put cleanup code for resources acquired in the `try` block.
+The `finally` block runs whether the `try` block succeeds or throws, making it the correct place to release resources acquired in the `try` block.
 
 ```js
 let fileHandle;
@@ -138,7 +147,7 @@ try {
 }
 ```
 
-The `?.` optional chaining handles the case where `open` itself failed before `fileHandle` was assigned. Without the `finally`, a throw in `processBuffer` would leave the file descriptor open forever — until either the process exits or you exhaust your OS file descriptor limit, whichever comes first.
+The `?.` optional chaining handles the case where `open` itself failed before `fileHandle` was assigned. Without the `finally`, a throw in `processBuffer` would leave the file descriptor open until the process exits or you exhaust the OS file descriptor limit — whichever comes first.
 
 ### `AbortController` and `AbortSignal`
 
@@ -164,7 +173,9 @@ async function fetchUser(userId, { signal } = {}) {
 }
 ```
 
-`signal.throwIfAborted()` throws an `AbortError` (a `DOMException` with `name === 'AbortError'`) if the signal has already been aborted. You can pass a custom reason to `controller.abort(reason)` — that reason becomes the error thrown.
+By default `signal.throwIfAborted()` throws an `AbortError` (a `DOMException` with `name === 'AbortError'`). If you pass a custom reason to `controller.abort(reason)`, that reason is thrown instead.
+
+> **Common misconception:** `controller.abort()` stops the work. It doesn't — it only flips the signal. The callee must *cooperate*: pass the signal into APIs that accept it, or check `signal.aborted` / `throwIfAborted()` itself. An operation that ignores its signal runs to completion regardless.
 
 For timeouts specifically, `AbortSignal.timeout(ms)` is a convenient shorthand:
 
@@ -173,9 +184,11 @@ const signal = AbortSignal.timeout(5000); // aborts after 5 seconds, no controll
 const data = await fetch(url, { signal });
 ```
 
+Note the wrinkle: a signal from `AbortSignal.timeout()` aborts with a `DOMException` named `TimeoutError`, not `AbortError` — your error-classification code must account for both names.
+
 ### Combining Signals
 
-Sometimes you need an operation to be cancellable *either* by a timeout *or* by explicit user cancellation. `AbortSignal.any()` composes multiple signals into one that aborts when the first of its inputs aborts:
+Sometimes an operation must be cancellable *either* by a timeout *or* by explicit user cancellation. `AbortSignal.any()` (Node 20.3+) composes multiple signals into one that aborts when the first of its inputs aborts:
 
 ```js
 const userController = new AbortController();
@@ -186,13 +199,11 @@ const combined = AbortSignal.any([userController.signal, timeoutSignal]);
 const result = await doWork(combined);
 ```
 
-Verify current Node docs for when `AbortSignal.any()` was stabilized before depending on it in older environments.
-
 ### `AsyncLocalStorage` for Request-Scoped Context
 
-This is one of the most underused and most powerful features in Node's core. `AsyncLocalStorage` (part of the `node:async_hooks` module) stores a value that propagates automatically through the entire async call tree rooted at a given entry point — without threading the value through every function signature.
+One of the most underused features in Node's core. `AsyncLocalStorage` (from `node:async_hooks`) stores a value that propagates automatically through the entire async call tree rooted at a given entry point — without threading the value through every function signature.
 
-Think of it as a magic backpack. When a request comes in, you put a correlation ID in the backpack. Every async function that runs as a descendant of that request handler can reach into the backpack and read the ID, even if it's ten layers deep in a library that knows nothing about your request context.
+Think of it as a magic backpack. When a request comes in, you put a correlation ID in the backpack. Every async function that runs as a descendant of that request handler can reach in and read the ID, even ten layers deep in a library that knows nothing about your request context.
 
 ```js
 import { AsyncLocalStorage } from 'node:async_hooks';
@@ -221,15 +232,44 @@ function log(level, message, extra = {}) {
 }
 ```
 
-The magic: `requestContext.run(store, fn)` executes `fn` with `store` as the active store. Every async operation initiated within `fn` — including awaited promises, timers, and I/O callbacks — inherits that store. When you call `requestContext.getStore()` from anywhere inside that tree, you get the same `{ correlationId }` object.
+The magic: `requestContext.run(store, fn)` executes `fn` with `store` as the active store. Every async operation initiated within `fn` — awaited promises, timers, I/O callbacks — inherits that store, and `requestContext.getStore()` from anywhere inside that tree returns the same `{ correlationId }` object.
 
-This is implemented via Node's async context tracking (formerly async hooks, now stabilized as `AsyncLocalStorage`). The runtime tracks the "async context" of each callback and restores it when the callback fires. You pay a small performance cost to enable this tracking, but for most I/O-bound services the cost is negligible compared to the observability gain. Measure it in your specific workload if you are concerned.
+This is implemented via Node's async context tracking (grown out of async hooks, now stable as `AsyncLocalStorage`). The tracking has a small performance cost, but for most I/O-bound services it is negligible compared to the observability gain; measure in your workload if concerned.
+
+```mermaid
+sequenceDiagram
+    participant Client
+    participant MW as contextMiddleware
+    participant H as handleRequest
+    participant U as fetchWithTimeout
+    participant L as logger
+
+    Client->>MW: HTTP request
+    MW->>MW: requestContext.run({correlationId}, ...)
+    MW->>H: next()
+    H->>L: info "Request received"
+    L-->>L: getStore() → correlationId
+    H->>U: fetch (signal: abort ∪ timeout)
+    U->>L: info "Fetching upstream"
+    L-->>L: getStore() → same correlationId
+    alt timeout or client disconnect
+        U-->>H: throws TimeoutError / AbortError
+        H->>L: error (same correlationId)
+        H->>Client: 504 / abort
+    else success
+        U-->>H: data
+        H->>Client: 200
+    end
+    Note over H: finally: close owned resources
+```
+
+**Every log line inside the request's async tree carries the same correlation ID without any function ever passing it explicitly.**
 
 ---
 
 ## The Workflow (Copy This)
 
-Here is the complete procedure for adding correlation IDs and abort-based timeouts to a Node HTTP server. Follow it step by step.
+The complete procedure for adding correlation IDs and abort-based timeouts to a Node HTTP server.
 
 **Step 1: Set up the context store**
 
@@ -312,8 +352,9 @@ export class UpstreamError extends AppError {
   }
 }
 
+// AbortSignal.timeout() aborts with name 'TimeoutError'; manual abort() with 'AbortError'
 export function isAbortError(err) {
-  return err?.name === 'AbortError' || err?.code === 'ABORT_ERR';
+  return err?.name === 'AbortError' || err?.name === 'TimeoutError' || err?.code === 'ABORT_ERR';
 }
 ```
 
@@ -343,11 +384,11 @@ export async function fetchWithTimeout(url, { timeoutMs = 5000, signal: callerSi
   try {
     response = await fetch(url, { signal });
   } catch (err) {
+    // Distinguish timeout from explicit cancel
+    if (timeoutSignal.aborted) {
+      throw new TimeoutError(`fetch(${url})`);
+    }
     if (isAbortError(err)) {
-      // Distinguish timeout from explicit cancel
-      if (timeoutSignal.aborted) {
-        throw new TimeoutError(`fetch(${url})`);
-      }
       // Caller cancelled — rethrow as-is; let caller handle it
       throw err;
     }
@@ -468,7 +509,7 @@ curl -s -H "x-correlation-id: my-trace-123" "http://localhost:3000/?id=2" | jq .
 
 ## Produce the Artifact
 
-Here is the complete, annotated version of the core pattern to keep and adapt. Think of this as your reference card.
+The complete, annotated core pattern to keep and adapt — your reference card.
 
 ```js
 // ─── context.js ───────────────────────────────────────────────────────────────
@@ -557,7 +598,7 @@ try {
 }
 ```
 
-Swallowing errors is the single most common source of "mysterious no-op" bugs. A function silently failed, the caller assumed success, and now your database has phantom records or your cache has stale data. Every `catch` block must either recover meaningfully or propagate.
+Swallowing errors is the single most common source of "mysterious no-op" bugs: a function silently failed, the caller assumed success, and now your database has phantom records. Every `catch` block must either recover meaningfully or propagate.
 
 ### Pitfall 2: Forgetting to attach an `'error'` listener
 
@@ -598,15 +639,13 @@ catch (err) {
 }
 ```
 
-Catching `TypeError` or `ReferenceError` inside a request handler and returning a 4xx means you're sending a success-ish response from a broken code path. Your monitoring shows "no errors" while your users get garbage data.
+Catching `TypeError` or `ReferenceError` in a request handler and returning a 4xx means your monitoring shows "no errors" while users get garbage data.
 
 ### Pitfall 4: `AbortController` not cleaning up its resources
 
-```js
-// BAD — timer from AbortSignal.timeout leaks until GC (minor but accumulates)
-// Actually, AbortSignal.timeout is self-managing — this is fine.
-// But if you create your own timer to call controller.abort(), clear it:
+If you create your own timer to call `controller.abort()`, clear it when the operation finishes:
 
+```js
 // BAD
 const controller = new AbortController();
 setTimeout(() => controller.abort(), 5000);
@@ -623,7 +662,7 @@ try {
 }
 ```
 
-For the most common case (timeout on a single operation), prefer `AbortSignal.timeout()` which handles this automatically.
+For the common case (timeout on a single operation), prefer `AbortSignal.timeout()`, which manages its own timer.
 
 ### Pitfall 5: `AsyncLocalStorage` store mutation across requests
 
@@ -631,9 +670,6 @@ For the most common case (timeout on a single operation), prefer `AbortSignal.ti
 // BAD — mutating the shared store object mid-request
 const ctx = requestContext.getStore();
 ctx.userId = await fetchUserId(); // modifies the store in-place
-
-// If two requests share a store reference (they don't, but this is still confusing),
-// or if you accidentally pass the store object around manually, mutation causes bugs.
 
 // GOOD — treat the store as read-only; put initial data in on entry
 requestContext.run({ correlationId, userId: null }, async () => {
@@ -655,7 +691,7 @@ process.on('uncaughtException', (err) => {
 });
 ```
 
-The V8 and Node runtime do not guarantee that the heap, the event loop queue, or any object state is valid after an uncaught exception. You may be running with a promise queue that will never drain, or a mutex that is permanently locked, or a partially written buffer. Staying alive here is not resilience — it's running blindfolded.
+V8 and Node do not guarantee that the heap, the event loop queue, or any object state is valid after an uncaught exception. You may be running with a promise queue that will never drain or a partially written buffer. Staying alive here is not resilience — it's running blindfolded.
 
 ### Pitfall 7: Not propagating `AbortSignal` into nested calls
 
@@ -702,7 +738,7 @@ Cancellation is only as deep as you thread it. Every async operation that suppor
 
 **`AbortSignal`** — A read-only signal object passed to async operations. Operations check it via `signal.throwIfAborted()` or listen to `signal.addEventListener('abort', ...)`.
 
-**`AbortSignal.timeout(ms)`** — A static factory that creates a signal that automatically aborts after `ms` milliseconds, without needing to manage a controller or timer manually.
+**`AbortSignal.timeout(ms)`** — A static factory that creates a signal that automatically aborts after `ms` milliseconds (with a `TimeoutError` reason), without needing to manage a controller or timer manually.
 
 **`AbortSignal.any(signals)`** — A static factory that creates a signal that aborts when any of its input signals aborts.
 
@@ -716,7 +752,7 @@ Cancellation is only as deep as you thread it. Every async operation that suppor
 
 **`error` event** — The special event name on Node `EventEmitter`s that throws synchronously as an uncaught exception if no listener is attached when it fires.
 
-**Backpressure** — (See L06) Covered in the previous lesson; AbortController interacts with streams through their `signal` option, aborting both the read and any downstream processing.
+**Backpressure** — Covered in L06; AbortController interacts with streams through their `signal` option, aborting both the read and any downstream processing.
 
 ---
 
@@ -730,8 +766,42 @@ The mechanisms in this lesson compose with each other and with the rest of Node'
 
 - **Graceful shutdown** — The next rung (L08) covers worker threads and cluster. Those lessons assume you can shut down a Node process cleanly — which requires the error and resource-lifecycle discipline from this lesson. A process that leaks handles cannot exit cleanly; `server.close()` will hang because open sockets keep the event loop alive.
 
-- **`using` and explicit resource management** — A TC39 proposal (at Stage 3 as of this writing; verify current status) adds `using` and `await using` keywords that call a resource's `[Symbol.dispose]` / `[Symbol.asyncDispose]` method automatically on block exit, replacing `try/finally` boilerplate for resources that implement the protocol. Worth watching; Node has been adding support progressively.
+- **`using` and explicit resource management** — The TC39 explicit-resource-management proposal adds `using` and `await using` declarations that call a resource's `[Symbol.dispose]` / `[Symbol.asyncDispose]` method automatically on block exit, replacing `try/finally` boilerplate for resources that implement the protocol. V8 has shipped it and recent Node versions support it; check your target Node version before relying on it.
 
-- **Structured concurrency** — Libraries like `effet` and patterns borrowed from Python's `anyio` bring group-based cancellation (cancel all children when the parent is cancelled) to JavaScript. The AbortSignal primitives in this lesson are the foundation that makes those patterns possible.
+- **Structured concurrency** — Libraries like Effect and patterns borrowed from Python's `anyio` bring group-based cancellation (cancel all children when the parent is cancelled) to JavaScript. The AbortSignal primitives in this lesson are the foundation that makes those patterns possible.
 
 **Bridge to the next rung:** Once your request lifecycle is clean — resources released, errors propagated, context threaded — you are ready to ask the next question: *what do you do when your single event loop is not enough?* L08 answers that with worker threads, cluster, and child processes.
+
+---
+
+## Check yourself
+
+1. What is the practical test for deciding whether an error is operational or a programmer error, and what should happen in each case?
+2. Name Node's three error-propagation channels and the correct handling for each.
+3. Why must an `uncaughtException` handler exit the process rather than continue?
+4. Your `fetchWithTimeout` composes a caller signal with `AbortSignal.timeout()`. After a catch, how do you tell "timed out" apart from "caller cancelled"?
+5. How does a log function ten layers deep in the call stack get the request's correlation ID without any function passing it down?
+
+<details><summary>Answers</summary>
+
+1. Ask: "Could this happen to a perfectly correct program under realistic conditions?" Yes → operational: catch, log, map to a response, maybe retry. No → programmer error: let it crash and have a supervisor restart the process from a clean state.
+2. (a) Synchronous throw → `try/catch` (doesn't cross async callback boundaries); (b) promise rejection → every chain ends in `.catch()` or is `await`-ed inside `try/catch`; (c) emitted `'error'` event → attach an `'error'` listener before using the emitter, or Node throws it synchronously.
+3. After an uncaught exception the runtime makes no guarantees about heap, promise queue, or object state — continuing means running with unknown corruption. The handler is a last-chance logger: log, flush, `process.exit(1)`, and let the process manager restart clean.
+4. Check `timeoutSignal.aborted`: if the timeout signal fired, throw a domain `TimeoutError`; otherwise an abort-type error (`name` of `AbortError` or `TimeoutError`, or `code ABORT_ERR`) means the caller cancelled — rethrow as-is.
+5. The request entry point calls `requestContext.run({ correlationId }, fn)`. Node's async context tracking makes every async descendant of `fn` inherit that store, so the logger calls `requestContext.getStore()` and reads the same object.
+
+</details>
+
+---
+
+## TL;DR
+
+- Operational errors (timeouts, 503s, missing files) get handled; programmer errors (null derefs, type bugs) get a clean crash and a supervised restart.
+- Subclass `Error` with `name`, `code`, and `{ cause }` so callers match on type/code, never on message strings.
+- Errors travel three ways — sync throw, promise rejection, `'error'` event — and each needs its own handling; `try/catch` does not reach into detached callbacks.
+- `unhandledRejection` / `uncaughtException` handlers are last-chance loggers: log, flush, `process.exit(1)`. Never use them to stay alive.
+- Put resource release in `finally` (`await handle?.close()`) so cleanup runs on every path.
+- `AbortController` only signals — cancellation is cooperative and only as deep as you thread the `signal`.
+- `AbortSignal.timeout(ms)` for timeouts (aborts with a `TimeoutError`), `AbortSignal.any([...])` to compose timeout + user cancel.
+- `AsyncLocalStorage.run(store, fn)` propagates request context (correlation ID) through the whole async tree; read it anywhere with `getStore()`; treat the store as read-only ambient context.
+- Echo `x-correlation-id` back to clients and stamp it on every structured log line — that's how you reconstruct one request from production logs.

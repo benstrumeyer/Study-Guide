@@ -1,4 +1,4 @@
-# L09 — Architecture That Survives Past the Prototype
+     # L09 — Architecture That Survives Past the Prototype
 
 > **The prototype trap**: Every game starts as one big file — and the best ones stay playable because someone decided, at exactly the right moment, to stop adding features and start paying the structural debt.
 
@@ -67,6 +67,18 @@ SceneManager:
 
 The `replace` operation is what you use for level-to-level transitions: you do not want the previous level sitting underneath the new one. The `push/pop` pair is what you use for menus layered on top of gameplay.
 
+```mermaid
+stateDiagram-v2
+    [*] --> MainMenu
+    MainMenu --> Gameplay : replace() on New Game
+    Gameplay --> GameOver : replace() on player death
+    GameOver --> MainMenu : replace() on Main Menu button
+    Gameplay --> Paused : push() on Pause
+    Paused --> Gameplay : pop() on Resume
+```
+
+**`replace()` tears down and swaps the scene outright; `push()`/`pop()` layer a scene like Pause on top without ever destroying what's underneath.**
+
 In Godot, this concept maps directly to the SceneTree: you can change scenes with `get_tree().change_scene_to_file()` for full replacement, or instantiate subscenes and add them as children for overlay-style layering. In Unity, you use `SceneManager.LoadScene()` with `LoadSceneMode.Single` (replace) or `Additive` (stack). In a framework like Phaser or pygame, you often implement this yourself with a simple list.
 
 The key discipline is this: **scenes do not reach into each other.** If the gameplay scene needs to tell the HUD scene that the player's health changed, it does so through an event — not by holding a direct reference to the HUD object and mutating it.
@@ -110,6 +122,20 @@ EnemyFSM:
     enter_state(state)
 ```
 
+```mermaid
+stateDiagram-v2
+    [*] --> PATROL
+    PATROL --> ALERT : player_in_range(alert_radius)
+    ALERT --> CHASE : player_visible()
+    ALERT --> PATROL : alert_timer <= 0
+    CHASE --> PATROL : player_out_of_range(chase_radius)
+    PATROL --> DEAD
+    ALERT --> DEAD
+    CHASE --> DEAD
+```
+
+**An enemy is in exactly one named state at a time, and every transition is an explicit, traceable edge — not an implicit combination of boolean flags that can drift out of sync.**
+
 The alternative to an explicit FSM is a pile of boolean flags: `is_alerted`, `is_chasing`, `is_dead`. This looks simpler at first and becomes unmaintainable fast, because two flags can be `true` simultaneously in impossible ways, and the logic to prevent that scatters throughout your codebase.
 
 At a staff engineering level, you need to know when FSMs break down: they become unwieldy when the number of states or transitions explodes. That is when you reach for a Behavior Tree (common in action games with complex AI) or a pushdown automaton (a stack-based FSM where a state can "return" to the previous one — useful for interruptions and sub-behaviors).
@@ -121,6 +147,26 @@ This is one of the most important architectural decisions you will make, and it 
 **Inheritance hierarchies** are where most game programmers start, because they feel natural. `GameObject` → `Actor` → `Character` → `Enemy` → `Boss`. The problem is that game entities have wildly varying combinations of capabilities. You end up wanting a `FlyingShootingEnemy` and a `GroundShootingEnemy` and a `FlyingMeleeEnemy`, and a rigid inheritance tree forces you to either duplicate code or create strange base classes that are partly relevant to half their children. This is the "diamond problem," and game code is especially prone to it.
 
 **Composition** solves this by making an entity a container of components rather than a subclass of a hierarchy. Instead of an enemy *being* a `Shooter`, the enemy entity *has* a `ShootingComponent`. You compose behavior by attaching components, and you can mix and match freely. A flying, shooting enemy gets a `MovementComponent` configured for flight, a `ShootingComponent`, a `HealthComponent`, and a `SpriteComponent`. A ground, melee enemy gets a different `MovementComponent`, a `MeleeComponent`, and the same `HealthComponent` and `SpriteComponent`.
+
+```mermaid
+classDiagram
+    class Enemy {
+      +MovementComponent movement
+      +ShootingComponent shooting
+      +HealthComponent health
+      +SpriteComponent sprite
+    }
+    class MovementComponent
+    class ShootingComponent
+    class HealthComponent
+    class SpriteComponent
+    Enemy *-- MovementComponent
+    Enemy *-- ShootingComponent
+    Enemy *-- HealthComponent
+    Enemy *-- SpriteComponent
+```
+
+**An entity is a container of interchangeable components, not a slot in a rigid inheritance tree — swap or add capabilities without duplicating code across parallel subclasses.**
 
 Unity's `MonoBehaviour` system is the most widely seen implementation of composition in game development. Every script you attach to a GameObject is a component. Godot's node system is structurally similar. The component fetches sibling components it needs via something like `GetComponent<Health>()`.
 

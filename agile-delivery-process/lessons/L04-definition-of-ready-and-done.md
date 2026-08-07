@@ -48,6 +48,17 @@ A typical DoR has five to seven checks. The exact list belongs to the team, but 
 
 **No blocking unknowns.** There's a difference between "we know roughly how to do this" and "there's a question about this that could invalidate our approach entirely." If there's a significant technical or business unknown that could send the work sideways, the right move is a spike — a short, timeboxed investigation whose outcome is knowledge, not shippable code — before the story enters a sprint. A spike resolves a specific question ("can we integrate with this third-party service?") and produces a conclusion ("yes, here's how / no, here's why not"). The DoR check is: has that spike happened? If yes, carry on. If no, the story isn't ready — add the spike to the backlog, do it first, then re-evaluate.
 
+```mermaid
+flowchart TD
+    A["Technical/business unknown\nthat could invalidate the approach"] --> B{"Is it actually\nblocking?"}
+    B -- No --> C["Not a DoR blocker —\nproceed"]
+    B -- Yes --> D{"Has a spike already\nresolved the question?"}
+    D -- Yes --> C
+    D -- No --> E["Not ready:\nadd spike to backlog,\nrun it, then re-evaluate"]
+```
+
+**A blocking unknown is not a reason to guess — it's a reason to spike first and re-check the DoR after.**
+
 These checks are not hoops. They're the team's collective judgment about what information a person needs before they can do the work efficiently. When a story lacks any of these, the work stalls not because the developer is slow but because the answer to a necessary question isn't in the room.
 
 ### DoR's organizational purpose
@@ -145,6 +156,23 @@ When a developer or pair believes a story is finished, they walk through the DoD
 **Step 5: Revisit both gates at retrospectives**
 
 The DoR and DoD are living documents. At each retrospective, spend five minutes asking: "Did our DoR catch what it should have? Did any story enter the sprint and immediately stall on a question that a DoR check would have caught? Did our DoD fully represent what 'done' should mean, or did we find ourselves doing work after the card was closed?" Update the lists when the answer to any of these is yes. The gates should improve as the team learns.
+
+```mermaid
+flowchart TD
+    A["Backlog item drafted"] --> B{"Passes DoR checklist\nat refinement?"}
+    B -- No --> C["Flag failing check,\nback to refinement"]
+    C --> B
+    B -- Yes --> D["Ready — enters\nsprint planning"]
+    D --> E["Work happens in sprint"]
+    E --> F{"Passes DoD checklist\nbefore closing?"}
+    F -- No --> G["Stays in progress"]
+    G --> E
+    F -- Yes --> H["Done"]
+    H --> I["Retrospective:\nrevisit DoR/DoD"]
+    I -.->|"gates updated"| B
+```
+
+**Every story flows through the same two gates, and the gates themselves get revised every retro — the cycle never stops.**
 
 ---
 

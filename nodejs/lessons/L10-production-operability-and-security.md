@@ -7,13 +7,13 @@
 
 ## Intuition
 
-Imagine a busy restaurant kitchen. When it runs well, customers get food, nothing burns, and the chef knows at a glance which tickets are in flight. Now imagine the city inspector walks in and wants to shut the kitchen down for renovation. A bad kitchen panics — plates drop, food goes cold mid-cook, customers stare at empty tables. A good kitchen calls "last orders," finishes what's on the pass, stops seating new arrivals, and hands the inspector a clean space.
+Imagine a busy restaurant kitchen. When the inspector walks in to shut it down, a bad kitchen panics — plates drop, food goes cold mid-cook. A good kitchen calls "last orders," finishes what's on the pass, stops seating new arrivals, and hands over a clean space.
 
-Your Node service is that kitchen. Kubernetes (or any orchestrator) is the inspector. It sends a `SIGTERM` signal when it wants to replace your container, scale down a node, or roll out a new version. If your process exits immediately, in-flight requests die mid-response. If it never exits, the orchestrator escalates to `SIGKILL` and the process dies anyway — except now you look uncooperative and your next deployment block is longer.
+Your Node service is that kitchen; Kubernetes (or any orchestrator) is the inspector. It sends `SIGTERM` when it wants to replace your container, scale down a node, or roll out a new version. Exit immediately and in-flight requests die mid-response. Never exit and the orchestrator escalates to `SIGKILL`.
 
-Production operability is everything your service does to behave predictably when it starts, while it runs, when it strains under load, and when it stops. Security is the discipline of not trusting anything — not environment variables, not request bodies, not your own dependencies — until you have validated it. Observability is the art of leaving enough breadcrumbs that a teammate who has never seen your code can still tell you what went wrong at 3 a.m.
+Production operability is everything your service does to behave predictably when it starts, runs, strains under load, and stops. Security is the discipline of not trusting anything — env vars, request bodies, your own dependencies — until validated. Observability is leaving enough breadcrumbs that a teammate who has never seen your code can tell what went wrong at 3 a.m.
 
-None of this requires a framework or a cloud platform. All of it is a set of habits layered on the primitives you already know from Lessons 1–9.
+None of this requires a framework or a cloud platform. All of it is habits layered on the primitives from Lessons 1–9.
 
 ---
 
@@ -21,28 +21,48 @@ None of this requires a framework or a cloud platform. All of it is a set of hab
 
 ### The container lifecycle
 
-Containers in Kubernetes (and similar orchestrators) go through a well-defined lifecycle:
+Containers in Kubernetes (and similar orchestrators) follow a well-defined termination path:
 
 1. `Running` — your app is up; the readiness probe passes; traffic flows in.
 2. Rolling update triggered — orchestrator creates a new pod.
-3. Old pod receives `SIGTERM` — the signal is delivered to PID 1 inside the container.
-4. Orchestrator waits (the `terminationGracePeriodSeconds`, typically 30 s by default, configurable).
-5. If process is still alive after the grace period, orchestrator sends `SIGKILL`. No more chances.
+3. Old pod receives `SIGTERM` — delivered to PID 1 inside the container.
+4. Orchestrator waits `terminationGracePeriodSeconds` (default 30 s, configurable).
+5. If the process is still alive after the grace period, orchestrator sends `SIGKILL`. No more chances.
 
 Your job between steps 3 and 5: stop accepting new connections, drain existing ones, release resources, and exit cleanly with code 0.
+
+```mermaid
+sequenceDiagram
+    participant K8s as Orchestrator
+    participant App as Node process (PID 1)
+    participant LB as Load balancer
+    participant DB as DB pool
+    K8s->>App: SIGTERM
+    App->>App: setReady(false)
+    LB-->>App: readiness probe fails → removed from rotation
+    App->>App: server.close() + close idle keep-alives
+    App->>App: in-flight requests finish (bounded timeout)
+    App->>DB: pool.end()
+    App->>K8s: exit(0)
+    Note over K8s,App: If still alive after grace period → SIGKILL
+```
+
+**The whole shutdown dance is: stop being routable, stop accepting, drain, release, exit — all inside the orchestrator's grace window.**
 
 If your Node process is not PID 1 in the container (e.g., it's started by `npm start`, which is a shell), `SIGTERM` may never reach it. That is why you should always use `CMD ["node", "server.js"]` in your Dockerfile, not `CMD ["npm", "start"]`.
 
 ### What "draining" means
 
-An HTTP/1.1 server has a concept of keep-alive connections — a single TCP connection can serve many sequential requests. When you call `server.close()`, Node stops accepting *new* connections but keeps existing ones open until the other side closes them or you explicitly destroy them. A long-polling client or a poorly configured load balancer can hold a connection open indefinitely, blocking your shutdown.
+An HTTP/1.1 server uses keep-alive connections — one TCP connection serves many sequential requests. When you call `server.close()`, Node stops accepting *new* connections but keeps existing ones open until the other side closes them or you destroy them. A long-polling client or a poorly configured load balancer can hold a connection open indefinitely, blocking your shutdown.
+
+> **Common misconception:** `server.close()` terminates existing connections. It does not — it only stops *new* accepts. Without explicitly closing idle keep-alive connections, shutdown can hang until the orchestrator SIGKILLs you.
 
 The pattern that actually works:
 
 ```
 receive SIGTERM
   → server.close()           // stop accepting new TCP accepts
-  → set Connection: close    // tell keep-alive clients to drop after this response
+  → close idle keep-alives   // tell/force keep-alive clients to drop
   → track in-flight requests // count them down as each response finishes
   → when count reaches 0 (or timeout fires) → close DB pool → process.exit(0)
 ```
@@ -51,17 +71,24 @@ The bounded timeout is non-negotiable. If a client never closes, you cannot wait
 
 ### Health probes
 
-Kubernetes uses two probes:
+Kubernetes uses two main probes, and they answer different questions:
 
-- **Liveness probe** — "Is this process alive and worth keeping?" If it fails repeatedly, the container is restarted. The check should be cheap: return 200 if the event loop is spinning. It should *not* check downstream dependencies, because a slow database should not restart your process.
+| | Liveness | Readiness |
+|---|---|---|
+| Question | Is this process worth keeping? | Should traffic route here right now? |
+| On failure | Container restarted | Removed from load-balancer rotation (not restarted) |
+| Should check | Local process health only (event loop alive) | May include critical dependencies (DB reachable, cache warm) |
+| Cost | Dirt cheap, no external I/O | Can be heavier |
 
-- **Readiness probe** — "Is this instance ready to receive traffic?" If it fails, the pod is removed from the load-balancer rotation but *not* restarted. The check *can* include critical dependencies (database reachable, cache warm). During startup and shutdown, you flip readiness to `false` before you stop accepting work.
+During startup and shutdown, you flip readiness to `false` before you stop accepting work.
 
 A third probe, **startup probe**, guards slow-starting processes — it runs until success, then hands off to liveness. Useful for services with long migration phases.
 
+> **Common misconception:** liveness probes should verify the database connection. They should not — a slow database would then restart a perfectly healthy pod, and every pod at once, turning a dependency slowdown into a restart storm.
+
 ### Structured logging and correlation IDs
 
-`console.log('user created')` tells you nothing useful in production. You cannot query it, you cannot correlate it with the request that triggered it, and you cannot aggregate it across instances.
+`console.log('user created')` tells you nothing useful in production. You cannot query it, correlate it with the request that triggered it, or aggregate it across instances.
 
 Structured logging emits JSON objects per log line:
 
@@ -76,15 +103,15 @@ Structured logging emits JSON objects per log line:
 }
 ```
 
-A log aggregator (Datadog, Loki, CloudWatch Logs Insights) can now filter by `requestId` and reconstruct the full lifecycle of a single request across multiple services. That `requestId` is a correlation ID — it should be generated at the edge (load balancer or API gateway) and threaded through every log line and outbound request header (`X-Request-ID` or `traceparent` for OpenTelemetry).
+A log aggregator (Datadog, Loki, CloudWatch Logs Insights) can now filter by `requestId` and reconstruct the full lifecycle of a single request across services. That `requestId` is a correlation ID — generated at the edge (load balancer or API gateway) and threaded through every log line and outbound request header (`X-Request-ID`, or `traceparent` for OpenTelemetry).
 
-In Node, you propagate the correlation ID using `AsyncLocalStorage` (introduced in Node 12, stable since Node 16). Without it, you would have to pass the request object as an argument through every function call in the stack — fragile and intrusive.
+In Node, you propagate the correlation ID with `AsyncLocalStorage` (available since Node 12/13, stable since Node 16). Without it, you would have to pass the request object through every function call in the stack — fragile and intrusive.
 
 ### Metrics and tracing
 
 Logs answer "what happened." Metrics answer "how often and how fast." Traces answer "which path did this request take through the system."
 
-The industry has largely converged on **OpenTelemetry** as the vendor-neutral standard for all three. Your Node service emits OTLP (OpenTelemetry Protocol) to a collector; the collector forwards to whatever backend you use (Jaeger, Tempo, Prometheus, Datadog, etc.). Your application code imports `@opentelemetry/sdk-node` and instruments at the boundary level — HTTP in/out, database queries, cache hits. You do not need to instrument internal pure functions.
+The industry has largely converged on **OpenTelemetry** as the vendor-neutral standard for all three. Your Node service emits OTLP (OpenTelemetry Protocol) to a collector, which forwards to whatever backend you use (Jaeger, Tempo, Prometheus, Datadog, etc.). Import `@opentelemetry/sdk-node` and instrument at the boundary level — HTTP in/out, database queries, cache hits. Internal pure functions don't need instrumentation.
 
 Key metrics to expose on a `/metrics` endpoint (Prometheus format):
 - `http_requests_total` — counter, labeled by method, route, status code.
@@ -94,7 +121,7 @@ Key metrics to expose on a `/metrics` endpoint (Prometheus format):
 
 ### Configuration and secrets
 
-Configuration belongs in the environment, not in code. This is the Twelve-Factor App principle, and it exists for three concrete reasons:
+Configuration belongs in the environment, not in code. This is the Twelve-Factor App principle, for three concrete reasons:
 
 1. Secrets in source code end up in version control. Version control is not a secrets manager.
 2. The same image must run in dev, staging, and production with different configs — you cannot rebuild the image per environment.
@@ -116,45 +143,45 @@ const config = {
 };
 ```
 
-Never log the values of secrets, even at debug level. If your log aggregator is compromised, your secrets are compromised.
+Never log secret values, even at debug level. If your log aggregator is compromised, your secrets are compromised.
 
 ### Supply-chain security
 
-The `node_modules` directory is a surface area measured in gigabytes. `npm audit` scans your dependency tree against the npm advisory database and reports known CVEs. Run it in CI. Treat high-severity advisories as blocking.
+`node_modules` is a surface area measured in gigabytes. `npm audit` scans your dependency tree against the npm advisory database and reports known CVEs. Run it in CI; treat high-severity advisories as blocking.
 
 Beyond `npm audit`:
 
 - **Lock your lockfile.** Commit `package-lock.json` or `yarn.lock`. Use `npm ci` in production builds — it installs exactly what the lockfile says, no drift.
-- **Review transitive dependencies.** The `npm ls <package>` command shows you every path through the dependency graph that reaches a package. If a package you've never heard of appears in your tree and has a high-severity CVE, trace back to the direct dependency that pulled it in and evaluate whether you can pin, replace, or remove it.
-- **Minimize your attack surface.** Every dependency you add is code you are responsible for but did not write. Use built-in Node APIs when they are sufficient. Audit new dependencies before adding them.
+- **Review transitive dependencies.** `npm ls <package>` shows every path through the dependency graph that reaches a package. If an unfamiliar package has a high-severity CVE, trace back to the direct dependency that pulled it in and decide whether to pin, replace, or remove.
+- **Minimize your attack surface.** Every dependency is code you are responsible for but did not write. Use built-in Node APIs when sufficient; audit new dependencies before adding them.
 - **Separate `devDependencies`.** In your production Docker image, run `npm ci --omit=dev`. Testing frameworks, linters, and build tools have no business running in production containers.
 
 ### Input validation and injection
 
-Every byte that arrives over the network is untrusted until your code validates it. This is not paranoia; it is the correct default.
+Every byte that arrives over the network is untrusted until validated. This is not paranoia; it is the correct default.
 
-**Schema validation.** Use a library (Zod, Ajv, Joi — verify current community status) to declare the shape of every incoming request body, query parameter, and header. Validate before the data touches your business logic. If it fails, return 400. Do not pass unvalidated input to a database query, a shell command, a template renderer, or a file path.
+**Schema validation.** Use a library (Zod, Ajv, Joi — verify current community status) to declare the shape of every incoming request body, query parameter, and header. Validate before the data touches your business logic; return 400 on failure. Never pass unvalidated input to a database query, a shell command, a template renderer, or a file path.
 
-**SQL injection.** Use parameterized queries or an ORM that parameterizes by default. Never build a SQL string by concatenating user input. This is not a new rule; it is the most consistently exploited class of vulnerability in web services, decade after decade.
+**SQL injection.** Use parameterized queries or an ORM that parameterizes by default. Never build a SQL string by concatenating user input. It remains the most consistently exploited class of vulnerability in web services, decade after decade.
 
-**Path traversal.** If you accept a filename from a user and use it to read a file, a `../../../etc/passwd` path can escape your intended directory. Use `path.resolve` to expand the path and then assert it starts with your expected base directory before opening it.
+**Path traversal.** If you accept a filename from a user and use it to read a file, a `../../../etc/passwd` path can escape your intended directory. Use `path.resolve` to expand the path, then assert it starts with your expected base directory before opening.
 
-**Prototype pollution.** JavaScript's prototype chain is a global mutable structure. A carefully crafted JSON payload like `{"__proto__": {"isAdmin": true}}` can, in vulnerable code, set a property on `Object.prototype`, affecting every object in the process. Defenses: validate and strip `__proto__`, `constructor`, and `prototype` keys in incoming JSON at the schema-validation layer. Use `Object.create(null)` for dictionaries that accumulate user-controlled keys.
+**Prototype pollution.** JavaScript's prototype chain is a global mutable structure. A crafted payload like `{"__proto__": {"isAdmin": true}}` can, in vulnerable code, set a property on `Object.prototype`, affecting every object in the process. Defenses: strip `__proto__`, `constructor`, and `prototype` keys at the schema-validation layer; use `Object.create(null)` for dictionaries that accumulate user-controlled keys.
 
-**ReDoS (Regular Expression Denial of Service).** A regex with pathological backtracking can be fed a crafted string that causes exponential CPU time. The event loop blocks; the service is effectively down. Audit regexes that run on user-supplied input. Prefer simple, linear-time patterns. Tools like `safe-regex` and `vuln-regex-detector` (verify current availability) can flag catastrophic backtracking. As a general rule, if your regex has nested quantifiers (`(a+)+`), it is suspect.
+**ReDoS (Regular Expression Denial of Service).** A regex with pathological backtracking can be fed a crafted string that causes exponential CPU time. The event loop blocks; the service is effectively down. Audit regexes that run on user-supplied input and prefer simple, linear-time patterns. Tools like `safe-regex` (verify current availability) can flag catastrophic backtracking. Rule of thumb: nested quantifiers (`(a+)+`) are suspect.
 
-**Safe defaults.** Use the `helmet` middleware (verify current docs) in Express/Fastify apps to set HTTP security headers by default: `Content-Security-Policy`, `X-Frame-Options`, `X-Content-Type-Options`, `Strict-Transport-Security`. These are sensible defaults that protect against a class of browser-based attacks.
+**Safe defaults.** Use the `helmet` middleware (verify current docs) in Express/Fastify apps to set HTTP security headers by default: `Content-Security-Policy`, `X-Frame-Options`, `X-Content-Type-Options`, `Strict-Transport-Security`. These protect against a class of browser-based attacks.
 
 ### Running as non-root
 
-Containers run as root by default. If an attacker achieves remote code execution in your process, root gives them full access to the container filesystem and, depending on the container runtime configuration, potentially the host. Add to your Dockerfile:
+Containers run as root by default. If an attacker achieves remote code execution in your process, root gives them full access to the container filesystem and, depending on runtime configuration, potentially the host. Add to your Dockerfile:
 
 ```dockerfile
 RUN addgroup --system appgroup && adduser --system --ingroup appgroup appuser
 USER appuser
 ```
 
-This does not stop a determined attacker, but it raises the bar significantly and is a requirement in many regulated environments. Note that ports below 1024 are privileged — if you need to bind port 80, use a reverse proxy (nginx, a Kubernetes Service) in front of your Node process running on port 3000.
+This does not stop a determined attacker, but it raises the bar significantly and is required in many regulated environments. Ports below 1024 are privileged — if you need port 80, put a reverse proxy (nginx, a Kubernetes Service) in front of your Node process on port 3000.
 
 ### Runtime patching
 
@@ -163,17 +190,29 @@ Node releases follow a predictable LTS schedule. Even-numbered major versions (1
 Your responsibility:
 - Pin to an LTS version in your Dockerfile (`FROM node:22-alpine`, not `FROM node:latest`).
 - Subscribe to the Node.js security release announcements mailing list or GitHub advisories.
-- Update the pinned version in your Dockerfile when security releases land. Automate this with Dependabot or Renovate.
+- Update the pinned version when security releases land. Automate this with Dependabot or Renovate.
 
 ### Resilience patterns
 
 A service that talks to external dependencies (databases, downstream APIs, caches) will eventually encounter those dependencies being slow or unavailable. Three patterns cover the common cases:
 
-**Timeouts.** Every outbound call must have a deadline. A database query that takes 30 seconds is not a slow query; it is a failure that is tying up your request for 30 seconds. Set timeouts at the client level. Node's built-in `fetch` and `http.request` accept an `AbortController` / `AbortSignal` to enforce deadlines.
+**Timeouts.** Every outbound call must have a deadline. A database query that takes 30 seconds is not a slow query; it is a failure tying up your request for 30 seconds. Set timeouts at the client level. Node's built-in `fetch` and `http.request` accept an `AbortSignal` to enforce deadlines.
 
-**Retries with exponential backoff and jitter.** If a downstream call fails transiently, retry — but not immediately, and not at a fixed interval. Immediate retries pile onto an already-struggling dependency. Fixed intervals create synchronized thundering herds across all your instances. Exponential backoff with jitter spreads retries over time. Retry only idempotent operations (GET, DELETE, PUT with the same body) or operations you have made idempotent by design (using an idempotency key).
+**Retries with exponential backoff and jitter.** If a downstream call fails transiently, retry — but not immediately, and not at a fixed interval. Immediate retries pile onto an already-struggling dependency; fixed intervals create synchronized thundering herds across your instances. Exponential backoff with jitter spreads retries over time. Retry only idempotent operations (GET, DELETE, PUT with the same body) or operations you have made idempotent by design (idempotency key).
 
-**Circuit breakers.** If a downstream service is returning errors at a high rate, retrying is futile and expensive. A circuit breaker tracks error rates over a time window. When the error rate exceeds a threshold, it "opens" and fails subsequent calls fast (without even attempting the downstream call) for a configured period, then "half-opens" to probe whether recovery has occurred. Libraries like `opossum` (verify current status) implement this pattern. The circuit breaker is what lets your service degrade gracefully rather than pile up resource-exhausting in-flight requests when a dependency is down.
+**Circuit breakers.** If a downstream service is erroring at a high rate, retrying is futile and expensive. A circuit breaker tracks error rates over a time window and fails fast when they exceed a threshold. Libraries like `opossum` (verify current status) implement this. The circuit breaker is what lets your service degrade gracefully rather than pile up resource-exhausting in-flight requests when a dependency is down.
+
+```mermaid
+stateDiagram-v2
+    [*] --> Closed
+    Closed --> Open: error rate over threshold
+    Open --> HalfOpen: cool-down period elapses
+    HalfOpen --> Closed: probe request succeeds
+    HalfOpen --> Open: probe request fails
+    note right of Open: calls fail fast, downstream not touched
+```
+
+**A circuit breaker cycles Closed → Open → Half-Open, spending outages failing fast instead of stacking up doomed requests.**
 
 ---
 
@@ -193,8 +232,6 @@ Verify with `docker inspect <image> | jq '.[0].Config.Cmd'`.
 
 ```js
 // src/shutdown.js
-import { createServer } from 'http';
-
 const SHUTDOWN_TIMEOUT_MS = 20_000; // stay under the orchestrator's grace period
 
 export function setupGracefulShutdown(server, { onDrain } = {}) {
@@ -206,8 +243,8 @@ export function setupGracefulShutdown(server, { onDrain } = {}) {
 
     console.log(JSON.stringify({ level: 'info', msg: `${signal} received, shutting down` }));
 
-    // Tell keep-alive clients this connection is ending
-    server.headersTimeout = 1;
+    // Drop idle keep-alive connections so server.close() can complete (Node 18.2+)
+    server.closeIdleConnections?.();
 
     const forceExit = setTimeout(() => {
       console.log(JSON.stringify({ level: 'error', msg: 'Shutdown timeout reached, forcing exit' }));
@@ -543,17 +580,17 @@ package-lock.json    ← committed, never gitignored
 
 **Pitfall 1: Not being PID 1, so SIGTERM never arrives**
 
-If you start Node via `npm start` inside a container, the shell (or npm) is PID 1. `SIGTERM` goes to the shell, which may not forward it to Node. The process hangs until the orchestrator sends `SIGKILL` after the grace period.
+If you start Node via `npm start` inside a container, the shell (or npm) is PID 1. `SIGTERM` goes to the shell, which may not forward it to Node. The process hangs until the orchestrator sends `SIGKILL`.
 
-Fix: Use the exec form `CMD ["node", "server.js"]` in your Dockerfile. You can verify that your process receives `SIGTERM` with `docker stop <container>` and watching logs.
+Fix: Use the exec form `CMD ["node", "server.js"]` in your Dockerfile. Verify your process receives `SIGTERM` with `docker stop <container>` and watching logs.
 
 ---
 
 **Pitfall 2: `server.close()` waits forever on keep-alive connections**
 
-A load balancer or a client that holds connections open will prevent `server.close()` from ever calling its callback. The shutdown hangs; the orchestrator eventually kills the process anyway with `SIGKILL`.
+A load balancer or client holding connections open prevents `server.close()` from ever calling its callback. The shutdown hangs; the orchestrator eventually SIGKILLs the process.
 
-Fix: Set `server.headersTimeout = 1` (forces a very short header-read timeout, effectively closing idle keep-alive connections) and ensure your bounded timeout fires `process.exit(1)` as a backstop. Alternatively, iterate over all open sockets and call `socket.destroy()` after a delay — some production libraries (`http-terminator`, verify current status) automate this.
+Fix: Call `server.closeIdleConnections()` (Node 18.2+) when shutdown begins, and keep the bounded timeout firing `process.exit(1)` as a backstop. On older Node, track open sockets yourself and `socket.destroy()` them after a delay — libraries like `http-terminator` (verify current status) automate this.
 
 ---
 
@@ -569,7 +606,7 @@ Fix: Liveness = "is the event loop alive?" (no external I/O). Readiness = "can I
 
 A `console.log(config)` or `console.log(req.headers)` at debug level can dump `Authorization` headers, database connection strings, or JWT secrets into your log aggregator.
 
-Fix: Sanitize objects before logging. A simple approach: maintain an explicit allowlist of fields you log from `config` and `req.headers`. Never log the full `req` or `res` objects — they contain too much.
+Fix: Sanitize objects before logging — maintain an explicit allowlist of fields you log from `config` and `req.headers`. Never log the full `req` or `res` objects.
 
 ---
 
@@ -581,11 +618,11 @@ Fix: All cleanup operations must be async and yield to the event loop regularly.
 
 ---
 
-**Pitfall 6: Prototype pollution from JSON.parse**
+**Pitfall 6: Prototype pollution via merge utilities**
 
-`JSON.parse('{"__proto__": {"isAdmin": true}}')` in older runtimes can pollute `Object.prototype`. Even in Node versions that have mitigated this in the built-in parser, custom deserializers or deep-merge utilities may still be vulnerable.
+`JSON.parse('{"__proto__": {"isAdmin": true}}')` does not itself pollute `Object.prototype` — it creates an ordinary own property named `__proto__`. The pollution happens when a deep-merge, clone, or property-copy utility later walks that object and assigns through the prototype chain.
 
-Fix: At your schema validation layer (Zod, Ajv, etc.), explicitly reject or strip keys named `__proto__`, `constructor`, and `prototype`. Use `Object.create(null)` for hash maps that accumulate untrusted keys.
+Fix: At your schema validation layer (Zod, Ajv, etc.), explicitly reject or strip keys named `__proto__`, `constructor`, and `prototype`. Use `Object.create(null)` for hash maps that accumulate untrusted keys, and vet any deep-merge dependency.
 
 ---
 
@@ -619,7 +656,7 @@ Fix: Use `uncaughtException` and `unhandledRejection` only to log and trigger th
 
 **SIGKILL** — POSIX signal 9; cannot be caught or handled; the process is terminated immediately by the OS. Orchestrators send this after the grace period expires.
 
-**Graceful shutdown** — The practice of stopping new work, draining in-flight work, releasing resources, and exiting cleanly in response to SIGTERM, rather than dying abruptly.
+**Graceful shutdown** — Stopping new work, draining in-flight work, releasing resources, and exiting cleanly in response to SIGTERM, rather than dying abruptly.
 
 **Connection draining** — The period during shutdown when the server stops accepting new TCP connections but continues processing requests on existing connections until they complete.
 
@@ -649,7 +686,7 @@ Fix: Use `uncaughtException` and `unhandledRejection` only to log and trigger th
 
 **Idempotency key** — A client-generated unique key sent with a non-idempotent request, allowing the server to de-duplicate retried requests safely.
 
-**Thundering herd** — A failure mode where many clients or instances simultaneously retry at the same time, overwhelming a recovering dependency.
+**Thundering herd** — A failure mode where many clients or instances retry at the same time, overwhelming a recovering dependency.
 
 **PID 1** — Process ID 1 in a Linux namespace; the init process, which receives all signals directed to the container. Your Node process should be PID 1 in production containers.
 
@@ -672,3 +709,36 @@ You have now touched every major dimension of production Node: lifecycle, observ
 **Secrets management systems.** Environment variables are a good start, but a proper secrets manager (HashiCorp Vault, AWS Secrets Manager, GCP Secret Manager) adds access control, audit logging, automatic rotation, and dynamic short-lived credentials. Study the Node.js SDKs for your platform's secrets manager and the pattern of fetching secrets at startup versus mid-flight rotation.
 
 This is the master rung — not because there is nothing left to learn, but because you now have the vocabulary and habits to identify what you don't know and know where to look. The rest is mileage.
+
+---
+
+## Check yourself
+
+1. Walk through what happens between an orchestrator sending SIGTERM and sending SIGKILL. What must your process do in that window, and in what order?
+2. Why must liveness and readiness probes check different things? What goes wrong if liveness checks the database?
+3. `server.close()` was called on SIGTERM but the process hung until SIGKILL. Name two likely causes and the fix for each.
+4. Why is it unsafe to retry a timed-out `POST /payments`, and what design change makes it safe?
+5. How does a `{"__proto__": {"isAdmin": true}}` payload actually end up polluting `Object.prototype`, given that `JSON.parse` alone doesn't do it?
+
+<details><summary>Answers</summary>
+
+1. The orchestrator waits `terminationGracePeriodSeconds` (default 30 s). In that window: flip readiness to false (leave load-balancer rotation), stop accepting new connections (`server.close()`), close idle keep-alives, let in-flight requests finish under a bounded timeout, release resources (DB pools, buffers), then `process.exit(0)`. Miss the window and you get SIGKILL mid-request.
+2. Liveness failure restarts the container; readiness failure only removes it from rotation. If liveness checks the DB, a slow database restarts healthy pods — every pod at once — turning a dependency slowdown into a cascading restart loop. Liveness = local process health only; readiness may include dependencies.
+3. (a) Node isn't PID 1 (started via `npm start`), so SIGTERM never reached it — use exec-form `CMD ["node", "server.js"]`. (b) Keep-alive connections held open prevent `server.close()` from completing — call `server.closeIdleConnections()` and keep a bounded force-exit timeout as backstop.
+4. A timeout means you don't know whether the first attempt succeeded, so a retry can double-charge. Fix: client sends an idempotency key (UUID); the server stores it and returns the cached result on replay, making the retry safe.
+5. `JSON.parse` creates an ordinary own property named `__proto__`. Pollution happens when a deep-merge/clone utility later walks the object and assigns through the prototype chain. Defend by stripping `__proto__`/`constructor`/`prototype` at schema validation and using `Object.create(null)` for untrusted-key maps.
+
+</details>
+
+## TL;DR
+
+- Make Node PID 1 (`CMD ["node", "server.js"]`) or SIGTERM may never reach your process.
+- On SIGTERM: readiness → false, `server.close()` + `closeIdleConnections()`, drain in-flight work under a bounded timeout, close pools, `exit(0)` — all inside the orchestrator's ~30 s grace window.
+- Liveness = local process health only (failure restarts); readiness = fit for traffic, may check dependencies (failure just unroutes).
+- Log JSON with a correlation ID propagated via `AsyncLocalStorage`; never log secrets or whole `req`/`res` objects.
+- Config and secrets live in env vars, validated at startup with fail-fast; OpenTelemetry covers metrics/logs/traces at the boundaries.
+- Validate every input at the edge with a schema library; parameterize SQL; guard against path traversal, prototype pollution, and ReDoS.
+- Lock dependencies (`npm ci`, committed lockfile), run `npm audit` in CI on a schedule, ship prod images with `--omit=dev` and a non-root user on a pinned LTS base.
+- Outbound calls: timeouts via AbortSignal on everything, exponential-backoff-with-jitter retries on idempotent ops only, circuit breakers to fail fast during outages.
+- Uncaught exceptions: log, run the same graceful shutdown path, exit — never swallow and continue.
+- Write the runbook before the 3 a.m. page: error-spike, latency, memory-leak, rollback, and secret-rotation procedures.

@@ -1,6 +1,6 @@
 # System Design — From Requirements to Architecture
 
-> > Take one product up the rungs and learn the one truth under every scaling move: throughput is always bought by surrendering consistency, simplicity, or cost — name which.
+> Take one product up the rungs and learn the one truth under every scaling move: throughput is always bought by surrendering consistency, simplicity, or cost — name which.
 
 ## Map
 - [Rubric (rate yourself 1-10)](./rubric.md)

@@ -20,6 +20,17 @@ The requirements feel like a road plan. The timeline spreadsheet feels like a co
 
 Iterative development is the systematic application of the cave explorer's instinct to software work. You go a safe distance — one short cycle — you produce something real and inspectable, you look at it with honest eyes, and you use what you learned to plan the next short distance. The cycle is the unit of learning. Everything else in agile delivery — the backlog, the standup, the review, the retrospective — is machinery in service of that loop.
 
+```mermaid
+stateDiagram-v2
+    [*] --> Build
+    Build --> Inspect: cycle ends with a working increment
+    Inspect --> Adapt: honest evaluation by someone outside the team
+    Adapt --> Build: updated plan for the next short cycle
+    Adapt --> [*]: uncertainty resolved / work complete
+```
+
+**The cycle is build, inspect, adapt — the loop itself is the mechanism, not the meeting calendar around it.**
+
 ---
 
 ## What's actually happening
@@ -118,6 +129,19 @@ If your list has few uncertainties and they are all resolvable without building,
 
 **Step 4 — Define the first cycle and its inspectable result.**
 If you are iterating, commit to what you will have built and demonstrated by the end of the first cycle. Be specific: not "make progress on the feature" but "a user can log in with their email address and see a dashboard with their three most recent items." This is the result you will inspect. It is not a deliverable in the project-management sense; it is evidence that will update your understanding of what to build next.
+
+```mermaid
+flowchart TD
+    A["Step 1: Name the uncertainties"] --> B["Step 2: Assess predictability —\nresolvable by research, or only by building?"]
+    B --> C{"Step 3: Decide"}
+    C -->|"all resolvable without building"| D["Plan-driven"]
+    C -->|"significant uncertainties require building"| E["Iterative"]
+    C -->|"some of each"| F["Hybrid: plan-drive the known parts,\niterate the unknown parts"]
+    E --> G["Step 4: Define first cycle's\ninspectable result"]
+    F --> G
+```
+
+**Step 2's answer — resolvable by research vs. only by building — is what actually decides plan-driven, iterative, or hybrid in Step 3.**
 
 ---
 

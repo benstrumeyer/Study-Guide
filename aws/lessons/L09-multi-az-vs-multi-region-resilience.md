@@ -32,6 +32,32 @@ A **Region** is a collection of three or more AZs sharing a common geography and
 
 **Cross-Region** is the outermost boundary. Two Regions are fully independent: separate control planes, separate power grids, separate physical infrastructure. This gives you the highest fault isolation, but at a cost: latency between Regions is measured in tens of milliseconds, replication is inherently asynchronous (unless you accept that latency), and every resource must be provisioned twice.
 
+```mermaid
+flowchart TD
+    subgraph XR["Cross-Region boundary — fully independent"]
+        subgraph R1["Region: us-east-1 (primary)"]
+            direction LR
+            CP1["Shared control plane<br/>(RunInstances, CreateBucket, ...)"]
+            AZ1["AZ-1"]
+            AZ2["AZ-2"]
+            AZ3["AZ-3"]
+            CP1 -.provisions.-> AZ1
+            CP1 -.provisions.-> AZ2
+            CP1 -.provisions.-> AZ3
+        end
+        subgraph R2["Region: us-west-2 (recovery)"]
+            direction LR
+            CP2["Independent control plane"]
+            AZ4["AZ-1"]
+            AZ5["AZ-2"]
+            CP2 -.provisions.-> AZ4
+            CP2 -.provisions.-> AZ5
+        end
+    end
+```
+
+**Each ring is a wider fault boundary at a steeper cost: AZs share nothing physical but sit ~100km apart for sync replication; Regions share nothing at all, including the control plane you'd need to recover.**
+
 ### Control Plane vs Data Plane
 
 AWS services are split internally into two functional halves:
@@ -262,6 +288,31 @@ The following steps require **no new resource provisioning** (no control-plane c
 **Design intent:** Steps 1–3 complete in under 2 minutes using only data-plane operations. Traffic is flowing before the database promotion (step 4) completes. The application serves read traffic and queues writes (or returns a degraded-mode response) during the brief database promotion window.
 
 **Why steps 4–5 are acceptable here:** Database promotion (step 4) is a control-plane call, but it is pre-scripted and idempotent. The first traffic response (steps 1–3) does not depend on it. Scale-out (step 5) runs after traffic is already flowing; the two pre-warmed instances (min=2) handle reduced capacity until it completes.
+
+```mermaid
+sequenceDiagram
+    participant CW as CloudWatch Alarm
+    participant OC as On-Call Engineer
+    participant R53 as Route 53 / ARC (data plane)
+    participant ALB as Recovery ALB + pre-warmed EC2
+    participant RDS as Aurora Secondary
+    participant ASG as Recovery ASG
+
+    CW->>OC: HealthyHostCount < 1, 2 min → page
+    OC->>R53: Approve failover (human gate)
+    R53->>ALB: Return secondary alias (data-plane DNS change)
+    ALB-->>ALB: Already-running instances start serving traffic
+    par Traffic flows immediately
+        ALB->>ALB: Serve reads / degraded writes
+    and Control-plane work happens in parallel
+        OC->>RDS: failover-global-cluster (control plane)
+        RDS-->>ALB: Read-write endpoint promoted
+        R53->>ASG: Scale desired count up (control plane)
+        ASG-->>ALB: Full capacity online
+    end
+```
+
+**Traffic starts flowing within ~2 minutes on data-plane steps alone (1–3); the control-plane calls (4–5) run in parallel afterward, not as a blocking prerequisite.**
 
 ---
 

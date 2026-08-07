@@ -7,17 +7,17 @@
 
 ## Intuition
 
-Imagine you are moving the contents of a warehouse into a truck. There are two strategies.
+Imagine moving a warehouse's contents into a truck. Two strategies:
 
-**Strategy A — Buffer everything:** You carry every single box out of the warehouse and pile them all in your arms before walking to the truck. For a small warehouse this is fine. For a warehouse with a million boxes, you collapse before you take a step.
+**Strategy A — Buffer everything:** Carry every box in your arms before walking to the truck. Fine for a small warehouse. For a million boxes, you collapse before taking a step.
 
-**Strategy B — Stream:** You carry one box at a time. Pick it up, walk to the truck, drop it in, walk back. Your arms never hold more than one box. It doesn't matter if the warehouse has a thousand boxes or a billion — the memory footprint (your arms) stays constant.
+**Strategy B — Stream:** Carry one box at a time. Your arms never hold more than one box, whether the warehouse has a thousand boxes or a billion — the memory footprint stays constant.
 
-Node Streams are Strategy B applied to I/O. A `Readable` stream produces data in chunks. A `Writable` stream consumes chunks. The two sides talk to each other so that the producer slows down when the consumer's buffer fills up. That conversation is **backpressure**.
+Node Streams are Strategy B applied to I/O. A `Readable` stream produces data in chunks. A `Writable` stream consumes chunks. The two sides talk so the producer slows down when the consumer's buffer fills up. That conversation is **backpressure**.
 
-The other insight is about the event loop from Lesson 4. Reading a 4 GB file synchronously would block the event loop for seconds. Streaming reads a chunk, yields control back to the event loop, reads another chunk, and so on — the loop stays responsive the entire time.
+The other insight ties back to the event loop from Lesson 4. Reading a 4 GB file synchronously would block the loop for seconds. Streaming reads a chunk, yields control, reads another — the loop stays responsive the entire time.
 
-You have already used streams without realizing it. `process.stdin`, `process.stdout`, `http.IncomingMessage`, `http.ServerResponse`, `fs.createReadStream`, `fs.createWriteStream`, `zlib.createGzip` — these are all streams. Understanding the abstraction reveals why the entire Node ecosystem is shaped the way it is.
+You have already used streams without realizing it: `process.stdin`, `process.stdout`, `http.IncomingMessage`, `http.ServerResponse`, `fs.createReadStream`, `fs.createWriteStream`, `zlib.createGzip`. Understanding the abstraction reveals why the entire Node ecosystem is shaped the way it is.
 
 ---
 
@@ -40,23 +40,34 @@ A `Transform` is a special `Duplex` where the output is derived from the input. 
 
 Every Readable and Writable maintains an internal buffer. The **high-water mark** (`highWaterMark` option, defaulting to 16 KB for byte streams and 16 objects for object-mode streams) is the soft ceiling on that buffer. It is not a hard cap — data can exceed it — but crossing the mark triggers the backpressure signal.
 
-When a Readable's internal buffer exceeds its high-water mark, it stops calling `_read()` (the method that actually fetches data from the underlying source). When a Writable's buffer exceeds its high-water mark, `write()` returns `false`. When the buffer drains below the mark, it emits `'drain'`.
+> **Common misconception:** `highWaterMark` is NOT a memory limit. It is only the threshold at which the stream *signals* backpressure. If the producer ignores the signal, the buffer keeps growing without bound.
+
+When a Readable's internal buffer exceeds its high-water mark, it stops calling `_read()` (the method that fetches data from the underlying source). When a Writable's buffer exceeds its high-water mark, `write()` returns `false`. When the buffer drains below the mark, it emits `'drain'`.
 
 ### Flowing vs. Paused Mode
 
-A Readable starts in **paused mode**: it produces data only when you ask. It switches to **flowing mode** when you either:
+A Readable starts in **paused mode**: it produces data only when you ask via `.read(n)`. It switches to **flowing mode** — emitting data as fast as the source provides it — when you attach a `'data'` listener, call `.resume()`, or pipe it somewhere.
 
-- Attach a `'data'` event listener, or
-- Call `.resume()`, or
-- pipe it somewhere.
+```mermaid
+stateDiagram-v2
+    [*] --> Paused : stream created
+    Paused --> Flowing : 'data' listener / .resume() / .pipe()
+    Flowing --> Paused : .pause() / .unpipe() with no 'data' listeners
+    Flowing --> [*] : source exhausted → 'end'
+    Paused --> [*] : source exhausted → 'end'
+```
 
-In flowing mode, data is emitted as fast as the underlying source provides it. In paused mode, you call `.read(n)` to pull chunks manually. For most production code you will not manage this distinction yourself — `pipe` and `pipeline` handle it.
+**A Readable is born paused and only flows when something asks for data — pipe/pipeline manage these transitions for you.**
+
+For most production code you will not manage this distinction yourself — `pipe` and `pipeline` handle it.
 
 ### `pipe` vs. `pipeline`
 
 `readable.pipe(writable)` wires two streams together and handles the flowing/paused transitions. It also signals backpressure automatically: when the writable's `write()` returns `false`, pipe pauses the readable; when `'drain'` fires, pipe resumes it.
 
 But `pipe` has a well-known flaw: **it does not propagate errors**. If the middle of a pipeline throws, the other streams are not automatically destroyed. You end up with open file handles and half-written output files sitting on disk forever.
+
+> **Common misconception:** many developers assume `pipe` handles errors because it handles backpressure. It does not — an error in one stage leaves every other stage open. This is the single most common stream bug in production Node code.
 
 `stream.pipeline(...streams, callback)` (available since Node 10, promise-based variant in Node 15 via `stream/promises`) fixes this. It:
 
@@ -72,18 +83,26 @@ Always use `pipeline`, never bare `pipe`, for production pipelines.
 
 Here is the exact protocol between a producer and consumer:
 
+```mermaid
+sequenceDiagram
+    participant P as Producer
+    participant W as Writable (consumer)
+    P->>W: write(chunk)
+    W-->>P: returns true (buffer below highWaterMark)
+    P->>W: write(chunk)
+    W-->>P: returns false (buffer over highWaterMark)
+    Note over P: MUST stop writing<br/>and wait
+    W-->>P: emits 'drain' (buffer emptied below mark)
+    P->>W: write(chunk) — resume
 ```
-producer.write(chunk)  →  returns true   → producer may keep writing
-producer.write(chunk)  →  returns false  → producer MUST stop writing
-                                           and wait for 'drain'
-consumer emits 'drain' → producer may resume
-```
+
+**`write()` returning `false` is an order to stop; `'drain'` is the permission to resume — ignore either and memory grows unbounded.**
 
 When you ignore a `false` return value and keep writing anyway, Node does not crash immediately — it just keeps buffering your data in memory. For a fast producer (a CPU reading from an in-memory structure) and a slow consumer (a disk write or a network socket), this can fill your heap in seconds.
 
 ### Object Mode
 
-By default, streams work in binary mode: chunks are `Buffer` or `string`. Setting `{ objectMode: true }` lets you push and read arbitrary JavaScript objects. Object mode streams are common in data-pipeline libraries (ETL tools, database cursors). The high-water mark in object mode counts objects, not bytes.
+By default, streams work in binary mode: chunks are `Buffer` or `string`. Setting `{ objectMode: true }` lets you push and read arbitrary JavaScript objects — common in ETL tools and database cursors. The high-water mark in object mode counts objects, not bytes.
 
 ### Async Iteration Over Streams
 
@@ -96,7 +115,7 @@ for await (const chunk of readable) {
 }
 ```
 
-This is backpressure-aware: the loop does not request the next chunk until it has finished processing the current one. It is also the cleanest way to consume a stream inside an `async` function without juggling events. Error handling is just a surrounding `try/catch`.
+This is backpressure-aware: the loop does not request the next chunk until it has finished processing the current one. It is also the cleanest way to consume a stream inside an `async` function — error handling is just a surrounding `try/catch`.
 
 The catch: `for await` pauses between iterations, which can be slower than `pipeline` for pure throughput. For transformation pipelines, prefer `pipeline`. For reading and doing async work on each piece, `for await` is excellent.
 
@@ -126,7 +145,7 @@ class CounterReadable extends Readable {
 
 `push(null)` is the EOF signal. Never push after you have pushed `null`.
 
-A custom Writable defines `_write(chunk, encoding, callback)`. You must call `callback()` when the chunk is consumed — this is what tells the stream machinery the consumer is ready for the next chunk. Calling it signals backpressure relief.
+A custom Writable defines `_write(chunk, encoding, callback)`. You must call `callback()` when the chunk is consumed — this is what tells the stream machinery the consumer is ready for the next chunk.
 
 A custom Transform defines `_transform(chunk, encoding, callback)` and optionally `_flush(callback)` for any trailing output after the input stream ends.
 
@@ -217,7 +236,7 @@ console.log(`Delta:      ${((endRSS - startRSS) / 1024 / 1024).toFixed(1)} MB`);
 
 Run: `node --max-old-space-size=512 buffered.mjs`
 
-On a 500 MB file you will likely see the process killed with a heap OOM error, or you will see the RSS balloon to several hundred MB — once for the raw string, once for the split array, once for the transformed array, once for the joined string, and once for the write buffer. JavaScript strings are UTF-16, so the memory cost is higher than the raw file size.
+On a 500 MB file you will likely see a heap OOM kill, or RSS ballooning to several hundred MB — once for the raw string, once for the split array, once for the transformed array, once for the joined string, and once for the write buffer. JavaScript strings are UTF-16, so the memory cost is higher than the raw file size.
 
 ### Step 3 — The Streaming Version
 
@@ -359,17 +378,7 @@ writer.on('error', err => {
 });
 ```
 
-On a fast local disk you may not see a dramatic difference because both read and write are similarly fast. To exaggerate the effect, add an artificial delay in the data handler:
-
-```js
-reader.on('data', chunk => {
-  writer.write(chunk.toUpperCase());
-  // Intentional waste — simulate slow downstream processing
-  // without yielding to drain.
-});
-```
-
-Or replace `createWriteStream` with a SlowWritable that always returns `false` from `write()` and only drains after a timeout. You will see RSS climb linearly.
+On a fast local disk you may not see a dramatic difference because both read and write are similarly fast. To exaggerate the effect, replace `createWriteStream` with a custom SlowWritable that always returns `false` from `write()` and only drains after a timeout — you will see RSS climb linearly.
 
 ### Step 6 — Verify `pipeline` Cleans Up but `pipe` Does Not
 
@@ -425,7 +434,7 @@ bomb.on('error', err => {
 });
 ```
 
-Running the pipe version under `--track-heap-objects` or inspecting open handles with a debugger will show the unclosed streams. With `pipeline`, they are gone.
+Inspecting open handles with a debugger after the pipe version will show the unclosed streams. With `pipeline`, they are gone.
 
 ### Step 7 — Composing Multiple Transforms
 
@@ -693,3 +702,38 @@ The `highWaterMark` is not a hard memory limit. It is the threshold at which the
 ### Bridge to Lesson 7
 
 Streams taught you that Node moves data without blowing up memory — but what happens when something goes wrong in the middle of a long-running pipeline? The next lesson, **Error Handling and Resource Lifecycle**, builds a disciplined model for how errors propagate through async call stacks, how you classify and wrap errors with custom classes, and how you guarantee cleanup of resources — file handles, database connections, streams — even when the path through your code ends unexpectedly. The `'error'` event and `destroy()` patterns you saw here are the foundation that lesson systematizes.
+
+---
+
+## Check yourself
+
+1. What exactly does a Writable's `write()` returning `false` mean, and what must the producer do next?
+2. Why should production code use `pipeline` instead of `pipe`? Name the specific failure mode of `pipe`.
+3. What is the difference between the `'end'` and `'finish'` events, and which stream type emits each?
+4. A stateful line-splitting Transform processes 999,999 of 1,000,000 lines. Which method was forgotten, and what does it do?
+5. Is `highWaterMark` a memory limit? What actually bounds memory in a healthy pipeline?
+
+<details><summary>Answers</summary>
+
+1. The writable's internal buffer has exceeded its high-water mark. The producer must stop writing and wait for the `'drain'` event before resuming; ignoring it causes unbounded buffering in memory.
+2. `pipe` does not propagate errors: if one stage errors, the other streams are not destroyed, leaking file handles and leaving half-written output. `pipeline` listens for errors on every stream, destroys all of them on failure, and surfaces the first error via callback or rejected promise.
+3. `'end'` is emitted by a Readable when there is no more data to consume; `'finish'` is emitted by a Writable when all data has been flushed to the underlying resource. Listening for the wrong one on the wrong type never fires.
+4. `_flush(callback)`. It runs after the input ends but before the output ends, giving the Transform a chance to emit any buffered remainder — here, the final line with no trailing newline.
+5. No — it is a soft threshold that triggers the backpressure signal (`_read()` stops being called; `write()` returns `false`). Memory stays bounded only when the producer honors the contract, which `pipeline` and `pipe` do automatically.
+
+</details>
+
+---
+
+## TL;DR
+
+- Streams process data chunk-by-chunk in constant memory; buffering loads everything and OOMs on large inputs.
+- Four types: `Readable` (produces), `Writable` (consumes), `Duplex` (both, independent), `Transform` (both, output derived from input).
+- Backpressure contract: `write()` returns `false` → stop; `'drain'` → resume. Ignore it and memory grows without bound.
+- `highWaterMark` (default 16 KB bytes / 16 objects) is a soft signal threshold, not a memory cap.
+- Always use `stream.pipeline` (promise form in `stream/promises`), never bare `pipe` — `pipe` does not propagate errors or destroy streams on failure.
+- Custom streams: Readable implements `_read` and ends with `push(null)`; Writable implements `_write` and must call `callback()`; Transform implements `_transform` + `_flush` for buffered remainders.
+- Every code path in `_transform` must call `callback()` exactly once, or the pipeline silently stalls.
+- Stateful Transforms need `_flush` or the last partial record is silently dropped.
+- Every Readable is an async iterable (`for await...of`) — backpressure-aware and ideal for per-item async work; `pipeline` is faster for pure transformation throughput.
+- `'end'` = Readable done producing; `'finish'` = Writable done flushing.

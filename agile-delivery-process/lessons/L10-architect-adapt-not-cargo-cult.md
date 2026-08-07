@@ -34,7 +34,7 @@ Teams fail at delivery in two broad ways, and they look completely different fro
 
 The first failure mode is **no process** — work starts everywhere, nothing finishes, nobody knows what anyone else is doing, priorities shift daily. This is obvious and everyone can see it. The fix is installing some structure: a backlog, a cadence, some shared gates. Rungs one through six are essentially the fix for this failure mode.
 
-The second failure mode is **the wrong process, executed faithfully** — the calendar is full, every ceremony runs on time, the vocabulary is correct, and yet the team does not actually improve. Deadlines slip. Quality is inconsistent. The team is tired. Retros generate the same complaints every quarter. Nobody believes in the burndown. This failure mode is much harder to diagnose because it looks like discipline and rigor from the outside. In fact it is theater.
+The second failure mode is **the wrong process, executed faithfully** — the calendar is full, every ceremony runs on time, the vocabulary is correct, and yet the team does not actually improve. Deadlines slip. Quality is inconsistent. The team is tired. Retros generate the same complaints every quarter. Nobody believes the burndown. This failure mode is much harder to diagnose because it looks like discipline and rigor from the outside. In fact it is theater.
 
 The architect has to be able to tell these apart and respond differently to each.
 
@@ -104,6 +104,24 @@ When a team is failing, the visible symptoms are usually not the root cause. Her
 
 **Horizontal slicing (nothing demoable).** Symptoms: the sprint review has nothing to show; "we're 80% done with the data layer" is what gets said; stakeholders disengage. Root cause: stories were split horizontally into technical layers rather than vertically into thin end-to-end slices. The fix is going back to story splitting discipline — every sprint goal should produce something a non-engineer can react to.
 
+```mermaid
+flowchart TD
+    A[Visible symptom] --> B{Which pattern?}
+    B -->|Sprints end unfinished, team demoralized| C1[Root cause: velocity used as a target,<br/>no mechanism to push back]
+    C1 --> D1[Fix: restore team ownership of forecast,<br/>protect capacity from interrupts]
+    B -->|"Done" stories come back as bugs| C2[Root cause: shared definition<br/>of done doesn't exist]
+    C2 --> D2[Fix: establish and enforce a real DoD]
+    B -->|Points climb, no real output gain| C3[Root cause: velocity used by<br/>management to evaluate performance]
+    C3 --> D3[Fix: remove velocity from<br/>performance conversations]
+    B -->|No time to code, low quality| C4[Root cause: ceremony set ignores<br/>cost of context-switching]
+    C4 --> D4[Fix: cluster ceremonies,<br/>protect focus time]
+    B -->|Same complaints every retro| C5[Root cause: action items have<br/>no owner or backlog slot]
+    C5 --> D5[Fix: make one retro action<br/>real sprint work, with an owner]
+    B -->|Nothing demoable at review| C6[Root cause: stories split by<br/>technical layer, not by value]
+    C6 --> D6[Fix: vertical slicing discipline]
+```
+**The visible symptom rarely is the root cause — trace each one to the incentive behind it before prescribing a fix.**
+
 ### Re-Engineering Incentives
 
 This is the deepest and hardest part of the architect's job. The broken behavior is almost always the path of least resistance for someone. You will not fix it by asking people to behave differently; you have to change what the path of least resistance is.
@@ -151,6 +169,31 @@ At this rung, you can look back at the full ladder and see each rung not as a le
 - **Rung 7** gave you flow thinking: WIP limits, pull systems, board reading, cycle time. This is the optimization layer once the basics are working.
 - **Rung 8** gave you ceremony design: sync vs. async, matching coordination mode to team shape. This is the calendar architecture.
 - **Rung 9** gave you honest metrics: flow metrics over output proxies, probabilistic forecasting, Goodhart's law. This is the measurement layer.
+
+```mermaid
+flowchart TD
+    R1[Rung 1: Empirical process control]
+    R2[Rung 2: Backlog discipline]
+    R3[Rung 3: Cadence]
+    R4[Rung 4: Gates - DoR/DoD]
+    R5[Rung 5: Story splitting]
+    R6[Rung 6: Estimation and velocity]
+    R7[Rung 7: Flow and WIP]
+    R8[Rung 8: Ceremony design]
+    R9[Rung 9: Honest metrics]
+    ARCH{{Rung 10: The Architect}}
+    R1 --> ARCH
+    R2 --> ARCH
+    R3 --> ARCH
+    R4 --> ARCH
+    R5 --> ARCH
+    R6 --> ARCH
+    R7 --> ARCH
+    R8 --> ARCH
+    R9 --> ARCH
+    ARCH --> MIX[Assembled mix tuned to<br/>one team's real constraints]
+```
+**Rung 10 adds no new lever of its own — it's where every prior rung becomes a dial the architect tunes together, against one team's real constraints.**
 
 As the architect, you tune all of these simultaneously. You do not install them all at once and you do not assume any one of them is fixed. You diagnose which levers are broken, fix the incentive at the root, and watch what happens. Then you do it again.
 

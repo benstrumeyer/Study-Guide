@@ -46,6 +46,27 @@ The simultaneous reveal is not theater. It is an anti-anchoring mechanism. If es
 
 When everyone shows the same number, you're done — move on. When there is spread — especially when a 2 and an 8 appear at the same time — you stop and ask both parties to explain their reasoning. This is the moment. The 2-voter might be imagining the happy path only. The 8-voter might be accounting for a third-party API integration and a migration script that the 2-voter forgot was in scope. That conversation updates everyone's mental model of the story. You re-vote. The number that emerges is less important than the shared understanding that now exists.
 
+```mermaid
+sequenceDiagram
+    participant F as Facilitator
+    participant A as Dev A
+    participant B as Dev B
+    F->>A: Call for estimate
+    F->>B: Call for estimate
+    A-->>F: Card held face-down (2)
+    B-->>F: Card held face-down (8)
+    F->>F: Simultaneous reveal
+    Note over A,B: Spread detected (2 vs 8)
+    F->>A: What are you seeing?
+    F->>B: What are you seeing?
+    B->>A: I'm including the API integration and migration script
+    A->>B: I only priced the happy path
+    Note over A,B: Shared understanding of scope updated
+    A->>F: Re-vote
+    B->>F: Re-vote
+```
+**The spread is the deliverable — the re-vote number matters less than the scope gap the disagreement exposed.**
+
 ### The Real Purpose: Surfacing Hidden Scope
 
 This is worth stating as plainly as possible because it is the thing most teams never hear: **the disagreement in estimates is the product of the estimation ceremony, not a problem to resolve quickly.**
@@ -122,6 +143,18 @@ Use count-based throughput forecasting when:
 - You have detected that your point-based process has drifted into any of the failure modes described above.
 
 Both approaches share one posture: the output of the forecast is a capacity signal and a probabilistic range, not a commitment. We expect to complete this scope in roughly five to seven weeks at current throughput. Not: we commit to delivering this scope in exactly five weeks. The forecast serves planning; it does not replace judgment or create binding contracts.
+
+```mermaid
+flowchart TD
+    A[Need a forecast] --> B{Stories roughly uniform<br/>in size after splitting?}
+    B -- No, sizes vary a lot --> C{Is the forced conversation<br/>surfacing real scope gaps?}
+    C -- Yes --> D[Point-based: planning poker]
+    C -- No / rarely --> E[Split stories further,<br/>then re-check]
+    B -- Yes, small and uniform --> F{4-6+ weeks of<br/>throughput history?}
+    F -- Yes --> G[Count-based: throughput forecast]
+    F -- No --> H[Hybrid: light S/M/L sizing<br/>until history builds up]
+```
+**Approach follows story uniformity and history, not preference — the decision is mechanical once those two facts are known.**
 
 ### The Bridge to Flow
 

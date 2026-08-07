@@ -106,6 +106,19 @@ A ceremony that produces no decision and unblocks no one is overhead. That is a 
 
 The ceremony set is not a static policy. It should be re-evaluated at least once per quarter — a good topic for a retrospective once every three or four sprints. The team changes. Seniority levels shift as people grow or new people join. Timezone coverage changes if the team hires internationally. The product maturity changes the nature of decisions that need to be made. A ceremony set that was right six months ago may be wrong today, and the only way to know is to keep asking: does this still produce the decision we need it to produce?
 
+```mermaid
+flowchart TD
+    A["For each ceremony on the calendar"] --> B{"Can you name the specific<br/>decision it produces?"}
+    B -->|No| CUT["CUT<br/>produces no decision, unblocks no one"]
+    B -->|Yes| C{"Does making that decision require<br/>rapid back-and-forth, live negotiation,<br/>or real-time incident coordination?"}
+    C -->|Yes| KEEP["KEEP<br/>synchronous room is irreplaceable"]
+    C -->|No| D{"Can the same decision be reached via<br/>structured async writing with an<br/>agreed response SLA?"}
+    D -->|Yes, and protocol is defined| ASYNC["ASYNC-IFY<br/>written artifact + SLA + blocker owner"]
+    D -->|Unclear / timing or format is the problem| RESTRUCTURE["RESTRUCTURE<br/>change frequency, duration, or format"]
+```
+
+**The defense rule as a decision tree: name the decision, then test whether it needs a live room — no satisfying answer at either gate means cut, downgrade, or async-ify.**
+
 ---
 
 ## The workflow (copy this)
@@ -147,7 +160,7 @@ The output is a redesigned ceremony set table. Here is the template:
 #   Current pain points: [what prompted this redesign]
 
 | Ceremony             | Freq        | Duration | Attendees | Mode  | Decision it produces                                             | Disposition    | Justification                                                                                                        |
-|----------------------|-------------|----------|-----------|-------|------------------------------------------------------------------|----------------|----------------------------------------------------------------------------------------------------------------------|
+|----------------------|-------------|----------|-----------|-------|--------------------------------------------------------------------|----------------|------------------------------------------------------------------------------------------------------------------------|
 | Sprint planning      | 1x/sprint   | 90 min   | Full team | SYNC  | Sprint goal + committed backlog slice                            | Keep           | Live negotiation between PM and eng on scope; contention is common; goal requires shared verbal commitment           |
 | Daily standup        | Daily       | 15 min   | Full team | ASYNC | Coordination moves + blocker surfacing                           | Async-ify      | Team spans 7 tz; 9am ET = 6am PT and 3pm CET; written standup with 2hr response SLA covers coordination need        |
 | Backlog refinement   | Continuous  | —        | PM + eng  | ASYNC | Story reaches Definition of Ready                               | Async-ify      | Stories are written in Jira; eng comments with questions; PM responds within 1 day; no meeting needed for routine stories |

@@ -1,3 +1,4 @@
+
 # IAM Done Correctly: Identities, Policies, and Least Privilege
 > **Identity is the perimeter**: in the cloud, a stolen credential is a stolen castle key — IAM roles and temporary credentials are how you stop handing keys out.
 
@@ -61,6 +62,17 @@ Every IAM policy is a JSON document. Every document has a `Version` (always `"20
 - **Condition** — optional key-value block that further constrains when the statement fires. You can require MFA, restrict to a source IP range, require that requests come from a specific VPC endpoint, or enforce encryption. Conditions are powerful and frequently underused.
 - **Sid** — optional Statement ID. Just a human-readable label; use it generously.
 
+```mermaid
+flowchart TD
+    A[Request arrives] --> B{Explicit Deny in any\napplicable policy?}
+    B -- Yes --> D[DENY]
+    B -- No --> C{Explicit Allow in any\napplicable policy?}
+    C -- Yes --> E[ALLOW]
+    C -- No --> D2[DENY\nimplicit default]
+```
+
+**Everything is denied unless an Allow says otherwise, and one explicit Deny beats any number of Allows.**
+
 The `Principal` element is present in **resource-based policies** and **trust policies**, but *not* in identity-based policies. If you put `Principal` in a policy you attach to a role or user, the policy will fail validation.
 
 ### Identity-based vs resource-based policies
@@ -78,6 +90,24 @@ When you attach an IAM role to an EC2 instance via an *instance profile*, AWS pl
 The AWS CLI and all AWS SDKs check this address automatically as part of their credential provider chain. Your application code does not need to retrieve or pass credentials; just instantiate an S3 client normally and the SDK handles the rest.
 
 **IMDSv1 vs IMDSv2.** The original metadata service (v1) responded to a plain HTTP GET with no authentication — any process on the instance (or any server-side request forgery that could reach it from the internet) could pull credentials. IMDSv2 adds a session token: you first make a PUT request to get a token, then include that token as a header in subsequent GET requests. As of mid-2024, newly launched EC2 instance types require IMDSv2 by default. You should enforce IMDSv2 on all instances by setting `HttpTokens = required` in the instance metadata options. The SDKs support IMDSv2 transparently.
+
+```mermaid
+sequenceDiagram
+    participant App as App/SDK on EC2
+    participant IMDS as IMDS (169.254.169.254)
+    participant STS as AWS STS
+    participant S3 as Amazon S3
+
+    App->>IMDS: PUT /latest/api/token (IMDSv2)
+    IMDS-->>App: session token
+    App->>IMDS: GET .../security-credentials/<role-name>\n(with token header)
+    IMDS->>STS: issues temp credentials for the role
+    IMDS-->>App: AccessKeyId, SecretAccessKey, SessionToken
+    App->>S3: GetObject (request signed with temp creds)
+    S3-->>App: object data, or AccessDenied if out of scope
+```
+
+**Your code never sees or handles a secret — the SDK fetches short-lived, auto-rotating credentials from IMDS on every request cycle.**
 
 ### Instance profiles
 

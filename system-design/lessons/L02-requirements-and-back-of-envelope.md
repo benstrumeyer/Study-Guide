@@ -8,13 +8,13 @@
 
 ## Intuition
 
-Imagine a contractor who shows up to build a family home without ever measuring the lot or asking how many people will live there. They just start drawing — three stories because three stories looks impressive, a six-car garage because garages are useful, a chef's kitchen because who doesn't want a chef's kitchen. The foundation gets poured. The framing goes up. Six weeks in, the family arrives and the contractor learns: they have two kids, not eight. The lot is forty feet wide. Nobody cooks. The house is wrong in a dozen ways that are now load-bearing and expensive to undo.
+Imagine a contractor who builds a family home without measuring the lot or asking how many people will live there. Three stories because three stories looks impressive, a six-car garage because garages are useful. Six weeks in, the family arrives: two kids, not eight; a forty-foot lot; nobody cooks. The house is wrong in a dozen ways that are now load-bearing and expensive to undo.
 
-This is exactly what happens when a system designer skips requirements and estimation and jumps straight to boxes and arrows. You pick microservices because microservices are modern. You add a distributed cache because caches are fast. You choose a globally replicated database because global feels right. None of those choices are grounded in anything. You have no idea whether you are building for a hundred users or a hundred million, whether reads outpace writes by two-to-one or ten-thousand-to-one, or whether the user cares more about the system never going down or responding in under fifty milliseconds.
+This is exactly what happens when a system designer skips requirements and estimation and jumps straight to boxes and arrows. Microservices because microservices are modern. A distributed cache because caches are fast. A globally replicated database because global feels right. None of it grounded in anything — you have no idea whether you are building for a hundred users or a hundred million, whether reads outpace writes by two-to-one or ten-thousand-to-one, or whether the user cares more about uptime or fifty-millisecond responses.
 
-The back-of-envelope estimate is the act of pacing the lot before you draw a single wall. It takes ten minutes. You count the people who will use the system, multiply by how often they do the core thing, divide by the seconds in a day, and you have a write rate. You multiply by the read:write ratio and you have a read rate. You multiply by the size of one object and you have a storage curve. Those three numbers — write QPS, read QPS, and storage at five years — are the lot dimensions. Every architectural decision that follows is either a response to those numbers or it is speculation dressed up as design.
+The back-of-envelope estimate is pacing the lot before you draw a single wall. It takes ten minutes. Count the users, multiply by how often they do the core thing, divide by seconds in a day: write rate. Multiply by the read:write ratio: read rate. Multiply by object size: storage curve. Those three numbers — write QPS, read QPS, and storage at five years — are the lot dimensions. Every architectural decision that follows is either a response to those numbers or it is speculation dressed up as design.
 
-The other half of this rung is requirements discipline. A design interview prompt — or a real product brief — almost always arrives as a vague sentence: "Design a URL shortener." That sentence contains almost no information. It does not say whether analytics matter, whether custom aliases are required, whether the system runs in one region or ten, whether it needs to handle ten thousand shortens per day or ten million. Your first job is not to design. Your first job is to ask the five or six questions that convert that sentence into a bounded, designable problem.
+The other half of this rung is requirements discipline. A design prompt almost always arrives as a vague sentence: "Design a URL shortener." That sentence contains almost no information — nothing about analytics, custom aliases, regions, or whether it must handle ten thousand shortens per day or ten million. Your first job is not to design. Your first job is to ask the five or six questions that convert that sentence into a bounded, designable problem.
 
 ---
 
@@ -22,111 +22,123 @@ The other half of this rung is requirements discipline. A design interview promp
 
 ### Functional vs non-functional requirements
 
-Every requirement a system has belongs to one of two buckets.
+Every requirement belongs to one of two buckets.
 
-**Functional requirements** describe what the system does — the operations it exposes, the data it accepts, the outputs it produces. For a URL shortener: shorten a long URL into a short code, redirect a user who visits the short URL to the original long URL, optionally provide analytics on how many times a link was clicked. These are verbs. They describe behavior. If you built the system correctly, you can check each functional requirement by clicking a button or sending a request and watching what happens.
+**Functional requirements** describe what the system does — the operations it exposes, the data it accepts, the outputs it produces. For a URL shortener: shorten a long URL into a short code, redirect a visitor to the original URL, optionally report click counts. These are verbs. You verify them by sending a request and watching what happens.
 
-**Non-functional requirements** describe how well the system does it — the qualities it must exhibit while performing those operations. Latency (how fast?), availability (how often up?), durability (can data be lost?), consistency (do all users see the same thing?), throughput (how much load?), scalability (how does it hold up as load grows?). These are adjectives. You cannot check them by clicking a button once. You check them by running the system under load, measuring its behavior over time, or reasoning carefully about its architecture.
+**Non-functional requirements** describe how well it does it — latency (how fast?), availability (how often up?), durability (can data be lost?), consistency (do all users see the same thing?), throughput (how much load?), scalability (how does it hold up as load grows?). These are adjectives. You cannot check them with one click; you check them by measuring under load or reasoning about the architecture.
 
-The distinction matters for one practical reason: functional requirements tell you what components to build; non-functional requirements tell you how to build them. You need a redirect endpoint because of a functional requirement. You need a cache in front of that redirect endpoint because of a non-functional requirement — specifically, because you estimated that redirect reads happen a hundred times more often than shortens and you need sub-ten-millisecond redirect latency. Strip out the non-functional requirement and the cache is just overhead.
+The distinction matters for one practical reason: functional requirements tell you what components to build; non-functional requirements tell you how to build them. You need a redirect endpoint because of a functional requirement. You need a cache in front of it because of a non-functional one — you estimated reads happen a hundred times more often than writes and you need sub-ten-millisecond redirects. Strip out the non-functional requirement and the cache is just overhead.
 
-One common mistake at this stage is writing non-functional requirements as vague aspirations: "the system should be fast," "the system should be highly available," "the system should scale." These are useless. "Fast" means nothing without a unit. "Highly available" means nothing without a number of nines. "Scale" means nothing without a target load. Good non-functional requirements are quantified: "redirect latency under fifty milliseconds at the ninety-ninth percentile," "system availability of 99.9% monthly," "sustain ten thousand redirect requests per second at peak." A number you can argue about is infinitely more useful than a word you cannot.
+Never write non-functional requirements as vague aspirations. "Fast" means nothing without a unit; "highly available" means nothing without a number of nines. Good NFRs are quantified: "redirect latency under fifty milliseconds at the ninety-ninth percentile," "99.9% monthly availability," "sustain ten thousand redirect requests per second at peak." A number you can argue about is infinitely more useful than a word you cannot.
 
 ### Only 2–3 non-functional targets ever drive a design
 
-This is one of the most practically important things to internalize at this rung, and most beginners skip it entirely. There are dozens of non-functional properties a system could be optimized for. Latency. Throughput. Availability. Durability. Consistency. Geographic distribution. Cost efficiency. Security. Compliance. You cannot optimize for all of them simultaneously — there are real tradeoffs between them — and you should not try, because most of them are not the bottleneck.
+Most beginners skip this entirely. There are dozens of non-functional properties a system could optimize for — latency, throughput, availability, durability, consistency, geographic distribution, cost, security, compliance. You cannot optimize for all of them simultaneously (there are real tradeoffs between them), and you should not try, because most of them are not the bottleneck.
 
-The exercise is to look at your functional requirements and your estimated load, and name the two or three non-functional properties that, if you got them wrong, would make the system fail its purpose. For a URL shortener, the answer is roughly: redirect latency (users clicking links expect instant navigation — a two-second redirect is a broken experience), availability (a dead URL shortener is worse than useless — it actively breaks links across the web), and read scalability (the estimation math, which you will do below, shows that reads will dwarf writes by an enormous ratio, so the read path is the bottleneck to optimize).
+The exercise: look at your functional requirements and estimated load, and name the two or three properties that, if you got them wrong, would make the system fail its purpose. For a URL shortener: redirect latency (a two-second redirect is a broken experience), availability (a dead shortener actively breaks links across the web), and read scalability (the math below shows reads dwarf writes, so the read path is the bottleneck).
 
-Notice what is not on that list for a URL shortener: strong consistency. If you shorten a URL and a user in a different data center cannot see it for two seconds, that is almost certainly fine. The system does not need to guarantee that every node sees every write instantly. Knowing this opens up architectural options — eventual consistency, geographic replication with async lag — that would be closed to you if you incorrectly treated consistency as a driving requirement.
+Notice what is *not* on that list: strong consistency. If a freshly shortened URL takes two seconds to appear in another data center, that is almost certainly fine. Knowing this opens architectural options — eventual consistency, async geographic replication — that would be closed if you wrongly treated consistency as driving.
 
-Every non-functional requirement you add to your driving list is a cost. It narrows your design space. It makes the system more complex and more expensive. Name only the ones the product actually needs.
+> **Common misconception:** "More non-functional guarantees = a better design." Every NFR you add to your driving list is a cost: it narrows the design space and makes the system more complex and expensive. A design that promises strong consistency the product never needed is a *worse* design, not a more thorough one. Name only what the product actually needs.
 
 ### Scope and non-goals as a first-class output
 
-Non-goals are not an afterthought. They are half of what you are producing in this phase, and they are just as important as the goals. A non-goal is an explicit statement that a particular feature, behavior, or quality is out of scope for this design. Non-goals prevent scope creep during the design session. They give you permission to make simplifying assumptions. And they demonstrate to anyone reading your design — a teammate, an interviewer, a future maintainer — that you made a conscious choice, not an oversight.
+Non-goals are half of what you produce in this phase. A non-goal is an explicit statement that a feature, behavior, or quality is out of scope. Non-goals prevent scope creep during the session, license simplifying assumptions, and show anyone reading the design — teammate, interviewer, future maintainer — that you made a conscious choice, not an oversight.
 
-For the URL shortener, sensible non-goals might include: full analytics dashboards, link expiry or scheduled deletion, user accounts and link management UIs, link preview cards, protection against malicious URLs, and multi-region geographic routing. None of these are impossible to add, but none of them are required to demonstrate that the core system works. By naming them as non-goals, you are free to design around a simple short-code-to-URL mapping without worrying about whether the schema accommodates a user ID foreign key or a scheduled deletion timestamp.
+For the URL shortener, sensible non-goals: full analytics dashboards, link expiry, user accounts and management UIs, link preview cards, malicious-URL protection, multi-region routing. None are impossible to add; none are required to show the core system works. Naming them frees you to design a simple short-code-to-URL mapping without wondering whether the schema accommodates a user-ID foreign key or a deletion timestamp.
 
-The discipline of writing non-goals forces you to have a conversation — with the interviewer, or with yourself — about where the boundary of the system actually sits. That conversation almost always reveals an assumption one party was making silently. Better to surface it at minute five than at minute forty.
+Writing non-goals forces a conversation — with the interviewer, or with yourself — about where the system boundary actually sits. That conversation almost always surfaces an assumption someone was making silently. Better at minute five than at minute forty.
 
 ### The estimation chain
 
-Back-of-envelope estimation is arithmetic on assumptions. The assumptions are often wrong by a factor of two or three. That is fine. The goal is not precision — the goal is order-of-magnitude accuracy, enough to tell you whether you need one database or twenty, one server or a thousand, gigabytes of storage or petabytes.
+Back-of-envelope estimation is arithmetic on assumptions. The assumptions are often wrong by a factor of two or three. That is fine — the goal is not precision but order-of-magnitude accuracy: enough to tell you whether you need one database or twenty, gigabytes or petabytes.
 
-The chain for almost every system looks like this:
+```mermaid
+flowchart TD
+    A["Assume DAU<br/>(state your source)"] --> B["× actions per user/day<br/>= writes/day"]
+    B --> C["÷ ~100,000 sec/day<br/>= write QPS"]
+    B --> D["× reads per object<br/>= reads/day → read:write ratio"]
+    D --> E["÷ sec/day = avg read QPS<br/>× 2–5 = peak read QPS"]
+    B --> F["× bytes per record<br/>= storage/day → × ~1,800 days = 5-yr storage"]
+    C --> G["Sanity-check every<br/>order of magnitude"]
+    E --> G
+    F --> G
+```
+
+**One chain of multiplications takes you from a DAU assumption to write QPS, peak read QPS, and 5-year storage — the three numbers every later design decision answers to.**
 
 **Step 1: Anchor to users and actions.**
-Pick a number for daily active users. Be explicit about where it came from. "Assume ten million daily active users based on a mid-size consumer product" is a statement you can challenge. "Ten million" with no attribution is a number you cannot reason about.
+Pick a daily-active-user number and say where it came from. "Assume ten million DAU based on a mid-size consumer product" can be challenged; a bare "ten million" cannot be reasoned about.
 
-For the URL shortener: assume one hundred million daily active users. Of those, a small fraction are creating short links — the rest are clicking them. Assume that one in a thousand users creates a new short link per day. That gives us one hundred thousand new links created per day.
+For the URL shortener: assume one hundred million DAU. Most are clicking links, not creating them. Assume one in a thousand creates a new link per day: one hundred thousand new links per day.
 
 **Step 2: Derive write rate.**
-Writes per day divided by seconds per day gives writes per second (write QPS). There are 86,400 seconds in a day — a number worth memorizing. For mental math, round to 100,000 (10^5). So write QPS is roughly 100,000 / 100,000 = 1 write per second. That is a very low write rate. A single moderately sized server handles thousands of writes per second. This already tells you something: the write path for a URL shortener is trivially easy to scale.
+Writes per day ÷ seconds per day = write QPS. There are 86,400 seconds in a day — worth memorizing; for mental math round to 100,000 (10^5). So write QPS ≈ 100,000 / 100,000 = 1 write per second. A single moderately sized server handles thousands of writes per second, so this already tells you the write path is trivially easy to scale.
 
 **Step 3: Establish the read:write ratio.**
-This is the ratio of redirect operations (reads) to shorten operations (writes). For a URL shortener, a reasonable assumption is that every short link gets clicked many times — perhaps an average of one hundred times over its lifetime, with many links accumulating clicks over days or weeks. If one hundred thousand links are created per day and each is clicked one hundred times on average, that is ten million redirect operations per day.
+The ratio of redirects (reads) to shortens (writes). Assume each link gets clicked about one hundred times over its lifetime. 100,000 links/day × 100 clicks = ten million redirects per day.
 
 Read:write ratio = 10,000,000 / 100,000 = 100:1.
 
-Reads dwarf writes by a factor of one hundred. This single fact shapes everything that follows. The read path — the redirect endpoint — needs to be fast and heavily optimized. The write path — the shorten endpoint — can afford to be slower and simpler. You will add a cache in front of redirect reads (rung 5). You will replicate your datastore to add read capacity (rung 6). You will choose your storage technology partly because of how this ratio interacts with access patterns (rung 3). All of that flows from this one number.
+This single fact shapes everything that follows. The read path must be fast and heavily optimized; the write path can afford to be slower and simpler. You will cache redirect reads (rung 5), replicate the datastore for read capacity (rung 6), and choose storage technology partly on how this ratio interacts with access patterns (rung 3). All of that flows from this one number.
 
 **Step 4: Derive read QPS, accounting for peak.**
-10,000,000 reads per day / 100,000 seconds per day = 100 reads per second average. But average is not the number you design for. Traffic is not uniform. It spikes in the morning, drops overnight, spikes on viral events. A common rule of thumb: peak load is two to five times the daily average. Call it 500 reads per second at peak. Still a fairly modest number for a cache-backed service, but now the architecture needs to handle it.
+10,000,000 reads/day ÷ 100,000 sec ≈ 100 reads per second average. But you design for peak, not average — traffic spikes in the morning, on viral events. Rule of thumb: peak is two to five times the daily average. Call it a few hundred reads per second at peak. Modest for a cache-backed service, but now the architecture must handle it.
 
 **Step 5: Estimate storage.**
-How big is one record? A short URL record needs: the short code (7 characters, roughly 7 bytes), the long URL (average maybe 200 bytes), a creation timestamp (8 bytes), and possibly a user identifier or click count (8 bytes each). Call it roughly 300 bytes per record, rounded generously to 500 bytes to account for database overhead, indexes, and metadata.
+One record: short code (7 chars ≈ 7 bytes), long URL (~200 bytes average), creation timestamp (8 bytes), user ID or click count (8 bytes each). Roughly 250 bytes; round generously to 500 bytes for database overhead, indexes, and metadata.
 
-100,000 writes per day × 500 bytes = 50 megabytes per day.
+100,000 writes/day × 500 bytes = 50 MB per day.
 
-Five years is roughly 1,800 days. 50 MB/day × 1,800 days = 90 gigabytes.
+Five years ≈ 1,800 days. 50 MB/day × 1,800 = 90 GB.
 
-90 gigabytes of storage over five years. This fits on a single inexpensive disk, let alone a modern managed database. You are not going to need a distributed storage cluster for this data. That is a useful conclusion to reach before you start drawing architecture diagrams.
+That fits on a single inexpensive disk, let alone a managed database. You are not going to need a distributed storage cluster — a useful conclusion to reach *before* drawing architecture diagrams.
 
 **Step 6: Sanity-check the order of magnitude.**
-Look at your numbers and ask: does this feel right? One write per second, one hundred reads per second, ninety gigabytes over five years for a URL shortener used by a hundred million people daily. The write rate feels low — but it is, because only a tiny fraction of users are creating links. The storage feels small — but URLs are tiny objects and you are not storing click logs in this simplified model. The read:write ratio of 100:1 feels reasonable for a link-click workload. None of these numbers trigger a "something is off by a thousand" alarm, which is the main thing the sanity check is for.
+One write per second, a hundred reads per second, ninety gigabytes over five years, for a hundred million daily users. The write rate feels low — it is, because only 0.1% of users create links. Storage feels small — URLs are tiny and this model stores no click logs. The 100:1 ratio feels right for a link-click workload. Nothing triggers a "something is off by a thousand" alarm, which is the main thing the sanity check is for.
 
 ### Powers of two and latency intuition
 
-Two tools help you catch arithmetic errors and evaluate tradeoffs without a calculator.
+Two tools let you catch arithmetic errors and evaluate tradeoffs without a calculator.
 
-**Powers of two** let you manipulate large numbers in your head. Memorize: 2^10 ≈ 1,000 (one kilobyte), 2^20 ≈ 1,000,000 (one megabyte), 2^30 ≈ 1,000,000,000 (one gigabyte), 2^40 ≈ one terabyte. Knowing these, you can estimate storage as: 10^5 records × 10^3 bytes = 10^8 bytes = 100 megabytes, just by keeping track of exponents. You do not need a calculator for this arithmetic. You need comfort moving between powers of ten and powers of two.
+**Powers of two** let you manipulate large numbers in your head. Memorize: 2^10 ≈ 1,000 (kilobyte), 2^20 ≈ 1,000,000 (megabyte), 2^30 ≈ 1,000,000,000 (gigabyte), 2^40 ≈ one terabyte. Then storage becomes exponent bookkeeping: 10^5 records × 10^3 bytes = 10^8 bytes = 100 MB.
 
-**Latency intuition** is a rough mental model of how long common operations take, calibrated to help you reason about bottlenecks. The exact numbers change with hardware generation, but the ratios between operations remain remarkably stable. L1 cache access is on the order of nanoseconds. Main memory access is tens to hundreds of nanoseconds. A solid-state disk read is tens of microseconds. A network round trip within a data center is roughly half a millisecond. A network round trip across continents is tens to hundreds of milliseconds. Disk seeks on spinning media are several milliseconds.
+**Latency intuition** is a rough mental model of how long common operations take. The exact numbers change with hardware generations, but the ratios stay remarkably stable: L1 cache access on the order of nanoseconds; main memory tens to hundreds of nanoseconds; an SSD read tens of microseconds; a network round trip within a data center roughly half a millisecond; a cross-continent round trip tens to hundreds of milliseconds; a spinning-disk seek several milliseconds.
 
-These numbers serve one purpose: they let you quickly evaluate whether a design is plausible. If your design requires a hundred sequential database reads to serve one user request, and each read takes a millisecond of network time, your median response time is a hundred milliseconds before you have done any computation. That might be fine for a batch job. It is probably not fine for an interactive product. If you missed that because you never thought about latency orders of magnitude, you will discover it the hard way.
+These numbers exist to test plausibility. If a design needs a hundred sequential database reads per user request at a millisecond of network time each, the median response is a hundred milliseconds before any computation — maybe fine for a batch job, probably not for an interactive product. Miss that, and you discover it the hard way.
 
-The lesson: you do not need precision. You need enough intuition to catch 1,000x errors before they get built into the architecture.
+> **Common misconception:** "Back-of-envelope math needs to be accurate to be useful." No — your DAU assumption is probably off by 2–3× anyway. The estimate's job is to catch 10x and 1,000x errors before they are built into the architecture. Precision beyond one significant figure is theater.
 
 ---
 
 ## The workflow (copy this)
 
-Follow these six steps in order. Do not skip to step six. Do not jump to drawing boxes until all six steps are done.
+Follow these six steps in order. Do not jump to drawing boxes until all six are done.
 
 **Step 1: Clarify who, what, and why.**
-Ask the questions that pin down the core use case. Who are the users? What are the primary actions they take? What is the product trying to accomplish? For a URL shortener, clarify: are we building for end consumers or developers? Are custom aliases required? Is click analytics a hard requirement or optional? Is this a global product or single-region? Is link expiry in scope? Do not assume. Ask. Write down the answers.
+Pin down the core use case. Who are the users? What are the primary actions? For the URL shortener: consumers or developers? Custom aliases required? Click analytics a hard requirement? Global or single-region? Link expiry in scope? Do not assume. Ask. Write down the answers.
 
 **Step 2: List the functional operations.**
-Write out the operations the system must support, as plain verbs. Keep the list short — five or fewer operations for most systems at interview scope. For the URL shortener: (1) shorten a long URL into a unique short code, (2) redirect a user who visits a short URL to the original long URL, (3) optionally return basic click analytics per link. These are the boxes you will eventually build. Do not add operations that were not confirmed in step one.
+Plain verbs, five or fewer for most interview-scope systems. For the URL shortener: (1) shorten a long URL into a unique short code, (2) redirect a short-URL visitor to the original URL, (3) optionally return basic click analytics per link. These are the boxes you will eventually build. Do not add operations that were not confirmed in step one.
 
 **Step 3: Write explicit non-goals.**
-Name at least three things the system will not do in this design. For the URL shortener: no user account management, no custom alias support, no link expiry, no geographic routing, no analytics dashboards, no malicious URL detection. Write them down. Defend them if challenged. These boundaries protect you from designing a system that is three times larger than what the problem requires.
+Name at least three things the system will not do. For the URL shortener: no user accounts, no custom aliases, no link expiry, no geographic routing, no analytics dashboards, no malicious-URL detection. Write them down and defend them if challenged — they protect you from designing a system three times larger than the problem requires.
 
 **Step 4: Pick the 2–3 driving non-functional requirements.**
-Look at your functional operations and your intuition about the product, and name the non-functional properties that would make the system fail if you got them wrong. For the URL shortener: (1) redirect latency — users expect instant navigation, so the read path must be fast; (2) availability — a broken redirect breaks the web pages pointing at these links; (3) read scalability — the read:write ratio will be large, so the read path must be built to scale independently. Write these down with rough targets: "redirect p99 under 50ms," "99.9% monthly availability," "sustain peak read QPS without degradation."
+Name the properties that would make the system fail if wrong. For the URL shortener: (1) redirect latency — the read path must be fast; (2) availability — a broken redirect breaks the pages pointing at it; (3) read scalability — the read:write ratio is large, so the read path must scale independently. Attach rough targets: "redirect p99 under 50 ms," "99.9% monthly availability," "sustain peak read QPS without degradation."
 
 **Step 5: Estimate write QPS, read QPS, and storage out loud.**
-Work through the chain from step 1 of the estimation section above. State your assumption at each step. "I am assuming 100 million DAU. I am assuming 0.1% create a link per day. That gives me 100,000 writes per day, or about 1 write per second." Then derive read QPS from the read:write ratio. Then derive storage from object size and write rate over five years. Write all numbers down with their derivation.
+Work the estimation chain, stating each assumption: "I am assuming 100 million DAU. I am assuming 0.1% create a link per day. That gives 100,000 writes per day, about 1 write per second." Then derive read QPS from the ratio, and storage from object size × write rate × five years. Write every number down with its derivation.
 
 **Step 6: Sanity-check the order of magnitude.**
-Read back your numbers. Do they feel right given your intuition about the product? Is write QPS suspiciously high or low? Is storage blowing up faster than expected? If a number surprises you, trace back through the chain and find the assumption that produced it. Either defend the assumption or revise it. Your numbers do not need to be accurate — they need to be defensible.
+Read the numbers back. Is write QPS suspiciously high or low? Is storage blowing up? If a number surprises you, trace back to the assumption that produced it and either defend it or revise it. Your numbers do not need to be accurate — they need to be defensible.
 
 ---
 
 ## Produce the artifact
 
-Copy this template and fill it in for the URL shortener. This is your requirements-and-estimates sheet. One page. Every section required.
+Copy this template and fill it in for the URL shortener. One page. Every section required.
 
 ```
 === REQUIREMENTS & ESTIMATES: URL Shortener ===
@@ -216,28 +228,28 @@ Storage at 5 years:
 ## Pitfalls
 
 **Pitfall 1: Designing before estimating.**
-The tell: you have drawn components — a distributed cache cluster, a horizontally sharded database, a message queue — before writing down a single number. The components have no load figure behind them. You are building a three-story house without measuring the lot.
-Fix: establish a rule for yourself — no architecture box gets drawn until you have a QPS figure and a storage figure that justify it. Every component should be a response to a specific number.
+The tell: you have drawn components — a distributed cache cluster, a sharded database, a message queue — before writing down a single number. You are building a three-story house without measuring the lot.
+Fix: no architecture box gets drawn until a QPS figure and a storage figure justify it. Every component should be a response to a specific number.
 
 **Pitfall 2: Optimizing a non-functional requirement nobody named.**
-The tell: you are spending ten minutes on strong consistency guarantees, or cross-region replication, or sub-millisecond latency — and when you trace back, nobody established these as driving requirements. You are solving a problem the product does not have.
-Fix: after step 4 of the workflow, read your driving NFR list out loud and ask: "Is this actually required, or did I add it because I find it interesting?" If you cannot point to a consequence for the user if you got it wrong, drop it from the driving list.
+The tell: ten minutes spent on strong consistency or cross-region replication when nobody established them as driving requirements. You are solving a problem the product does not have.
+Fix: after step 4, read your driving NFR list aloud and ask: "Is this required, or did I add it because I find it interesting?" If you cannot name a user consequence of getting it wrong, drop it.
 
 **Pitfall 3: Precision theater instead of order-of-magnitude reasoning.**
-The tell: you are computing 86,400 exactly rather than rounding to 100,000. You are arguing over whether storage per record is 247 bytes or 312 bytes. You are spending effort on decimal places in a domain where your user assumption is probably off by a factor of two anyway.
-Fix: work in round numbers and powers of ten. The goal is to know whether you need gigabytes or terabytes, one server or fifty. Precision in the estimate implies a certainty in the assumptions that does not exist. Round aggressively. Move on.
+The tell: computing 86,400 exactly instead of rounding to 100,000; arguing whether a record is 247 or 312 bytes while the user assumption is off by 2× anyway.
+Fix: work in round numbers and powers of ten. The question is gigabytes vs terabytes, one server vs fifty. Precision implies a certainty the assumptions do not have. Round aggressively. Move on.
 
 **Pitfall 4: Forgetting the read:write ratio.**
-The tell: your estimates include write QPS and storage, but you never derived read QPS or the ratio between them. Your architecture treats reads and writes as roughly equivalent workloads.
-Fix: always derive the read:write ratio explicitly, even if it seems obvious. For most consumer-facing systems, reads substantially outnumber writes — sometimes by one hundred to one or more. This asymmetry is the primary architectural driver for caches, read replicas, and CDNs. If you skip it, you will under-invest in the read path and over-engineer the write path.
+The tell: you estimated write QPS and storage but never derived read QPS or the ratio, and your architecture treats reads and writes as equivalent workloads.
+Fix: always derive the ratio explicitly. For most consumer systems reads outnumber writes, sometimes 100:1 or more — the primary driver for caches, read replicas, and CDNs. Skip it and you under-invest in the read path while over-engineering the write path.
 
 **Pitfall 5: Omitting non-goals, letting scope creep in.**
-The tell: forty-five minutes into a design session, you are being asked about analytics dashboards, link expiry, custom domains, and user account systems — none of which were part of your original design — and you do not have a principled reason to decline.
-Fix: write non-goals down at the start, get agreement on them from the interviewer or teammate, and reference them when scope-expanding questions come in. "That is out of scope per our non-goals — happy to discuss it briefly and then table it" is a complete and defensible answer.
+The tell: forty-five minutes in, you are fielding questions about dashboards, expiry, custom domains, and accounts with no principled reason to decline.
+Fix: write non-goals at the start, get agreement, and reference them when scope-expanding questions arrive. "That is out of scope per our non-goals — happy to discuss briefly and table it" is a complete answer.
 
 **Pitfall 6: Vague non-functional requirements.**
-The tell: your NFR list says "the system should be fast" and "the system should be available." Neither statement has a number. You cannot design against it or evaluate whether your design meets it.
-Fix: attach a unit and a threshold to every non-functional requirement you keep. "Fast" becomes "p99 redirect latency under 50 ms." "Available" becomes "99.9% monthly uptime, meaning under 45 minutes of downtime per month." These constraints are now testable. They also force you to make conscious tradeoffs — 99.9% availability has very different architectural implications from 99.999%.
+The tell: an NFR list that says "fast" and "available" with no numbers. You cannot design against it or evaluate whether you met it.
+Fix: attach a unit and threshold to every NFR you keep. "Fast" becomes "p99 redirect latency under 50 ms." "Available" becomes "99.9% monthly uptime — under 45 minutes of downtime a month." Now they are testable, and they force conscious tradeoffs: 99.9% has very different architectural implications from 99.999%.
 
 ---
 
@@ -251,27 +263,27 @@ Fix: attach a unit and a threshold to every non-functional requirement you keep.
 
 - **Non-goal**: An explicit statement that a particular feature or behavior is out of scope for this design. Prevents scope creep and licenses simplifying assumptions.
 
-- **QPS (queries per second)**: A rate of requests arriving at a system, measured in operations per second. "Write QPS" refers to operations that mutate state; "read QPS" refers to operations that retrieve state.
+- **QPS (queries per second)**: A rate of requests arriving at a system. "Write QPS" refers to operations that mutate state; "read QPS" to operations that retrieve state.
 
-- **Throughput**: The amount of work a system completes per unit of time. Related to QPS but broader — can be measured in requests per second, bytes per second, or operations per second depending on context.
+- **Throughput**: The amount of work a system completes per unit of time. Related to QPS but broader — requests, bytes, or operations per second depending on context.
 
-- **Read:write ratio**: The ratio of read operations to write operations over a given time window. A ratio of 100:1 means one hundred reads arrive for every one write. High ratios heavily favor optimizing the read path.
+- **Read:write ratio**: The ratio of read operations to write operations over a time window. A 100:1 ratio heavily favors optimizing the read path.
 
-- **Daily active users (DAU)**: The number of distinct users who interact with a product at least once in a given day. A foundational assumption for load estimation.
+- **Daily active users (DAU)**: The number of distinct users who interact with a product at least once in a day. The foundational assumption for load estimation.
 
-- **Peak load**: The highest rate of requests a system receives over a measurement window — typically several times higher than the daily average. The number you size infrastructure to survive.
+- **Peak load**: The highest request rate a system receives — typically several times the daily average. The number you size infrastructure to survive.
 
-- **Back-of-envelope estimation**: A rapid, rough calculation using round numbers and order-of-magnitude reasoning to derive key load and storage figures. The goal is not accuracy; it is catching 10x and 1000x errors before they get built in.
+- **Back-of-envelope estimation**: A rapid, rough calculation using round numbers and order-of-magnitude reasoning to derive key load and storage figures. The goal is catching 10x and 1000x errors, not accuracy.
 
-- **Storage estimate**: A calculation of how much persistent storage the system will consume over a time horizon, derived from write rate, object size, and elapsed time.
+- **Storage estimate**: A calculation of persistent storage consumed over a time horizon, derived from write rate, object size, and elapsed time.
 
-- **Powers of two**: A shorthand for orders of magnitude used in computing: 2^10 ≈ 1,000; 2^20 ≈ 1,000,000; 2^30 ≈ 1,000,000,000. Useful for converting between bytes, kilobytes, megabytes, and gigabytes in mental arithmetic.
+- **Powers of two**: Order-of-magnitude shorthand: 2^10 ≈ 1,000; 2^20 ≈ 1,000,000; 2^30 ≈ 1,000,000,000. Useful for byte/KB/MB/GB mental arithmetic.
 
-- **Latency numbers**: A rough mental table of how long common operations take — L1 cache access, memory access, SSD read, network round trip within a data center, network round trip across continents. Useful for evaluating whether a design's response-time profile is plausible.
+- **Latency numbers**: A rough mental table of how long common operations take — cache access, memory access, SSD read, intra-datacenter round trip, cross-continent round trip. Used to test whether a design's response-time profile is plausible.
 
-- **Capacity planning**: The practice of estimating the compute, storage, and network resources a system will require at a given load, used to choose infrastructure before building.
+- **Capacity planning**: Estimating the compute, storage, and network resources a system will require at a given load, to choose infrastructure before building.
 
-- **Assumption**: A stated premise underlying an estimate or design decision. Assumptions should be made explicit so they can be challenged and revised.
+- **Assumption**: A stated premise underlying an estimate or decision. Made explicit so it can be challenged and revised.
 
 ---
 
@@ -282,11 +294,45 @@ Fix: attach a unit and a threshold to every non-functional requirement you keep.
 - The "Capacity Planning" chapters in any large-scale system design reference cover the estimation chain in greater depth, including how to account for replication overhead, compaction, and storage efficiency factors.
 
 **Practice:**
-- Run the same estimation chain on a social media feed. Assume 500 million DAU; assume the average user scrolls through twenty posts per session and posts once per week. Derive write QPS, read QPS, read:write ratio, and five-year storage for posts. Notice how the read:write ratio changes compared to the URL shortener.
-- Run it again for a real-time chat application. Assume 100 million DAU; assume the average user sends ten messages per day and reads two hundred. Derive the same three numbers. Now notice how different the storage situation looks when messages are small but the write rate is ten times higher than the URL shortener.
-- For each practice problem, force yourself to write explicit non-goals before estimating. Name the two or three driving NFRs. Then look at your numbers and ask: do the numbers change which NFRs are actually driving?
+- Run the same estimation chain on a social media feed. Assume 500 million DAU; the average user scrolls twenty posts per session and posts once per week. Derive write QPS, read QPS, read:write ratio, and five-year storage for posts. Notice how the ratio changes versus the URL shortener.
+- Run it again for a real-time chat application. Assume 100 million DAU; the average user sends ten messages per day and reads two hundred. Notice how different storage looks when messages are small but the write rate is far higher.
+- For each problem, write explicit non-goals before estimating and name the 2–3 driving NFRs. Then ask: do the numbers change which NFRs are actually driving?
 
 **Bridge to rung 3 — Picking the store and modeling the data:**
-The numbers you derived in this lesson are not just interesting facts. They are the criteria for the next decision. You just learned that the URL shortener has: a write rate of one per second (very low), a read rate of a hundred to three hundred per second (moderate), a read:write ratio of 100:1 (reads dominate), and a total dataset that fits comfortably in memory on a modern machine. At rung 3, you will take those figures and ask: given this access pattern — almost always "look up a URL by its short code," never "join across multiple records," never "aggregate across the full dataset" — what storage model fits best? The answer flows directly from the numbers. A key-value or document store matches the access pattern. A relational database would work but is carrying complexity the problem does not need. You could not have that conversation without the estimates. The estimates are the input. The store choice is the output.
+The numbers you derived are the criteria for the next decision. The URL shortener has: a write rate of one per second (very low), a read rate of a hundred to a few hundred per second (moderate), a 100:1 read:write ratio (reads dominate), and a dataset that fits comfortably in memory. At rung 3 you will ask: given this access pattern — almost always "look up a URL by its short code," never joins, never full-dataset aggregation — what storage model fits? A key-value or document store matches; a relational database would work but carries complexity the problem does not need. You could not have that conversation without the estimates. The estimates are the input. The store choice is the output.
 
 That is the chain. Clarify the scope. Derive the numbers. Let the numbers drive the decisions. Every rung from here is a more precise version of that same loop.
+
+---
+
+## Check yourself
+
+1. What is the practical difference between a functional and a non-functional requirement — what does each tell you about the architecture?
+2. Why should you name only 2–3 driving non-functional requirements instead of listing every desirable property?
+3. Walk the estimation chain from a DAU assumption to 5-year storage. What are the intermediate numbers you must derive along the way?
+4. For the URL shortener, why is strong consistency *not* a driving requirement, and what does dropping it buy you?
+5. What is the actual purpose of back-of-envelope estimation, given that the assumptions are often off by 2–3×?
+
+<details><summary>Answers</summary>
+
+1. Functional requirements are verbs — what the system does — and tell you *which components to build* (a shorten endpoint, a redirect endpoint). Non-functional requirements are adjectives — how well it does it — and tell you *how to build them* (a cache in front of the redirect path because of latency + read volume). Functional is checked by exercising the system once; non-functional by measuring under load.
+2. Every NFR on the driving list is a cost: it narrows the design space and adds complexity and expense. Most properties are not the bottleneck for a given product, and optimizing un-named ones means solving problems the product does not have. Pick only the ones that would make the system fail its purpose if wrong.
+3. DAU → × action rate = writes/day → ÷ ~100,000 sec = write QPS; writes/day × reads-per-object = reads/day → read:write ratio and average read QPS → × 2–5 for peak; writes/day × bytes-per-record = storage/day → × ~1,800 days = 5-year storage. Then sanity-check every order of magnitude.
+4. If a newly shortened link takes a couple of seconds to become visible everywhere, nothing breaks for users. Dropping strong consistency opens up eventual consistency and async replication — cheaper, simpler, more available architectures that would be off the table otherwise.
+5. To catch 10x and 1,000x errors before they are built into the architecture — one database or twenty, gigabytes or petabytes. Order-of-magnitude accuracy, not precision; the numbers need to be defensible, not exact.
+
+</details>
+
+---
+
+## TL;DR
+
+- A vague prompt ("design a URL shortener") is not designable — ask 5–6 clarifying questions first to bound the problem.
+- Functional requirements (verbs) tell you *what* to build; non-functional requirements (adjectives) tell you *how* to build it.
+- Quantify every NFR: "fast" → "p99 redirect latency < 50 ms"; "available" → "99.9% monthly."
+- Only 2–3 NFRs ever drive a design; each extra guarantee is a cost. For a URL shortener: redirect latency, availability, read scalability — and *not* strong consistency.
+- Non-goals are a first-class output: write them down, get agreement, and use them to decline scope creep.
+- Estimation chain: DAU → writes/day → write QPS (÷ ~100k sec/day) → read:write ratio → avg and peak (2–5×) read QPS → bytes/record → 5-year storage.
+- URL shortener at 100M DAU: ~1 write/sec, 100:1 read:write, ~115 avg / ~350 peak reads/sec, ~91 GB over 5 years — one modest database plus a cache.
+- Memorize 86,400 sec/day (round to 10^5), powers of two (2^10 ≈ 10^3 … 2^40 ≈ 1 TB), and rough latency ratios (RAM ≪ SSD ≪ intra-DC network ≪ cross-continent).
+- The goal is catching 10x/1,000x errors, not precision — round aggressively, state every assumption, and let the numbers drive every later decision.

@@ -56,6 +56,15 @@ The conversation is the point. It happens during backlog refinement, during spri
 
 The confirmation is what settles the conversation into something testable: the acceptance criteria. We will get to those in a moment.
 
+```mermaid
+flowchart LR
+    A["Card<br/>thin reminder of value"] --> B["Conversation<br/>team + stakeholder align on details"]
+    B --> C["Confirmation<br/>acceptance criteria written"]
+    C --> D["Shared understanding<br/>work can begin"]
+```
+
+**The card is not the spec — it's a promise that the conversation still has to happen before the confirmation locks in what "done" means.**
+
 This framing matters for a reason that is easy to miss at the beginner level: it changes who is responsible for the story being understood. When a story is a frozen spec, the person who wrote it is responsible for being clear, and the developer is responsible for executing exactly what was written. When a story is a conversation placeholder, *both sides* are responsible for reaching shared understanding before work begins. That shared ownership changes the dynamic of the team entirely. Developers stop being code machines executing written orders and start being collaborators figuring out the best way to deliver a piece of value.
 
 ### Acceptance criteria: making "working" observable
@@ -88,6 +97,17 @@ Teams that put everything in the same bucket — features, tasks, defects — en
 
 The practical rule: ask "is this something new, something broken, or something supporting?" Stories are new. Bugs are broken. Tasks are supporting. If you cannot answer that question, you may not understand the work well enough to start it.
 
+```mermaid
+flowchart TD
+    N["New backlog item"] --> Q1{"Is it new<br/>user-visible value?"}
+    Q1 -->|Yes| S["Story"]
+    Q1 -->|No| Q2{"Is it a defect in<br/>existing behavior?"}
+    Q2 -->|Yes| Bg["Bug"]
+    Q2 -->|No| T["Task"]
+```
+
+**One question at a time settles the label: new value is a story, broken value is a bug, everything else supporting is a task.**
+
 ### The backlog as a structure: ordered, not sorted
 
 A backlog is not a to-do list, a wishlist, or a braindump. It is an **ordered queue**: the top item is the most important thing the team should work on next, the second item is next after that, and so on. Priority is not a tag you apply ("this is high priority") — it is a position in a sequence. There can only be one item at position one.
@@ -103,6 +123,20 @@ The backlog also has a characteristic shape — a funnel from top to bottom:
 **The bottom of the backlog** is rough. Items at the bottom are ideas, notes, possibilities. They might be epics that need to be broken down. They might be half-formed hunches that have never been discussed. They do not need to be detailed — they will either rise up as they become relevant and get refined, or they will quietly expire without ever being built.
 
 This funnel shape is healthy and intentional. Teams that try to fully refine every item in the backlog are wasting time on items that will change or disappear before they are ever picked up. Teams that pick up items from the bottom without refinement are starting work they do not understand.
+
+```mermaid
+flowchart TD
+    subgraph Backlog["Product backlog, top to bottom"]
+        Top["Top — refined<br/>sprint-ready, clear acceptance criteria"]
+        Mid["Middle — partially refined<br/>some criteria, needs more work"]
+        Bottom["Bottom — rough<br/>ideas, epics, half-formed hunches"]
+    end
+    Bottom -->|"refined as it becomes relevant"| Mid
+    Mid -->|"refined further"| Top
+    Bottom -.->|"quietly expires"| Gone["Deleted / never built"]
+```
+
+**Items earn their way to the top through refinement or fall off the bottom unbuilt — fully detailing every item up front is wasted work.**
 
 ### Refinement as an ongoing practice
 

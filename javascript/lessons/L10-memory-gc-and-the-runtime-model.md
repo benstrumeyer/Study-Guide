@@ -7,15 +7,13 @@
 
 ## Intuition
 
-Imagine a city where every building is a JavaScript value. The city has a maintenance crew — the garbage collector — whose only job is to demolish buildings that nobody can reach anymore. Their rule is brutally simple: if there is no road from the city center (your running code, global scope, the call stack) to a building, that building gets torn down. It does not matter how long the building has been standing, how expensive it was to construct, or whether it once mattered. Unreachable means gone.
+Imagine a city where every building is a JavaScript value. The maintenance crew — the garbage collector — demolishes any building with no road from the city center (your running code, global scope, the call stack). Unreachable means gone, no matter how expensive the building was to construct or how long it has stood.
 
-Most of the time this works perfectly. You create an object, use it, stop referencing it, and the maintenance crew quietly reclaims the space. You never think about it.
+Most of the time this works invisibly: you create an object, stop referencing it, and the space is reclaimed. **Memory leaks happen when a road exists that you forgot about.** A closure for a one-time event still holds a large data structure. A `setInterval` never gets cleared, pinning its callback — and everything the callback closes over — forever. A DOM node is removed from the page but a JavaScript variable still points at it, keeping the whole subtree alive.
 
-Memory leaks happen when a road exists that you forgot about. A closure you created to handle a one-time event still holds a reference to a large data structure. A `setInterval` you registered to poll an API never gets cleared, so the callback — and everything the callback closes over — stays pinned in memory forever. A DOM node gets removed from the page but a JavaScript object still holds a pointer to it, keeping the entire subtree alive in the engine's heap.
+The numbers problem is quieter but just as real. JavaScript uses 64-bit IEEE 754 double-precision floating point for all ordinary numbers. With 53 bits of significand, it cannot represent every large integer, and it cannot represent most decimal fractions exactly. `0.1 + 0.2` is not `0.3`. That is not a JavaScript bug — it is the fundamental trade-off of binary floating point. You just need to know when it matters and what to do about it.
 
-The numbers problem is quieter but just as real. JavaScript uses 64-bit floating-point (IEEE 754 double precision) for all ordinary numbers. That format has 53 bits of significand, which means it cannot represent every integer above a certain threshold, and it cannot represent most decimal fractions exactly. `0.1 + 0.2` is not `0.3`. This is not a JavaScript bug — it is the fundamental trade-off of binary floating point. The engine is doing exactly what the spec says. You just need to know when that matters and what to do about it.
-
-This lesson makes both of these invisible layers visible.
+This lesson makes both invisible layers visible.
 
 ---
 
@@ -23,29 +21,44 @@ This lesson makes both of these invisible layers visible.
 
 ### The heap, the stack, and the call stack
 
-The JavaScript engine manages two primary memory regions:
+The engine manages two primary memory regions:
 
-**The call stack** holds stack frames — one frame per active function call. Each frame contains the function's local variables (primitive values are stored directly in the frame), its arguments, and the return address. The stack is fast, bounded, and automatic: when a function returns, its frame is popped and that memory is immediately reclaimed. Stack overflow (the actual error, not just the website) happens when you push frames faster than you pop them — typically runaway recursion.
+**The call stack** holds one frame per active function call: local variables (primitives stored directly in the frame), arguments, and the return address. It is fast, bounded, and automatic — when a function returns, its frame is popped and reclaimed immediately. Stack overflow happens when you push frames faster than you pop them, typically runaway recursion.
 
-**The heap** holds everything that outlives a single function call: objects, arrays, closures, strings (in most engines), and function objects themselves. The heap is larger, slower to allocate from, and requires active management. This is where garbage collection lives.
+**The heap** holds everything that outlives a single call: objects, arrays, closures, strings (in most engines), and function objects. It is larger, slower to allocate from, and requires active management. This is where garbage collection lives.
 
-Primitives — `number`, `boolean`, `null`, `undefined`, `symbol`, `bigint` — are value types. When you copy them, you get an independent copy. Objects (including arrays, functions, and closures) are reference types: a variable holds a pointer to a location on the heap, not the value itself. This distinction from L1 now has a concrete substrate: two variables pointing to the same object are two pointers to the same heap address.
+Primitives — `number`, `boolean`, `null`, `undefined`, `symbol`, `bigint`, strings-as-values — copy by value. Objects (including arrays, functions, closures) are reference types: the variable holds a pointer to a heap location. The L1 distinction now has a concrete substrate: two variables pointing to the same object are two pointers to the same heap address.
 
 ### Reachability and mark-and-sweep
 
-Modern JavaScript engines use a family of algorithms collectively called **mark-and-sweep**. The collector starts from a set of **GC roots** — the global object, the current call stack, any active closures, running web workers — and traverses every reference it can follow. Every reachable object gets marked. After the traversal, anything not marked is swept (freed).
+Modern engines use a family of algorithms collectively called **mark-and-sweep**. The collector starts from the **GC roots** — the global object, the current call stack, active closures, running workers — and traverses every reference it can follow, marking each object it reaches. Anything unmarked is swept (freed).
 
-The key insight: an object is alive if and only if there is a chain of references from a GC root to it. Break every chain and the object becomes eligible for collection. The collector does not care what the object contains, only whether it is reachable.
+The key insight: **an object is alive if and only if a chain of references connects a GC root to it.** Break every chain and it becomes eligible for collection. The collector does not care what the object contains, only whether it is reachable.
 
-**Generational collection** is an optimization on top of this. The heap is divided into a young generation (nursery) and an old generation. New objects are allocated in the nursery. Most objects die young — the nursery is collected frequently and cheaply. Objects that survive several collections are promoted to the old generation, which is collected less frequently. This matches the empirical observation (the "generational hypothesis") that most allocations are short-lived.
+```mermaid
+graph TD
+    R[GC roots: globals, call stack, active closures] --> A[app state object]
+    R --> T[setInterval callback]
+    A --> B[user list]
+    T --> C[closure environment]
+    C --> D[hugeDataset]
+    X[orphaned object] -.->|no path from a root| G[swept / freed]
+    D -->|reachable via forgotten timer| K[stays alive = leak]
+```
 
-V8 (Node.js and Chrome) implements this as Scavenger for the young generation and Mark-Compact (with concurrent and incremental phases to reduce pauses) for the old generation. The exact algorithm details and pause characteristics change with engine versions — consult current V8 or SpiderMonkey release notes for specifics rather than relying on any fixed numbers here.
+**Anything with a reference path from a GC root survives collection — a leak is just a path you forgot exists.**
+
+> **Common misconception:** "The GC frees objects I'm no longer *using*." It frees objects that are no longer *reachable*. A reference you forgot about — in a timer, a listener, a module-level map — counts as use, forever.
+
+**Generational collection** is an optimization on top of this. New objects are allocated in a young generation (nursery), which is collected frequently and cheaply; survivors of several collections are promoted to an old generation, collected less often. This matches the "generational hypothesis": most allocations die young.
+
+V8 (Node.js and Chrome) implements this as Scavenger for the young generation and Mark-Compact (with concurrent and incremental phases to reduce pauses) for the old generation. Exact algorithms and pause characteristics change with engine versions — consult current V8 or SpiderMonkey release notes rather than fixed numbers.
 
 ### The classic leak sources
 
 **1. Lingering closures**
 
-A closure captures its entire surrounding lexical environment (L4). If a callback captures a large object and that callback is stored somewhere long-lived, the large object cannot be collected even if nothing else references it.
+A closure captures its surrounding lexical environment (L4). If a callback captures a large object and is stored somewhere long-lived, the large object cannot be collected.
 
 ```js
 function createProcessor() {
@@ -59,7 +72,7 @@ function createProcessor() {
 }
 ```
 
-If `process` is the only thing you needed and `hugeDataset` was just a lookup table you built once, the fix is to make the closure not capture the full dataset:
+Fix: derive what you need, and make the closure capture only that:
 
 ```js
 function createProcessor() {
@@ -75,7 +88,7 @@ function createProcessor() {
 
 **2. Forgotten timers**
 
-`setInterval` (and `setTimeout` with recurring re-registration) keeps its callback — and everything the callback closes over — alive until the interval is cleared.
+`setInterval` (and recurring `setTimeout` re-registration) keeps its callback — and everything the callback closes over — alive until cleared.
 
 ```js
 // BUG: interval never cleared; callback and its closure live forever
@@ -108,7 +121,7 @@ class Dashboard {
 
 **3. Forgotten event listeners**
 
-Adding a listener to a long-lived target (the `window`, a global event bus, a DOM node that outlives a component) without removing it when the subscriber goes away is a classic leak in both browser and Node.js code.
+Adding a listener to a long-lived target (`window`, a global event bus, a DOM node that outlives a component) without removing it is a classic leak in both browser and Node.js code.
 
 ```js
 // BUG: listener holds reference to the component forever
@@ -138,7 +151,7 @@ class Modal {
 
 **4. Detached DOM nodes**
 
-When a DOM subtree is removed from the document but a JavaScript variable still holds a reference to a node in that subtree, the entire subtree stays alive in the heap — detached from the live document but still reachable through your variable.
+When a DOM subtree is removed from the document but a JavaScript variable still references a node in it, the entire subtree stays alive — detached from the live document but reachable through your variable.
 
 ```js
 let cachedList = document.getElementById('items'); // holds the DOM node
@@ -147,11 +160,11 @@ document.body.removeChild(cachedList);             // detached from document
 cachedList = null;                                 // now it can be collected
 ```
 
-Browser DevTools memory profilers show detached DOM trees explicitly — this is one of the most actionable things you can see in a heap snapshot.
+> **Common misconception:** Removing a node from the document frees it. Removal only cuts the *document's* reference; any surviving JavaScript reference keeps the node — and its whole subtree — in the heap. Browser DevTools heap snapshots show "detached" DOM trees explicitly, making this one of the most actionable things to look for.
 
 **5. Unbounded caches (growing global maps)**
 
-A cache that grows without a bound is a slow leak. Every entry you add is a reference that keeps its value alive.
+A cache that grows without bound is a slow leak — every entry is a reference keeping its value alive.
 
 ```js
 const cache = new Map(); // lives as long as the module
@@ -170,7 +183,7 @@ Strategies: bounded LRU cache, time-based expiration, or — if cache keys are o
 
 These four APIs exist precisely to hold references that do not count for reachability.
 
-**WeakMap** holds key-value pairs where the key must be an object. If the key object becomes unreachable through all other references, the entry (key and value) can be collected — the WeakMap itself does not prevent it. WeakMap is non-iterable by design: you cannot enumerate its contents, because doing so could observe GC behavior, which is non-deterministic.
+**WeakMap** holds key-value pairs where the key must be an object. If the key object becomes unreachable through all other references, the entry (key and value) can be collected — the WeakMap itself does not prevent it. WeakMap is non-iterable by design: enumeration could observe GC behavior, which is non-deterministic.
 
 ```js
 const metadata = new WeakMap();
@@ -185,9 +198,9 @@ function getAnnotation(obj) {
 // When obj is collected, its entry in metadata disappears automatically
 ```
 
-This pattern is ideal for attaching private data to objects you do not own (or to avoid symbol collisions on objects you do own). It was the original motivation for the private fields proposal.
+This pattern is ideal for attaching private data to objects you do not own — it was the standard way to emulate private state before class private fields existed.
 
-**WeakSet** is the same idea without values: a set of objects where membership does not prevent collection. Useful for "have I seen this object before" checks without keeping objects alive.
+**WeakSet** is the same idea without values: membership does not prevent collection. Useful for "have I seen this object before" checks.
 
 ```js
 const processed = new WeakSet();
@@ -199,7 +212,7 @@ function processOnce(obj) {
 }
 ```
 
-**WeakRef** lets you hold a weak reference to an object and dereference it with `.deref()`, which returns the object if it is still alive or `undefined` if it has been collected.
+**WeakRef** holds a weak reference you dereference with `.deref()`, which returns the object if still alive or `undefined` if collected.
 
 ```js
 let target = { data: 'expensive' };
@@ -217,9 +230,9 @@ if (obj) {
 }
 ```
 
-`WeakRef` is an escape hatch for caches and registries where you want "use this if it's still around, but don't keep it alive for me." It is not a substitute for proper lifecycle management — the timing of collection is engine-specific and not guaranteed to happen at any particular moment.
+`WeakRef` is an escape hatch for caches and registries: "use this if it's still around, but don't keep it alive for me." It is not a substitute for lifecycle management — collection timing is engine-specific and unguaranteed.
 
-**FinalizationRegistry** lets you register a callback to be called after an object is collected, with a cleanup token you supply.
+**FinalizationRegistry** registers a callback to run after an object is collected, with a cleanup token you supply.
 
 ```js
 const registry = new FinalizationRegistry((token) => {
@@ -233,17 +246,15 @@ registry.register(expensive, 'db-connection');
 expensive = null; // now eligible for collection; callback fires eventually
 ```
 
-The spec explicitly warns that finalization callbacks may fire late, may not fire at all in short-lived programs, and must not be relied upon for correctness. Use them for opportunistic cleanup of external resources (file handles, WebGL textures, native memory) as a safety net, not as a primary lifecycle mechanism.
+The spec explicitly warns that finalization callbacks may fire late, or never in short-lived programs, and must not be relied on for correctness. Use them as an opportunistic safety net for external resources (file handles, WebGL textures, native memory), not as a primary lifecycle mechanism.
 
 ### IEEE 754 and floating-point reality
 
-JavaScript's `Number` type is a 64-bit IEEE 754 double-precision float. Every number you write — `1`, `3.14`, `1000000` — is stored in this format.
+JavaScript's `Number` is a 64-bit IEEE 754 double-precision float. Every number you write — `1`, `3.14`, `1000000` — is stored in this format: 1 sign bit, 11 exponent bits, and 52 fraction bits (plus one implicit leading bit = 53 bits of precision). This means:
 
-The format allocates 1 bit for sign, 11 bits for exponent, and 52 bits for the fractional part of the significand (with one implicit leading bit, giving 53 bits of precision total). This means:
-
-- Any integer up to 2^53 - 1 (accessible as `Number.MAX_SAFE_INTEGER`) can be represented exactly.
-- Integers beyond that threshold may not be representable exactly — successive representable values may be more than 1 apart.
-- Most decimal fractions cannot be represented exactly in binary. `0.1` in binary is a repeating fraction, just as `1/3` is a repeating decimal. The closest representable double to `0.1` plus the closest representable double to `0.2` does not equal the closest representable double to `0.3`.
+- Any integer up to 2^53 - 1 (`Number.MAX_SAFE_INTEGER`) is representable exactly.
+- Beyond that threshold, successive representable values may be more than 1 apart.
+- Most decimal fractions cannot be represented exactly in binary. `0.1` in binary is a repeating fraction, just as `1/3` is a repeating decimal. The closest double to `0.1` plus the closest double to `0.2` does not equal the closest double to `0.3`.
 
 ```js
 console.log(0.1 + 0.2);           // 0.30000000000000004
@@ -254,7 +265,9 @@ console.log(Number.MAX_SAFE_INTEGER + 1);     // 9007199254740992
 console.log(Number.MAX_SAFE_INTEGER + 2);     // 9007199254740992 (same!)
 ```
 
-The `Number.EPSILON` constant is the smallest difference between 1 and the next representable double. It is often used for approximate equality comparisons, though its correct use requires care:
+> **Common misconception:** `0.1 + 0.2 !== 0.3` is a JavaScript quirk. It is IEEE 754 behavior shared by Python, Java, C, and every language using binary doubles. The engine is doing exactly what the spec says.
+
+`Number.EPSILON` is the smallest difference between 1 and the next representable double. It anchors approximate-equality comparisons, used carefully:
 
 ```js
 function nearlyEqual(a, b, epsilon = Number.EPSILON) {
@@ -262,7 +275,7 @@ function nearlyEqual(a, b, epsilon = Number.EPSILON) {
 }
 ```
 
-**For money and financial calculations**, the standard approach is to work in the smallest unit of currency as an integer (cents, pence, satoshis) rather than in decimal fractions.
+**For money and financial calculations**, the standard approach is to work in the smallest currency unit as an integer (cents, pence, satoshis).
 
 ```js
 // WRONG: floating-point error compounds
@@ -277,19 +290,24 @@ const totalCents = priceCents + taxCents;        // 119
 const display = (totalCents / 100).toFixed(2);   // "1.19"
 ```
 
-**BigInt** (`7n`, `BigInt(7)`) is an arbitrary-precision integer type introduced in ES2020. It can represent integers of any size, with no upper bound (beyond available memory). It cannot represent fractions.
+**BigInt** (`7n`, `BigInt(7)`) is an arbitrary-precision integer type (ES2020). It represents integers of any size (bounded only by memory) but cannot represent fractions.
 
-When to use each:
+```mermaid
+flowchart TD
+    Q[What kind of numeric value?] --> F{Fractional?}
+    F -->|yes, money| C[Scale to integer cents / smallest unit]
+    F -->|yes, geometry or physics| N1[Number + epsilon comparison]
+    F -->|no, integer| S{Can it exceed 2^53 - 1?}
+    S -->|no| N2[Number — exact and fast]
+    S -->|yes: 64-bit DB IDs, crypto, blockchain| B[BigInt]
+    C --> S2{Totals can exceed 2^53 - 1?}
+    S2 -->|no| N3[integer Number cents]
+    S2 -->|yes| B
+```
 
-| Scenario | Use |
-|---|---|
-| Ordinary arithmetic, coordinates, indices | `Number` |
-| Integer within 2^53 - 1 | `Number` (safe) |
-| Integer beyond 2^53 - 1 (crypto IDs, database row IDs from 64-bit DBs, blockchain values) | `BigInt` |
-| Money/financial amounts | Integer `Number` (cents) or `BigInt` (for very large values) |
-| Fractional math where precision matters | Scale to integers; avoid float arithmetic |
+**Decision rule: never do fractional float math where exactness matters — scale to integers, and step up to BigInt only past 2^53 - 1.**
 
-BigInt and Number cannot be mixed in arithmetic without explicit conversion, which is by design — it forces you to make a conscious choice at the boundary.
+BigInt and Number cannot be mixed in arithmetic without explicit conversion — by design, forcing a conscious choice at the boundary.
 
 ```js
 const big = 9007199254740993n; // precise, no rounding
@@ -303,15 +321,15 @@ const normal = 42;
 
 Every lesson in this ladder feeds into how you reason about memory and correctness at the master level:
 
-- **L1 (values and types)**: Primitives are copied by value; objects are copied by reference. At the engine level, "by reference" means "two pointers to the same heap address." Mutation through one is visible through the other because they point to the same memory.
-- **L2 (coercion)**: Implicit coercions create temporary allocations — short-lived strings, wrapper objects — which is why they are fast in practice (they die in the nursery) but still have cost.
-- **L3 (scope/hoisting)**: A variable that is in scope is reachable. Module-level `const` declarations create references that live for the lifetime of the module — they never go out of scope, so anything they point to never becomes collectible.
-- **L4 (closures)**: A closure keeps its enclosing environment alive. Every captured variable in that environment is a reference. If a closure is long-lived (stored in an event listener, a timer, a module-level map), everything it captures is long-lived.
-- **L5 (prototypes and `this`)**: Class instances hold a reference to their prototype. The prototype is shared, so it does not multiply the cost — but instance properties (including methods stored as own properties) each hold their references per-instance.
-- **L6 (collections and iteration)**: `Map` and `Set` hold strong references to their keys and values. `WeakMap` and `WeakSet` hold weak references to keys. This is not academic — choosing the right collection determines whether objects can be collected.
-- **L7 (event loop)**: Pending promises and scheduled tasks are GC roots. An unresolved promise that closes over a large object keeps that object alive until the promise settles. Microtask queues that never drain create the same problem.
-- **L8 (generators and modules)**: A suspended generator holds its entire frame — all local variables — alive until it is either exhausted or garbage-collected. Module-level state is effectively permanent for the lifetime of the runtime.
-- **L9 (errors and immutability)**: Frozen objects (from L9's immutability patterns) are still reachable through the same reference rules. Freezing an object does not affect its GC eligibility. Error objects with `.cause` chains retain references to every chained error — keep error chains short for long-lived logging systems.
+- **L1 (values and types)**: "By reference" means "two pointers to the same heap address." Mutation through one is visible through the other because they share memory.
+- **L2 (coercion)**: Implicit coercions create temporary allocations — short-lived strings, wrapper objects — cheap because they die in the nursery, but not free.
+- **L3 (scope/hoisting)**: A variable in scope is reachable. Module-level `const` declarations never go out of scope, so anything they point to never becomes collectible.
+- **L4 (closures)**: A closure keeps its enclosing environment alive. If the closure is long-lived (listener, timer, module-level map), everything it captures is long-lived.
+- **L5 (prototypes and `this`)**: Instances share one prototype, so it does not multiply cost — but own properties hold their references per-instance.
+- **L6 (collections and iteration)**: `Map`/`Set` hold strong references; `WeakMap`/`WeakSet` hold weak key references. Choosing the right collection determines whether objects can be collected.
+- **L7 (event loop)**: Pending promises and scheduled tasks are GC roots. An unresolved promise that closes over a large object keeps it alive until the promise settles.
+- **L8 (generators and modules)**: A suspended generator holds its entire frame — all locals — until exhausted or collected. Module-level state is effectively permanent.
+- **L9 (errors and immutability)**: Freezing an object does not affect its GC eligibility. Error `.cause` chains retain every chained error — keep chains short in long-lived logging systems.
 
 ---
 
@@ -337,13 +355,13 @@ Every lesson in this ladder feeds into how you reason about memory and correctne
 
 ### Phase 2 — Write the money helper
 
-1. **Decide on representation.** For most currencies, work in the smallest denomination (integer cents). For values that might exceed `Number.MAX_SAFE_INTEGER` (very large financial values), use `BigInt`.
+1. **Decide on representation.** For most currencies, work in the smallest denomination (integer cents). For values that might exceed `Number.MAX_SAFE_INTEGER`, use `BigInt`.
 
-2. **Write `parseMoney(str)`** that converts a user-facing decimal string (e.g., `"12.49"`) to integer cents without using floating-point arithmetic. The trick: split on the decimal point and assemble the integer directly from the string parts.
+2. **Write `parseMoney(str)`** converting a decimal string (e.g., `"12.49"`) to integer cents without floating-point arithmetic. The trick: split on the decimal point and assemble the integer directly from the string parts.
 
-3. **Write `formatMoney(cents)`** that converts integer cents back to a formatted string.
+3. **Write `formatMoney(cents)`** converting integer cents back to a formatted string.
 
-4. **Write arithmetic helpers** (`addMoney`, `multiplyMoney`) that operate on the integer representation. For multiplication by a floating-point rate (e.g., a tax rate), round at the very end.
+4. **Write arithmetic helpers** (`addMoney`, `multiplyMoney`) on the integer representation. For multiplication by a floating-point rate (e.g., tax), round at the very end.
 
 5. **Write tests** covering: `0.1 + 0.2` in cents, large values near `MAX_SAFE_INTEGER`, rounding of fractional cents.
 
@@ -598,7 +616,7 @@ function removeWidget(id) {
 
 **Mistake:** Setting a reference to `null` and expecting the object to disappear right away, then being surprised by heap snapshots that still show it.
 
-**Fix:** GC is non-deterministic. Setting a reference to `null` makes the object *eligible* for collection; when it is actually collected depends on the engine's scheduling. In tests, you cannot assert on GC timing. In production, you observe the effect over time through heap trends, not point-in-time snapshots immediately after nulling.
+**Fix:** GC is non-deterministic. Nulling a reference makes the object *eligible* for collection; when it is actually collected depends on engine scheduling. You cannot assert on GC timing in tests. In production, observe heap trends over time, not point-in-time snapshots immediately after nulling.
 
 ### Pitfall 2: WeakMap does not help if keys are primitives
 
@@ -609,11 +627,11 @@ const m = new WeakMap();
 m.set('hello', 42); // TypeError: Invalid value used as weak map key
 ```
 
-**Fix:** WeakMap keys must be objects (or registered symbols). If your keys are strings (like user IDs), a regular `Map` with an explicit eviction strategy is the right tool.
+**Fix:** WeakMap keys must be objects (or non-registered symbols). If your keys are strings (like user IDs), a regular `Map` with an explicit eviction strategy is the right tool.
 
 ### Pitfall 3: WeakRef.deref() returning undefined at unpredictable times
 
-**Mistake:** Using `WeakRef` and not checking `.deref()` for `undefined`, treating the result as always present.
+**Mistake:** Using `WeakRef` without checking `.deref()` for `undefined`.
 
 ```js
 const ref = new WeakRef(expensiveObj);
@@ -631,19 +649,19 @@ ref.deref().doSomething(); // TypeError if object was collected
 
 ### Pitfall 5: Mixing BigInt and Number silently
 
-**Mistake:** Forgetting that BigInt and Number cannot be mixed; expecting implicit coercion.
+**Mistake:** Expecting implicit coercion between BigInt and Number.
 
 ```js
 const total = 9007199254740993n + 1; // TypeError — not a silent coercion
 ```
 
-**Fix:** Convert explicitly at the boundary: `BigInt(x)` to promote a Number, or `Number(x)` to demote a BigInt (with awareness that demoting a large BigInt loses precision).
+**Fix:** Convert explicitly at the boundary: `BigInt(x)` to promote a Number, or `Number(x)` to demote a BigInt (aware that demoting a large BigInt loses precision).
 
 ### Pitfall 6: FinalizationRegistry for correctness
 
-**Mistake:** Using `FinalizationRegistry` as the primary mechanism to release a resource, assuming it will always fire promptly.
+**Mistake:** Using `FinalizationRegistry` as the primary mechanism to release a resource, assuming it fires promptly.
 
-**Fix:** Use explicit `destroy()` / `close()` / `dispose()` methods as your primary lifecycle mechanism. `FinalizationRegistry` is a backup for the case where a caller forgot to call destroy — it should not be relied upon for timely or guaranteed cleanup.
+**Fix:** Use explicit `destroy()` / `close()` / `dispose()` methods as the primary lifecycle mechanism. `FinalizationRegistry` is a backup for the caller who forgot — never relied on for timely or guaranteed cleanup.
 
 ### Pitfall 7: Module-level constants as accidental long-lived caches
 
@@ -655,7 +673,7 @@ const recentUsers = [];
 export function trackUser(u) { recentUsers.push(u); } // grows forever
 ```
 
-**Fix:** Either bound the data structure (`recentUsers.length > 1000 && recentUsers.shift()`), expose a clear mechanism, use a WeakRef-based cache, or reconsider whether module-level state is the right scope at all.
+**Fix:** Bound the data structure (`recentUsers.length > 1000 && recentUsers.shift()`), expose a clear mechanism, use a WeakRef-based cache, or reconsider whether module-level state is the right scope at all.
 
 ### Pitfall 8: parseInt("0.30" * 100) for money parsing
 
@@ -676,23 +694,23 @@ The float error has already been introduced by `parseFloat`. Fix: parse the stri
 
 **Call stack** — The LIFO stack of active function frames. Local primitive values live here; object references on the stack point into the heap.
 
-**GC root** — A reference that the garbage collector always treats as live: the global object, the current call stack, active closures, running threads. Anything reachable from a GC root is alive.
+**GC root** — A reference the garbage collector always treats as live: the global object, the current call stack, active closures, running threads. Anything reachable from a GC root is alive.
 
-**Mark-and-sweep** — The family of GC algorithms that work by marking all reachable objects and then sweeping (freeing) everything not marked.
+**Mark-and-sweep** — The family of GC algorithms that mark all reachable objects and then sweep (free) everything unmarked.
 
-**Generational GC** — An optimization that divides the heap into a young generation (nursery) and an old generation, collecting the nursery frequently (because most allocations die young) and the old generation less often.
+**Generational GC** — An optimization dividing the heap into a young generation (nursery), collected frequently because most allocations die young, and an old generation, collected less often.
 
-**Reachability** — An object is reachable if there exists a chain of references from a GC root to it. Reachability is the sole criterion for liveness.
+**Reachability** — An object is reachable if a chain of references connects a GC root to it. Reachability is the sole criterion for liveness.
 
-**Memory leak** — A pattern where objects remain reachable (and therefore uncollectable) longer than intended, causing heap growth over time.
+**Memory leak** — Objects remaining reachable (and therefore uncollectable) longer than intended, causing heap growth over time.
 
-**Detached DOM node** — A DOM element that has been removed from the live document but is still referenced by a JavaScript variable, keeping it and its subtree alive in the heap.
+**Detached DOM node** — A DOM element removed from the live document but still referenced by a JavaScript variable, keeping it and its subtree alive in the heap.
 
 **WeakMap** — A Map variant where keys are weakly held: if the key object has no other references, the entry can be collected. Non-iterable.
 
 **WeakSet** — A Set variant where members are weakly held. Non-iterable.
 
-**WeakRef** — A reference to an object that does not prevent it from being collected. Access the object with `.deref()`, which returns `undefined` if it has been collected.
+**WeakRef** — A reference that does not prevent collection. Access the object with `.deref()`, which returns `undefined` if it has been collected.
 
 **FinalizationRegistry** — A mechanism to register a cleanup callback that fires (non-deterministically) after a registered object is collected.
 
@@ -700,26 +718,60 @@ The float error has already been introduced by `parseFloat`. Fix: parse the stri
 
 **Significand** — The precision bits of a floating-point number. IEEE 754 double has 53 bits of significand, limiting exact integer representation to 2^53 - 1.
 
-**Number.MAX_SAFE_INTEGER** — The largest integer (2^53 - 1) that can be represented exactly as a JavaScript `Number`. Beyond this, consecutive integers may be indistinguishable.
+**Number.MAX_SAFE_INTEGER** — The largest integer (2^53 - 1) representable exactly as a `Number`. Beyond this, consecutive integers may be indistinguishable.
 
-**Number.EPSILON** — The smallest difference between 1.0 and the next representable double. Used as a baseline for relative floating-point comparisons.
+**Number.EPSILON** — The smallest difference between 1.0 and the next representable double. Baseline for relative floating-point comparisons.
 
-**BigInt** — An arbitrary-precision integer type in JavaScript. Exact for any integer size; cannot represent fractions; cannot be mixed with `Number` in arithmetic without explicit conversion.
+**BigInt** — An arbitrary-precision integer type. Exact for any integer size; cannot represent fractions; cannot mix with `Number` in arithmetic without explicit conversion.
 
-**Nursery / young generation** — The region of the heap where new objects are first allocated in a generational GC. Collected frequently; most objects die here.
+**Nursery / young generation** — The heap region where new objects are first allocated in a generational GC. Collected frequently; most objects die here.
 
-**Finalization** — The process of running cleanup callbacks after an object's memory has been reclaimed. Timing is non-deterministic and not guaranteed for short-lived programs.
+**Finalization** — Running cleanup callbacks after an object's memory has been reclaimed. Timing is non-deterministic and not guaranteed for short-lived programs.
 
 ---
 
 ## Going deeper
 
-**Heap profiling in practice.** Open Chrome DevTools (or use `--inspect` with Node.js and attach the DevTools profiler). Take a heap snapshot, interact with your application, take another snapshot, and use the "comparison" view to see what objects were created and not collected between the two. Detached DOM trees, growing arrays, and accumulating closures all show up clearly. This is the hands-on skill that makes the theory in this lesson actionable.
+**Heap profiling in practice.** Open Chrome DevTools (or use `--inspect` with Node.js and attach the DevTools profiler). Take a heap snapshot, interact with your application, take another, and use the "comparison" view to see what was created and not collected. Detached DOM trees, growing arrays, and accumulating closures all show up clearly. This is the hands-on skill that makes this lesson's theory actionable.
 
-**The V8 blog and SpiderMonkey docs.** Engine internals change with every major release — concurrent marking, pointer compression, Orinoco, Maglev, Turbofan. Following the official engine blogs gives you the real picture of what optimizations exist and when they apply, rather than rules-of-thumb that may be outdated.
+**The V8 blog and SpiderMonkey docs.** Engine internals change with every major release — concurrent marking, pointer compression, Orinoco, Maglev, Turbofan. The official engine blogs give the real picture of what optimizations exist and when they apply, rather than rules-of-thumb that may be outdated.
 
-**`structuredClone` for deep copies.** L9 covered shallow immutability with `Object.freeze`. The platform now provides `structuredClone` for deep cloning objects (including `Map`, `Set`, `Date`, `ArrayBuffer`, and more) without libraries. Understanding that `structuredClone` creates independent heap allocations (no shared references) connects directly to the reachability model here.
+**`structuredClone` for deep copies.** L9 covered shallow immutability with `Object.freeze`. The platform provides `structuredClone` for deep cloning objects (including `Map`, `Set`, `Date`, `ArrayBuffer`, and more) without libraries. `structuredClone` creates independent heap allocations — no shared references — which connects directly to the reachability model here.
 
-**Decimal proposals.** The TC39 `Decimal` proposal (check its current stage) aims to bring a decimal numeric type to the language, eliminating the need for manual cent-scaling in financial code. Following its progress is the natural next step for the precision work in this lesson.
+**Decimal proposals.** The TC39 `Decimal` proposal (check its current stage) aims to bring a decimal numeric type to the language, eliminating manual cent-scaling in financial code. Following its progress is the natural next step for the precision work in this lesson.
 
-**This is the top of the ladder.** You have now traversed the full arc: from what a value *is* (L1), through how values are compared and coerced (L2), how names are bound (L3), how environments are captured (L4), how objects delegate (L5), how collections are structured (L6), how the event loop schedules work (L7), how code is packaged and lazily evaluated (L8), how errors are structured and state is protected (L9), and finally how the engine manages the memory and numbers that underlie all of it (L10). The next horizon is engine internals, language specification reading (the ECMA-262 spec is surprisingly readable once you have this foundation), and contributing to or following TC39 proposals — where the language itself is shaped.
+**This is the top of the ladder.** You have traversed the full arc: what a value *is* (L1), how values are compared and coerced (L2), how names are bound (L3), how environments are captured (L4), how objects delegate (L5), how collections are structured (L6), how the event loop schedules work (L7), how code is packaged and lazily evaluated (L8), how errors are structured and state is protected (L9), and how the engine manages the memory and numbers underneath all of it (L10). The next horizon: engine internals, reading the ECMA-262 spec (surprisingly readable with this foundation), and following or contributing to TC39 proposals — where the language itself is shaped.
+
+---
+
+## Check yourself
+
+1. What is the single criterion the garbage collector uses to decide whether an object can be freed, and what are the GC roots it starts from?
+2. Name the three classic leak sources in a UI component class and the fix for each.
+3. Why can't a `WeakMap` be iterated, and what must its keys be?
+4. Why does `0.1 + 0.2 !== 0.3`, and what is the standard fix for money math?
+5. When is `BigInt` required instead of `Number`, and what happens if you add a BigInt and a Number directly?
+
+<details><summary>Answers</summary>
+
+1. Reachability: an object is freed only when no chain of references connects any GC root to it. Roots include the global object, the current call stack, active closures, and running workers/threads.
+2. (a) Uncleared timers (`setInterval`) — store the ID and `clearInterval` in a `destroy()` method; (b) unremoved event listeners on long-lived targets — store the handler and `removeEventListener` on teardown (or `{ once: true }`); (c) unbounded caches/arrays — bound them (LRU, TTL, size cap) or use `WeakMap` when keys are objects.
+3. Iterating a WeakMap would let you observe which entries the GC has collected, exposing non-deterministic GC behavior. Keys must be objects (or non-registered symbols) — primitives like strings throw.
+4. `Number` is a binary IEEE 754 double; `0.1` and `0.2` are repeating fractions in binary, so their nearest representable doubles sum to something other than the nearest double to `0.3`. Fix: represent money as integers in the smallest unit (cents) and round only at display/final-multiplication boundaries.
+5. Use `BigInt` for integers that can exceed 2^53 - 1 (`Number.MAX_SAFE_INTEGER`) — 64-bit database IDs, crypto values, blockchain amounts. Adding a BigInt and a Number directly throws a `TypeError`; you must convert explicitly at the boundary.
+
+</details>
+
+---
+
+## TL;DR
+
+- The GC frees only **unreachable** objects: no reference chain from a GC root (globals, call stack, active closures) means collected — nothing else matters.
+- The **call stack** holds function frames and primitives; the **heap** holds objects, closures, and everything that outlives a call.
+- The classic leaks: uncleared **timers**, unremoved **listeners**, over-capturing **closures**, **detached DOM nodes** still referenced, and **unbounded caches**. Fix: explicit `destroy()` teardown, capture less, bound or weaken caches.
+- **WeakMap/WeakSet** hold keys/members weakly (object keys only) — entries vanish when the key dies. **WeakRef** gives opt-in weak access via `.deref()`. **FinalizationRegistry** is a cleanup safety net, never a primary lifecycle mechanism.
+- GC timing is **non-deterministic** — nulling a reference makes an object eligible, not gone.
+- `Number` is an IEEE 754 double: exact integers only up to 2^53 - 1 (`Number.MAX_SAFE_INTEGER`); most decimal fractions are inexact (`0.1 + 0.2 !== 0.3`) in every language using binary doubles.
+- **Money**: work in integer smallest units (cents); parse strings directly to integers (never via `parseFloat * 100`); round once, at the end.
+- **BigInt** for integers beyond 2^53 - 1; it cannot hold fractions and cannot mix with `Number` without explicit conversion.
+- Never compare floats with `===` — use integers or a relative-epsilon comparison scaled by `Number.EPSILON`.

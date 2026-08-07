@@ -38,6 +38,32 @@ By the time all three phases complete, you have spent several milliseconds — a
 
 A connection pool pays the setup cost once per slot, at startup (or on first demand, depending on configuration). After that, borrowing a connection is a data-structure operation — take a connection off the idle list, hand it to the caller. Returning it is putting it back. No TCP. No TLS. No auth. The cost is essentially zero.
 
+```mermaid
+sequenceDiagram
+    participant App
+    participant DB
+    rect rgb(255,240,240)
+    Note over App,DB: Per-request connection (no pool)
+    App->>DB: TCP handshake
+    DB-->>App: SYN-ACK
+    App->>DB: TLS negotiation
+    DB-->>App: session keys
+    App->>DB: authenticate
+    DB-->>App: authenticated
+    App->>DB: SELECT query
+    DB-->>App: result
+    App->>DB: close connection
+    end
+    rect rgb(230,255,230)
+    Note over App,DB: Pooled connection (steady state)
+    App->>App: borrow connection from idle list
+    App->>DB: SELECT query
+    DB-->>App: result
+    App->>App: return connection to idle list
+    end
+```
+**Every per-request connection re-pays TCP/TLS/auth on the critical path; a pooled connection pays it once and reuses the warm connection for every borrow.**
+
 Amortization is the key word. The same connection handles thousands of queries over its lifetime. The setup cost that was once paid per request is now paid once and spread across the entire lifetime of the pool slot.
 
 Most mature database libraries and frameworks ship a connection pool by default. The risk is not usually "the library doesn't have a pool" — it is "the developer configured it incorrectly, disabled it, or is creating a new pool per request instead of reusing one."
@@ -63,6 +89,14 @@ This is where most engineers get it wrong. The instinct is to set the pool size 
 **Too small:** If the pool has fewer connections than the application's concurrency, requests queue inside the pool waiting for a free connection. This queuing time adds directly to latency. Importantly, it looks — from the outside — like the database is slow. The database query itself may complete in five milliseconds, but the request waited forty milliseconds for a pool slot before the query even started. Observability tools that only look at query time miss this entirely. The symptom is rising checkout-wait-time while per-query latency is flat.
 
 **Too large:** If the pool has more connections than the database can efficiently serve, you push the saturation point downstream onto the database. The database must maintain memory structures for each open connection, handle concurrent locking on shared rows, schedule query threads, and manage its own internal pools. Databases are very good at concurrency, but they are not infinitely scalable per-connection. An application that holds two hundred connections open against a database server that comfortably handles forty to fifty concurrent executing queries will find the database spending more time on connection overhead than on query execution. Throughput actually falls.
+
+| Pool size | What happens | Metric signature |
+|---|---|---|
+| Too small | Requests queue inside the pool for a free connection | Checkout-wait-time rises; per-query latency stays flat |
+| Too large | Database drowns in connection/memory/locking overhead | Throughput falls; database spends more time on connection overhead than query execution |
+| Right-sized | Connections turn over quickly, matched to the database's comfortable concurrency | Checkout-wait-time low and stable; database runs at healthy utilization |
+
+**Pool size is a trade-off calibrated to the database's concurrency capacity, not a "bigger is better" dial.**
 
 This leads to the counterintuitive result that a smaller pool can be faster. If your database performs best with thirty active queries at once, a pool of thirty connections will saturate it appropriately. A pool of three hundred connections will overwhelm it. The right pool size is not "as large as possible" — it is calibrated to the database's concurrency capacity.
 
@@ -92,6 +126,19 @@ The diagnostic signature of pool exhaustion is distinctive:
 - **The database itself looks healthy.** Query latency, CPU, and I/O on the database server are normal or low. The problem is entirely in the application's pool.
 
 This combination — application timeout errors, high checkout-wait-time, healthy database — is the exhaust-note of pool exhaustion. Many engineers spend hours looking for database problems when the database is fine and the issue is entirely in the pool.
+
+```mermaid
+flowchart TD
+    A[Requests timing out] --> B{Checkout-wait-time rising?}
+    B -- No --> C[Look at database query latency / CPU / IO]
+    B -- Yes --> D{Database latency / CPU also elevated?}
+    D -- Yes --> E[Database is the real bottleneck]
+    D -- No, database healthy --> F[Pool exhaustion: in-use at max, idle near zero]
+    F --> G{Onset gradual over hours/days?}
+    G -- Yes --> H[Suspect a connection leak on an error path]
+    G -- No, tied to load / slow calls --> I[Suspect connections held across slow external work]
+```
+**When checkout-wait-time rises but the database itself looks healthy, the bottleneck is inside the pool, not the database — and onset speed points to leak vs. long-hold.**
 
 Most connection pool libraries expose metrics either directly or via integration with the service's metrics library. At minimum you want: current pool size, active/in-use count, idle count, pending checkout count, and checkout-wait-time as a histogram. If your pool library does not expose these, instrument the borrow/return calls yourself.
 

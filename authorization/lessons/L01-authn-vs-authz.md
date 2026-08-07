@@ -56,6 +56,31 @@ Tracing a typical HTTP request through a server helps make the sequence concrete
 
 **Step 5 — Side effects happen.** The database query runs, the record is modified, the email is sent. Side effects happen *after* authorization, never before.
 
+```mermaid
+sequenceDiagram
+    participant C as Client
+    participant M as Auth Middleware
+    participant H as Handler
+    participant D as Database
+
+    C->>M: Request + credential (token / cookie / API key)
+    alt credential missing or invalid
+        M-->>C: 401 Unauthorized
+    else credential valid
+        M->>M: Extract trustworthy subject
+        M->>H: Forward request + subject
+        H->>D: Fetch resource
+        alt subject not authorized for this resource
+            H-->>C: 403 Forbidden
+        else subject authorized
+            H->>D: Perform side effects
+            H-->>C: 200 OK + data
+        end
+    end
+```
+
+**Authentication happens once at the perimeter; authorization is checked again, per resource, inside the handler — and only after both pass do side effects run.**
+
 The critical insight is in step 3: the handler receives a *trustworthy* subject, but a trustworthy subject is not an authorized subject. Trustworthy means "we know who this is." Authorized means "this specific identity is allowed to do this specific thing." Those are different claims.
 
 ### Why conflation is the number-one beginner bug
@@ -106,6 +131,17 @@ This distinction matters more than it looks. Both are error responses, but they 
 - **403 Forbidden** means "I know exactly who you are, and you are not allowed to do this." No amount of re-authentication will fix a 403 — the problem is the permission, not the identity.
 
 Returning 403 when you should return 401 (because authentication actually failed) confuses clients and breaks retry logic. Returning 401 when you should return 403 (because the user is authenticated but not authorized) sends the user through a pointless re-login loop and leaks information — it implies that *some* authenticated user might be able to do this, which might be true but is often not what you want to communicate.
+
+```mermaid
+flowchart TD
+    A[Request rejected] --> B{Do we know who\nthe requester is?}
+    B -->|No credential, or invalid/expired| C["401 Unauthorized\n(re-authenticate)"]
+    B -->|Yes, identity confirmed| D{Is this identity allowed to do\nthis action on this resource?}
+    D -->|No| E["403 Forbidden\n(re-authentication won't help)"]
+    D -->|Yes| F[Proceed with request]
+```
+
+**401 means "I don't know you"; 403 means "I know you, and the answer is no" — mixing them up breaks client retry logic and leaks information about what exists.**
 
 ### The spectrum from coarse to fine
 

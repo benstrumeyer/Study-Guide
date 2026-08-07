@@ -1,11 +1,12 @@
 # Operating Systems for Developers — Reading What Your Code Asks the Machine
 
-> > Enough OS to read what your code actually asks the machine — processes, memory, syscalls, signals, and I/O — until Docker, profilers, and concurrency stop being magic.
+> Enough OS to read what your code actually asks the machine — processes, memory, syscalls, signals, and I/O — until Docker, profilers, and concurrency stop being magic.
 
 ## Map
 - [Rubric (rate yourself 1-10)](./rubric.md)
 - [Concepts ladder (the route up)](./concepts.md)
 - [Dictionary (every term)](./dictionary.md)
+- [High-level lesson (the whole story in one pass)](./high-level-lesson.md)
 
 ## Lessons
 - [L01: processes, threads, and what "running" means](./lessons/L01-processes-and-threads.md)

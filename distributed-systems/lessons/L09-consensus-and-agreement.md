@@ -8,13 +8,13 @@
 
 ## Intuition
 
-Picture a committee of seven people who must pass a resolution. The resolution only passes when more than half the room votes yes. Simple enough — until you add the real-world chaos.
+Picture a committee of seven people who must pass a resolution. It only passes when more than half the room votes yes. Simple — until you add real-world chaos.
 
-Members wander in and out. Sometimes a member leaves mid-meeting and nobody notices for ten minutes. Sometimes they fall asleep and wake up convinced they're chairing the meeting. Notes passed between members occasionally vanish. And critically: you are not allowed to wait forever for someone who left — the group must keep operating.
+Members wander in and out. One leaves mid-meeting and nobody notices for ten minutes. Another falls asleep and wakes up convinced they're chairing. Notes passed between members occasionally vanish. And critically: you may not wait forever for someone who left — the group must keep operating.
 
-Now imagine the chair's job. The chair calls for votes. If five members are present, three votes gets it through. If the room splits to three-and-three with both sides thinking they're the legitimate meeting, you have two committees each passing contradictory resolutions. Files signed by both are now legally incoherent. That scenario — two halves proceeding independently and irreconcilably — is split-brain, and it is the worst outcome in distributed coordination.
+Now imagine the room splits three-and-three, both sides believing they're the legitimate meeting and passing contradictory resolutions. That scenario — two halves proceeding independently and irreconcilably — is split-brain, and it is the worst outcome in distributed coordination.
 
-The committee avoids it with one iron rule: if you can't reach more than half the total membership (not half the room you can currently see, but more than half of all seven), you stop passing resolutions. You sit quietly until you can reach a majority again. This feels like giving up, but it's actually correctness. Two committees cannot both reach a majority of the same seven members, because any two groups-of-more-than-half overlap in at least one person. That overlapping member is the tie-breaker: they won't vote yes in both rooms.
+The committee avoids it with one iron rule: if you can't reach more than half the total membership (not half the room you can currently see — more than half of all seven), you stop passing resolutions until you can. This feels like giving up, but it's correctness. Two committees cannot both reach a majority of the same seven members, because any two groups-of-more-than-half overlap in at least one person, and that overlapping member won't vote yes in both rooms.
 
 That's the entire conceptual core of consensus. Everything in Raft — terms, election timeouts, quorum checks, log commit rules — is machinery in service of this single committee story.
 
@@ -24,9 +24,9 @@ That's the entire conceptual core of consensus. Everything in Raft — terms, el
 
 ### What consensus is actually for
 
-People reach for the word "consensus" loosely. In distributed systems it has a precise meaning: getting a group of machines to agree on a single value, or on the order of entries in an append-only log, despite some of those machines crashing and some messages being lost.
+In distributed systems, "consensus" has a precise meaning: getting a group of machines to agree on a single value, or on the order of entries in an append-only log, despite crashes and lost messages.
 
-The single-value version is the textbook formulation. The practical version — and the one Raft solves — is agreeing on a replicated log. The log is just an ordered sequence of commands: "set x to 5, then set x to 7, then delete y." If every node in the cluster applies the same log in the same order, they all end up in the same state. Disagreeing on the log means disagreeing on state. Consensus is the mechanism that makes the log a source of truth rather than a collection of competing drafts.
+The single-value version is the textbook formulation. The practical version — the one Raft solves — is agreeing on a replicated log: an ordered sequence of commands like "set x to 5, then set x to 7, then delete y." If every node applies the same log in the same order, they all end up in the same state. Disagreeing on the log means disagreeing on state. Consensus makes the log a source of truth rather than a collection of competing drafts.
 
 This comes up constantly in real infrastructure:
 
@@ -35,114 +35,145 @@ This comes up constantly in real infrastructure:
 - **Metadata and configuration stores**: what is the current cluster topology? What shards live on what nodes?
 - **The control plane of databases**: which partition's leader is alive? Where should the router send this key?
 
-Notice what is not on that list: the actual user data flowing through a high-throughput database. Consensus is expensive. Each decision costs a round-trip to a majority of nodes before it can commit. You buy that cost where correctness is non-negotiable and frequency is modest. You avoid it everywhere you can.
+Notice what is *not* on that list: the actual user data flowing through a high-throughput database. Consensus is expensive — each decision costs a round-trip to a majority of nodes before it can commit. You buy that cost where correctness is non-negotiable and frequency is modest, and avoid it everywhere else.
 
 ### Majority quorums: the overlap guarantee
 
-A quorum is the minimum number of nodes that must participate for an operation to count. The most common choice is a strict majority: more than half of all nodes in the cluster. In a cluster of five, that's three.
+A quorum is the minimum number of nodes that must participate for an operation to count. The standard choice is a strict majority: more than half of all nodes. In a cluster of five, that's three.
 
-The beauty of majority quorums is a simple combinatorial fact: **any two majorities in the same cluster overlap in at least one node.** In a five-node cluster, one majority of three and another majority of three must share at least one member (because 3 + 3 = 6 > 5). That shared node is the witness — it can't have voted for two contradictory decisions, so two contradictory decisions can't both achieve majority.
+The beauty of majority quorums is a simple combinatorial fact: **any two majorities in the same cluster overlap in at least one node.** In a five-node cluster, two majorities of three must share a member (3 + 3 = 6 > 5). That shared node is the witness — it can't have voted for two contradictory decisions, so two contradictory decisions can't both achieve majority.
 
-This is why a minority can never commit anything on its own. If a partition leaves two nodes on one side and three on the other, the three-node side can still form a majority and make decisions. The two-node side cannot, and must refuse writes until it reconnects. It isn't being stubborn — it's honoring the fact that it cannot prove no conflicting decision is being made elsewhere.
+This is why a minority can never commit anything on its own. If a partition leaves two nodes on one side and three on the other, the three-node side can still form a majority and make decisions. The two-node side cannot, and must refuse writes until it reconnects. It isn't being stubborn — it cannot prove no conflicting decision is being made elsewhere.
 
 ### Why cluster size should be odd
 
 You want the smallest cluster that tolerates your desired number of failures.
 
-- A cluster of 3 can lose 1 node and still form a majority of 2. It tolerates 1 failure.
-- A cluster of 5 can lose 2 nodes and still form a majority of 3. It tolerates 2 failures.
-- A cluster of 4 can lose 1 node before majority becomes impossible (2 of 4 is exactly half, not a strict majority). It also tolerates 1 failure.
+- A cluster of 3 loses 1 node and still forms a majority of 2. Tolerates 1 failure.
+- A cluster of 5 loses 2 nodes and still forms a majority of 3. Tolerates 2 failures.
+- A cluster of 4 loses only 1 node before majority becomes impossible (2 of 4 is exactly half, not a strict majority). Also tolerates 1 failure.
 
-So a cluster of 4 tolerates the same 1 failure as a cluster of 3, but requires 4 nodes to operate normally instead of 3. You've paid for an extra node and gotten nothing. Even cluster sizes raise the quorum requirement without raising fault tolerance. Always use odd sizes: 3, 5, or 7 are the common choices. Seven is unusual because the round-trip cost scales with cluster size — larger clusters mean more network round-trips per commit and slower elections.
+A cluster of 4 tolerates the same single failure as a cluster of 3 while requiring an extra node — you've paid for nothing. Even sizes raise the quorum requirement without raising fault tolerance. Use odd sizes: 3, 5, or 7. Seven is uncommon because round-trip cost scales with cluster size — more network round-trips per commit and slower elections.
+
+> **Common misconception:** "More nodes means more reliable." Past the point that meets your failure-tolerance target, extra nodes *raise* the quorum you must reach on every commit — more machines that can fail before you lose a majority, and higher latency. Size for the failures you need to survive, not for a vague sense of safety.
 
 ### The minority-must-stop rule
 
-This rule is non-negotiable. A minority partition — a group of nodes that cannot form a majority on their own — must refuse all writes. Not "should try to be cautious about writes." Refuse. Full stop.
+This rule is non-negotiable. A minority partition — nodes that cannot form a majority on their own — must refuse all writes. Not "should be cautious about writes." Refuse. Full stop.
 
-The temptation to violate it is real. Imagine you're the operations engineer watching two nodes become isolated. Those two nodes still hold valid data. Users are hitting them. Returning errors feels wrong. Surely you could keep reads alive?
+The temptation to violate it is real. You're the ops engineer watching two isolated nodes that still hold valid data and still receive traffic. Returning errors feels wrong. Reads are more nuanced (there are patterns for serving stale reads honestly, advertised as such), but writes on the minority side are definitively forbidden. The moment a minority accepts a write, it diverges from the truth forming on the majority side. When the partition heals, you have two logs making contradictory claims about a single source of truth. That's split-brain — recovery ranges from painful to catastrophic depending on what was written.
 
-Reads are more nuanced (there are patterns for serving stale reads honestly, advertising them as such), but writes on the minority side are definitively forbidden. The moment a minority side accepts a write, it has diverged from the truth that may be forming on the majority side. When the partition heals, you don't just have two logs that need merging — you have two logs making contradictory claims about a single source of truth. That's split-brain. Recovering from it ranges from painful to catastrophic depending on what data was written.
-
-The rule has a corollary for cluster operators: never, under pressure, manually configure a minority partition to accept writes "just for now." Every split-brain incident in production history has a human decision point where someone overrode this rule because the pain of unavailability was immediate and visible, and the pain of corrupted state was future and abstract.
+The corollary for operators: never, under pressure, manually configure a minority partition to accept writes "just for now." Every split-brain incident in production history has a human decision point where someone overrode this rule because the pain of unavailability was immediate and visible, and the pain of corrupted state was future and abstract.
 
 ### Raft's approach to leader election
 
-Raft is a consensus algorithm designed to be understandable — the paper's stated goal. The core insight is that you can decompose the consensus problem into three relatively independent subproblems: leader election, log replication, and safety. Raft handles them sequentially rather than interleaving them.
+Raft is a consensus algorithm designed to be understandable — the paper's stated goal. It decomposes consensus into three relatively independent subproblems — leader election, log replication, and safety — and handles them separately rather than interleaving them.
 
-**Terms.** Raft's time is divided into terms — numbered logical epochs. In each term, there is at most one leader. Terms are monotonically increasing integers. When a node sees a message from a higher term, it immediately steps down to follower status. This is how stale leaders get cleaned up: the moment a formerly-isolated leader hears from the rest of the cluster running in a higher term, it knows it has been superseded and stops issuing writes.
+**Terms.** Raft's time is divided into terms — monotonically increasing logical epochs, each with at most one leader. When a node sees a message from a higher term, it immediately steps down to follower. This is how stale leaders get cleaned up: the moment a formerly-isolated leader hears from the cluster running in a higher term, it knows it has been superseded and stops issuing writes.
 
-**Normal state.** In a healthy cluster, one node is the leader. All writes go to the leader. The leader sends heartbeats to all followers at regular intervals. Followers reset a timer on each heartbeat.
+**Normal state.** One node is the leader; all writes go to it. The leader sends heartbeats to all followers at regular intervals, and followers reset a timer on each heartbeat.
 
-**Election timeout.** Every follower has an election timeout — a randomized wait after which, if no heartbeat has been received, the follower concludes the leader is dead and starts an election. The randomization is critical: if all followers had the same timeout, they'd all start an election simultaneously and deadlock trying to get votes from each other. With randomized timeouts, one follower will usually time out first, start an election, and gather votes before the others even notice the leader is gone.
+**Election timeout.** Every follower has a randomized election timeout — if no heartbeat arrives before it fires, the follower concludes the leader is dead and starts an election. The randomization is critical: with identical timeouts, all followers would start elections simultaneously and deadlock competing for votes. With randomized timeouts, one follower usually times out first and gathers votes before the others notice the leader is gone.
 
-**Becoming a candidate.** When a follower's election timeout fires, it increments its term number (starting a new logical epoch), votes for itself, and sends a vote request to all other nodes. A node will grant its vote if it hasn't already voted in this term and if the candidate's log is at least as up-to-date as the voter's own log (the log-currency check is what prevents a stale candidate from becoming leader and overwriting entries the cluster already committed).
+**Becoming a candidate.** When the timeout fires, the follower increments its term, votes for itself, and requests votes from all other nodes. A node grants its vote if it hasn't already voted in this term and the candidate's log is at least as up-to-date as its own — the log-currency check that prevents a stale candidate from becoming leader and overwriting committed entries.
 
-**Winning the election.** A candidate wins if it collects votes from a majority of the cluster. It immediately becomes leader and starts sending heartbeats to suppress other candidates. If no candidate wins (split vote — rare with randomization, but possible), everyone waits for their election timeout to fire again with a fresh random value. This is the probabilistic escape from deadlock: eventual progress is very likely even though it's not guaranteed in a single round.
+**Winning the election.** A candidate wins by collecting votes from a majority, then immediately sends heartbeats to suppress other candidates. If no one wins (a split vote — rare with randomization), everyone waits for a fresh randomized timeout and tries again. This is the probabilistic escape from deadlock: eventual progress is very likely, though not guaranteed in any single round.
+
+```mermaid
+stateDiagram-v2
+    [*] --> Follower
+    Follower --> Candidate: election timeout (no heartbeat)
+    Candidate --> Leader: wins majority of votes
+    Candidate --> Follower: higher term / other leader's heartbeat
+    Candidate --> Candidate: split vote → new randomized timeout
+    Leader --> Follower: sees message from higher term
+```
+
+**Every Raft node cycles through three roles, and a higher term number always forces a step-down — that's how stale leaders die.**
 
 ### Log replication and commit
 
-Once a leader is elected, its job is to replicate entries and commit them.
+Once elected, the leader's job is to replicate entries and commit them.
 
-**Appending entries.** When the leader receives a write from a client, it adds the entry to its own log and immediately sends it to all followers in the next AppendEntries message (the same message used for heartbeats, just with payload).
+**Appending entries.** When the leader receives a write, it appends the entry to its own log and sends it to all followers in the next AppendEntries message (the same message used for heartbeats, just with payload).
 
-**Committing.** The leader waits until a majority of nodes (including itself) have written the entry to their logs. Once a majority has acknowledged, the entry is committed. The leader applies it to its state machine and responds to the client. On subsequent messages, followers learn the commit index has advanced and apply the entry to their own state machines.
+**Committing.** The leader waits until a majority of nodes (including itself) have written the entry to their logs. Then the entry is committed: the leader applies it to its state machine and responds to the client. Followers learn the advanced commit index on subsequent messages and apply the entry themselves.
 
-**Why this is safe.** Because the entry is stored on a majority before it commits, any future leader elected must have that entry in its log. The vote-grant rule (only vote for candidates with a log as current as yours) ensures that a node missing committed entries cannot win an election. The majority that committed the entry overlaps with any future majority, so the winner of any future election will hold the committed entry.
+```mermaid
+sequenceDiagram
+    participant C as Client
+    participant L as Leader
+    participant F1 as Follower 1
+    participant F2 as Follower 2
+    C->>L: write(x=5)
+    L->>L: append to own log
+    L->>F1: AppendEntries(x=5)
+    L->>F2: AppendEntries(x=5)
+    F1-->>L: ack (stored)
+    Note over L: majority stored (L + F1)<br/>→ entry COMMITTED
+    L->>L: apply to state machine
+    L-->>C: success
+    F2-->>L: ack (late)
+    L->>F1: next message carries commit index
+    L->>F2: next message carries commit index
+```
 
-**Log convergence.** Followers may temporarily lag or have conflicting entries (from a leader that failed mid-replication). When a new leader takes over, it resolves this by checking where each follower's log diverges from its own and overwriting the follower's log from the divergence point forward. Followers accept this: the leader's log, having won election, is authoritative.
+**A write commits the moment a majority has stored it — the leader never waits for every follower.**
 
-The result is that all nodes apply the same entries in the same order. Their state machines are deterministic replicas of each other. This is the log replication half of Raft.
+**Why this is safe.** Because the entry is stored on a majority before it commits, any future leader must have it: the vote-grant rule ensures a node missing committed entries cannot win an election, and the majority that committed the entry overlaps with any future election majority.
+
+**Log convergence.** Followers may temporarily lag or hold conflicting entries (from a leader that failed mid-replication). A new leader resolves this by finding where each follower's log diverges from its own and overwriting from that point forward. Followers accept this: the leader's log, having won election, is authoritative.
+
+The result: all nodes apply the same entries in the same order. Their state machines are deterministic replicas of each other.
 
 ### What consensus is not good for
 
-Every commit in a consensus-backed system costs one majority round-trip. In a five-node cluster that might mean two or three network hops, depending on topology. In a wide-area deployment the speed-of-light cost means committing decisions might take tens or hundreds of milliseconds.
+Every commit costs one majority round-trip. In a wide-area deployment, speed-of-light cost means committing a decision can take tens or hundreds of milliseconds.
 
-This is fine for leader election (happens rarely). Fine for acquiring a distributed lock (happens on a per-job or per-session basis). Fine for updating a routing table entry (configuration changes are infrequent).
+That's fine for leader election (rare), distributed locks (per-job or per-session), and routing-table updates (infrequent). It is not fine for every row written to a database. High-volume transactional data does not go through consensus directly. What does is the metadata and coordination layer: which shard's leader is alive, where to route this key, whether this global transaction should commit. The data itself flows through the leader's write path to followers — possibly with synchronous replication, but not full-consensus round-trips per row.
 
-It is not fine for every row written to a database. High-volume transactional data does not go through consensus directly. What goes through consensus is the metadata and coordination layer: which shard's leader is alive, where to route this key, whether this global transaction should commit. The data itself flows through the leader's write path to followers, possibly using synchronous replication but not full-consensus round-trips per row.
-
-This separation — control plane backed by consensus, data plane backed by replication — is a recurring pattern in databases, distributed file systems, and coordination services. The consensus cluster is small (3 or 5 nodes), highly available, and slow for high-volume workloads. The data plane is large, fast, and borrow its authority from what the consensus cluster says.
+This separation — control plane backed by consensus, data plane backed by replication — is a recurring pattern in databases, distributed file systems, and coordination services. The consensus cluster is small (3 or 5 nodes), highly available, and slow for high-volume workloads. The data plane is large, fast, and borrows its authority from what the consensus cluster says.
 
 ### The FLP result
 
-In 1985, Fischer, Lynch, and Paterson proved a foundational result: in a fully asynchronous network — one where there is no bound on message delay — no deterministic protocol can guarantee that a group of processes will reach consensus if even one process can fail.
+In 1985, Fischer, Lynch, and Paterson proved a foundational result: in a fully asynchronous network — no bound on message delay — no deterministic protocol can guarantee that a group of processes reaches consensus if even one process can fail.
 
-This result feels devastating. It says the thing you are trying to build is impossible.
+The key word is "guarantee." FLP does not say consensus can't happen; it says no deterministic protocol can guarantee it happens in finite time. In a fully asynchronous model you can never prove a node is dead (rather than merely slow), and without that proof, a deterministic algorithm can be kept in limbo forever by a sufficiently adversarial network.
 
-The key word is "guarantee." FLP does not say consensus can't happen. It says no deterministic protocol can guarantee it will happen in a finite amount of time. In a fully asynchronous model, you can never prove a node is dead (as opposed to merely slow), and without that proof, a deterministic algorithm can be kept in limbo forever by a sufficiently adversarial network.
+Real systems escape by violating the fully-asynchronous assumption. Timeouts introduce a weak timing assumption: "I'll treat a node as dead if I haven't heard from it in T milliseconds" — not a proof of death, but enough for practical progress. Randomized timeouts (like Raft's) add probabilistic guarantees: the chance of indefinite deadlock drops sharply with each round.
 
-Real systems escape this by violating the fully-asynchronous assumption. Timeouts introduce a weaker assumption about timing: "I'll treat a node as dead if I haven't heard from it in T milliseconds." This is not a formal proof of death — the node might be alive but slow — but it's enough for practical progress. Randomized timeouts (like Raft's election timeouts) add probabilistic guarantees: the chance of indefinite deadlock drops exponentially with each round.
+The correct one-sentence summary for practitioners: **In a fully asynchronous network, no deterministic protocol can guarantee consensus even with a single faulty node — real systems escape this by using timeouts and randomization to make indefinite stalling astronomically unlikely rather than provably impossible.**
 
-The correct one-sentence summary of FLP for practitioners: **In a fully asynchronous network, no deterministic protocol can guarantee consensus even with a single faulty node — real systems escape this by using timeouts and randomization to make indefinite stalling astronomically unlikely rather than provably impossible.**
-
-This is different from saying "consensus is impossible." It is saying: perfect, guaranteed, timer-free consensus is impossible. Practical consensus systems are not perfectly guaranteed — they are very, very likely to converge, and they have been extremely reliable in practice. Understanding the distinction prevents two bad mistakes: dismissing consensus as impossible (wrong), and treating it as perfectly reliable (also wrong — a sufficiently long network partition or clock stoppage can stall a Raft cluster).
+> **Common misconception:** FLP means "distributed consensus is impossible." It doesn't. It means perfect, guaranteed, timer-free consensus is impossible. Practical consensus systems are extremely reliable but not perfectly guaranteed — a sufficiently long partition or stalled clock can stall a Raft cluster. Both errors are bad: dismissing consensus as impossible, and treating it as infallible.
 
 ### A note on linearizable reads and leader leases
 
-One subtle point worth naming: even in a Raft cluster, reads are not automatically linearizable. If a follower serves a read, it might return a stale value — the leader might have committed something the follower hasn't yet applied.
+Even in a Raft cluster, reads are not automatically linearizable. A follower serving a read might return a stale value — the leader may have committed something the follower hasn't yet applied.
 
-Options for linearizable reads include: routing all reads through the leader (simplest, but concentrates load), or using a leader lease — a time-bounded guarantee that no other leader will be elected during the lease period, letting the leader serve reads without a quorum round-trip but requiring careful clock assumptions. This is an optimization over pure Raft and introduces subtle correctness conditions. The naive safe choice is to send reads through the leader and, if needed for very high read throughput, serve explicitly-stale reads from followers with clear client acknowledgment.
+> **Common misconception:** "We use Raft, so all reads are linearizable." Only reads routed through the (current) leader are; follower reads can be stale by default.
+
+Options for linearizable reads: route all reads through the leader (simplest, but concentrates load), or use a leader lease — a time-bounded guarantee that no other leader will be elected during the lease, letting the leader serve reads without a quorum round-trip at the cost of careful clock assumptions. Leases are an optimization with subtle correctness conditions. The naive safe choice: send reads through the leader, and if read throughput demands it, serve explicitly-stale reads from followers with clear client acknowledgment.
 
 ---
 
 ## The Workflow (copy this)
 
-Use this process when designing a system that might need consensus — the goal is to use it precisely where it buys you something and avoid it everywhere else.
+Use this process when designing a system that might need consensus — apply it precisely where it buys you something, avoid it everywhere else.
 
 **Step 1: List the facts the whole cluster must agree on.**
 Write out every piece of state in your system. For each item ask: "If two nodes disagree about this, does data get corrupted or does safety break?" Common answers: current leader, current config, lock holder, sequence number for global ordering. Rare answers: actual user data rows.
 
 **Step 2: Separate control plane from data plane.**
-Put the items from step 1 on one list (consensus candidates). Everything else goes on the data plane. The data plane will use replication, not consensus — the consistency model you pick there depends on rung 7 and 8 tradeoffs, not this one.
+Items from step 1 are consensus candidates. Everything else goes on the data plane, which will use replication, not consensus — the consistency model there depends on rung 7 and 8 tradeoffs, not this one.
 
 **Step 3: Pick your cluster size.**
-Choose 3, 5, or 7. Map the choice to fault tolerance (3→1 failure, 5→2 failures, 7→3 failures). Use 3 unless your availability requirements demand tolerating 2 or more simultaneous node failures. Never use an even size.
+Choose 3, 5, or 7. Map the choice to fault tolerance (3→1 failure, 5→2, 7→3). Use 3 unless availability requirements demand tolerating 2 or more simultaneous node failures. Never use an even size.
 
 **Step 4: Name the minority-must-stop behavior explicitly.**
-For each consensus-backed resource, write down: "During a partition where this side cannot reach a majority, it will return [specific error] and refuse [specific operation]." Explicit is better than relying on the library's default — your operators need to know what will happen and what the error means.
+For each consensus-backed resource, write down: "During a partition where this side cannot reach a majority, it will return [specific error] and refuse [specific operation]." Explicit beats relying on the library's default — operators need to know what will happen and what the error means.
 
 **Step 5: Budget the commit latency.**
-Estimate the round-trip time across your cluster. This is your minimum commit latency per consensus decision. If any use case in your control plane needs sub-millisecond decisions at scale, you've probably misclassified something as control plane. Move it back to the data plane with a weaker guarantee and document why.
+Estimate the round-trip time across your cluster; that's your minimum commit latency per consensus decision. If any control-plane use case needs sub-millisecond decisions at scale, you've probably misclassified something. Move it to the data plane with a weaker guarantee and document why.
 
 **Step 6: Document what you do and do not guarantee to clients.**
 Consensus-backed operations: "This write is durable and ordered." Follower reads: "This read is at-most-[X milliseconds] stale." Never use the word "consistent" without saying which model.
@@ -225,31 +256,31 @@ stalling astronomically unlikely rather than provably impossible.
 
 **Pitfall 1: Even-sized clusters**
 The tell: someone adds a fourth node "for redundancy" to a three-node cluster, or a sixth to a five-node cluster. The team feels safer.
-Fix: Explain the math. A four-node cluster requires three nodes for a majority — the same requirement as five nodes, but tolerating only one failure instead of two. If you want to tolerate two failures, go to five. If you want to tolerate one, stay at three. Even sizes are almost always wrong.
+Fix: Explain the math. A four-node cluster requires three nodes for a majority — the same requirement as five nodes, but tolerating only one failure instead of two. Want to tolerate two failures? Go to five. One? Stay at three. Even sizes are almost always wrong.
 
 **Pitfall 2: Letting a minority keep writing**
 The tell: a partition occurs, the minority side is receiving traffic, ops is under pressure, someone says "it's only temporary — let's keep it writable." The system is reconfigured or the circuit breaker is disabled.
-Fix: This is the definition of split-brain. The moment the partition heals, you have two divergent histories claiming to be the truth. Recovery ranges from hours of manual log reconciliation to permanent data loss depending on what was written. The minority must stop. Make the error message extremely clear so operators understand this is intentional, not a bug.
+Fix: This is the definition of split-brain. When the partition heals, you have two divergent histories claiming to be the truth; recovery ranges from hours of manual log reconciliation to permanent data loss. The minority must stop. Make the error message extremely clear so operators understand it's intentional, not a bug.
 
 **Pitfall 3: Using consensus for high-volume data**
 The tell: every write to a user table goes through a consensus round-trip. The system is correct but unbearably slow — hundreds of milliseconds per write.
 Fix: Consensus belongs on the control plane. Route user data through the leader to followers via synchronous replication (rung 8 tools) if you need strong durability, but don't put every row through a full majority commit. The distinction: replication copies data; consensus agrees on coordination metadata.
 
 **Pitfall 4: Treating consensus as free or transparent**
-The tell: an engineer adds a consensus-backed distributed lock around a hot code path "just to be safe," or uses a consensus cluster to store high-frequency counters. Latency spikes under load, and the cluster becomes the bottleneck.
-Fix: Every consensus commit costs at least one majority round-trip. Budget this explicitly in your design. Anything taking more than a few hundred consensus decisions per second needs a different tool.
+The tell: an engineer adds a consensus-backed distributed lock around a hot code path "just to be safe," or stores high-frequency counters in the consensus cluster. Latency spikes under load, and the cluster becomes the bottleneck.
+Fix: Every consensus commit costs at least one majority round-trip. Budget this explicitly. Anything needing more than a few hundred consensus decisions per second needs a different tool.
 
 **Pitfall 5: Conflating leader election with strong consistency of all reads**
-The tell: "We use Raft, so all reads are linearizable." Follower reads are deployed to distribute read load. Clients start seeing stale data under lag. The team is confused because "we have consensus."
-Fix: Raft provides a linearizable write path and a linearizable read path — if you route reads through the leader. Follower reads are not linearizable by default. Document clearly which reads are strong and which are stale. If you need strong reads at scale, explore leader leases and their timing assumptions, or use explicit consistency tokens.
+The tell: "We use Raft, so all reads are linearizable." Follower reads are deployed to distribute read load. Clients start seeing stale data under lag, and the team is confused because "we have consensus."
+Fix: Raft provides a linearizable write path, and a linearizable read path only if reads route through the leader. Follower reads are not linearizable by default. Document which reads are strong and which are stale. If you need strong reads at scale, explore leader leases and their timing assumptions, or explicit consistency tokens.
 
 **Pitfall 6: Misstating FLP as "consensus is impossible"**
 The tell: an engineer reads about FLP and concludes distributed consensus cannot work, or uses it to dismiss a design requirement for coordination.
-Fix: FLP says no deterministic protocol can guarantee consensus in a fully asynchronous model. Real systems use timeouts and randomization, which are not deterministic in the formal sense. Raft works in practice. The caveat is about formal guarantees under adversarial conditions, not about whether consensus systems are usable. The correct takeaway is: consensus systems can stall under extreme conditions, and you should design timeouts and monitoring accordingly.
+Fix: FLP says no deterministic protocol can guarantee consensus in a fully asynchronous model. Real systems use timeouts and randomization, which sidestep the formal assumptions. Raft works in practice. The correct takeaway: consensus systems can stall under extreme conditions, so design timeouts and monitoring accordingly.
 
 **Pitfall 7: Ignoring the stale-leader window**
-The tell: a new leader is elected after a failure. For a brief period the old leader, now isolated, might not yet know it has been superseded. If it serves reads from a client that hasn't been redirected, those reads might be stale.
-Fix: Leaders use term numbers to detect their own staleness — any message from a higher term causes an immediate step-down. But in the window between isolation and discovery, an old leader can serve stale reads. If your application requires strict linearizability, ensure all reads go through a fresh leader (or use a leader lease with correct clock assumptions). Monitor leader churn; frequent re-elections are a signal of network instability or mis-tuned timeouts.
+The tell: a new leader is elected after a failure. For a brief period the old leader, now isolated, doesn't yet know it has been superseded, and serves stale reads to clients that haven't been redirected.
+Fix: Term numbers cause an immediate step-down once the old leader hears from a higher term — but in the window between isolation and discovery, it can serve stale reads. If your application requires strict linearizability, ensure all reads go through a fresh leader (or use a leader lease with correct clock assumptions). Monitor leader churn; frequent re-elections signal network instability or mis-tuned timeouts.
 
 ---
 
@@ -291,7 +322,7 @@ Fix: Leaders use term numbers to detect their own staleness — any message from
 
 **Read:**
 - The Raft paper ("In Search of an Understandable Consensus Algorithm," Ongaro and Ousterhout) is intentionally readable and worth a full pass. The extended version covers membership changes (adding and removing nodes) and log compaction (snapshotting old entries) — both operationally important topics the paper's summary glosses over.
-- The original FLP paper ("Impossibility of Distributed Consensus with One Faulty Process") is dense but short. Even if you only read the introduction and the result statement, you'll have a clearer handle on what "fully asynchronous" means and why the caveat matters.
+- The original FLP paper ("Impossibility of Distributed Consensus with One Faulty Process") is dense but short. Even reading only the introduction and the result statement gives you a clearer handle on what "fully asynchronous" means and why the caveat matters.
 - The etcd documentation explains how Raft is deployed in a real system, including the operational modes for read consistency, leader leases, and cluster membership changes.
 
 **Practice:**
@@ -305,3 +336,36 @@ You now hold every primitive in the distributed systems toolkit. You know what a
 The master task — rung 10 — is composition. It's not enough to know each primitive. The questions become: which consistency model does this data class actually need? Does my retry logic interact safely with my dedup logic? Does my consensus cluster election timeout pair correctly with my circuit breaker's open timeout? Does the system's failure handling at the API layer tell a coherent story with the guarantees made at the storage layer?
 
 Coherent design is the difference between a system that works in theory and a system that holds together under incident conditions. Rung 10 is about building and defending that coherence end-to-end.
+
+---
+
+## Check yourself
+
+1. Why can two conflicting decisions never both commit in a majority-quorum system?
+2. A 4-node cluster and a 3-node cluster tolerate how many failures each — and why is 4 therefore a bad choice?
+3. What exactly does Raft's randomized election timeout prevent?
+4. State the FLP result in one sentence, including how real systems escape it.
+5. Your team wants to serve reads from Raft followers to spread load. What guarantee do those reads lose, and what are two ways to get it back?
+
+<details><summary>Answers</summary>
+
+1. Any two majorities of the same cluster overlap in at least one node, and that node cannot have voted for (or stored) both conflicting decisions — so at most one can reach majority.
+2. Both tolerate exactly 1 failure. A 4-node cluster needs 3 for quorum (2 of 4 is only half), so the fourth node adds cost and quorum burden without adding fault tolerance.
+3. Simultaneous elections: if all followers timed out at once, they'd repeatedly split the vote and make no progress. Randomization makes one follower usually time out first and win before others become candidates.
+4. In a fully asynchronous network, no deterministic protocol can guarantee consensus with even one faulty process — real systems escape by using timeouts and randomization, making indefinite stalling astronomically unlikely rather than provably impossible.
+5. They lose linearizability (a follower may lag the leader's committed state). Get it back by routing reads through the leader, or via a leader lease (with careful clock assumptions); otherwise serve follower reads as explicitly stale.
+
+</details>
+
+## TL;DR
+
+- Consensus = a cluster agreeing on one value or one log order despite crashes and lost messages; Raft's practical form is the replicated log.
+- Any two majorities overlap in at least one node — that's the entire safety argument; conflicting decisions can't both reach majority.
+- Use odd cluster sizes (3, 5, 7): an even size raises quorum cost without raising fault tolerance.
+- A minority partition must refuse writes, no exceptions — overriding this rule is how split-brain incidents happen.
+- Raft roles: follower → (randomized election timeout) → candidate → (majority of votes) → leader; a higher term always forces step-down.
+- A write commits once a majority has stored it; the vote-currency rule guarantees every future leader carries all committed entries.
+- Consensus is expensive (one majority round-trip per decision): use it for the control plane (leaders, locks, metadata), never for high-volume data rows.
+- Raft reads are linearizable only through the leader; follower reads are stale by default — use leader leases or explicit staleness labels.
+- FLP: no deterministic protocol can guarantee consensus in a fully asynchronous network — timeouts and randomization make stalling astronomically unlikely, not impossible.
+- Design workflow: list must-agree facts → split control/data plane → pick odd size → name minority-stop errors → budget commit latency → document guarantees.

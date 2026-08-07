@@ -36,6 +36,27 @@ When a request like `GET /orders/8821` arrives at your server, it passes through
 
 IDOR is the complete omission of Layer 3. Authentication passed. Action-type authorization passed. The code fetched order `8821` and returned it. Customer `u-991` just read an order that belongs to `u-442`.
 
+```mermaid
+sequenceDiagram
+    participant C as Caller (u-991)
+    participant S as Server
+    participant DB as Database
+
+    C->>S: GET /orders/8821 (token)
+    S->>S: Layer 1 — authenticate token, resolve principal u-991
+    S->>S: Layer 2 — does u-991 hold order:read?
+    S->>DB: Fetch order 8821
+    DB-->>S: order (customer_id = u-442)
+    S->>S: Layer 3 — does order.customer_id == u-991?
+    alt Layer 3 skipped (IDOR)
+        S-->>C: 200 OK — returns u-442's order
+    else Layer 3 enforced
+        S-->>C: 403 Forbidden
+    end
+```
+
+**IDOR is Layer 3 silently skipped — auth and permission checks both pass while the object itself is never matched against the caller.**
+
 The reason IDOR is so prevalent is that the missing check is an *absence*, not a visible error. The code does not crash. The query succeeds. The response looks correct. Nothing in logs is obviously wrong. A code reviewer scanning quickly sees the permission check, sees the database fetch, sees the response — and the pattern feels complete. The gap is invisible unless you are specifically looking for it.
 
 ### Why action-type checks are necessary but not sufficient
@@ -78,6 +99,20 @@ raise Forbidden unless order.customer_id == current_user.id
 Notice the order of operations: find, then check. You must load the record to know who owns it. The check happens on the loaded object, not in the query. Some engineers write this as a scoped fetch — `db.orders.where(id: params[:id], customer_id: current_user.id).first` — and treat a nil result as an implicit ownership failure. Both patterns work. The important thing is that the check exists and that it precedes any data exposure.
 
 Scoped fetches (building the ownership condition into the query itself) have an advantage: a nil result gives you no information about whether the record exists, which helps with the 403-vs-404 pitfall discussed later. But they can hide intent. Explicit post-fetch checks are more readable and easier to audit. Choose the pattern your team can review at a glance.
+
+```mermaid
+flowchart TD
+    A[Request arrives with object ID] --> B{Action-type permission granted?}
+    B -- No --> C[403 Forbidden]
+    B -- Yes --> D[Fetch object by ID]
+    D --> E{Object exists?}
+    E -- No --> F[404 Not Found]
+    E -- Yes --> G{Caller's relationship to object valid? owner / member / shared}
+    G -- No --> H[403 or 404, depending on whether existence is secret]
+    G -- Yes --> I[Proceed — return or mutate object]
+```
+
+**Every by-ID endpoint needs this full path — permission check alone stops at step B and never reaches the object-level gate at G.**
 
 ### Horizontal vs vertical escalation
 
@@ -175,7 +210,7 @@ Complete this table for one resource type (e.g., "Order") and all its by-ID endp
 ## Object-Level Authorization Audit — [Resource: ___________]
 
 | Route                        | Method | Action      | Who is authorized?                        | Check present? | Notes / Fix needed                         |
-|------------------------------|--------|-------------|-------------------------------------------|----------------|--------------------------------------------|
+|------------------------------|--------|-------------|--------------------------------------------|----------------|--------------------------------------------|
 | /orders/:id                  | GET    | Read order  | Owner (order.customer_id == caller.id)    | YES            | —                                          |
 | /orders/:id                  | PUT    | Update order| Owner                                     | NO — IDOR      | Add ownership check after fetch            |
 | /orders/:id                  | DELETE | Cancel order| Owner                                     | NO — IDOR      | Add ownership check after fetch            |

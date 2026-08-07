@@ -124,6 +124,18 @@ The critical path is the sequence of operations that determines the total reques
 
 This is Amdahl's law in plain English: the fraction of time a phase represents caps the maximum possible improvement from optimizing it. A 26ms phase that you reduce to zero saves at most 26ms. A 390ms phase that you halve saves 195ms and likely unmasks the next bottleneck.
 
+```mermaid
+flowchart LR
+    subgraph CP["Critical path — response waits for these"]
+    A["Auth<br/>12ms"] --> B["Query<br/>390ms"] --> C["Serialize<br/>26ms"] --> D["Response sent<br/>428ms total"]
+    end
+    E["Email notification<br/>900ms, background job"]:::offpath -.not awaited.-> D
+
+    classDef offpath stroke-dasharray: 5 5
+```
+
+**Only work the response waits for counts toward latency — the 900ms background email never touches the user's clock, no matter how slow it is.**
+
 ---
 
 ## The Workflow (copy this)
@@ -167,6 +179,21 @@ Saying the verdict out loud or writing it in a comment accomplishes something im
 - Mixed → address whichever phase dominates after you split further.
 
 Do not start implementing fixes before you have completed steps 1–5. The fix you reach for first is almost never the one the data points to.
+
+```mermaid
+flowchart TD
+    A["1. Reproduce the slow request"] --> B["2. Split into 5-8 phases"]
+    B --> C["3. Time each phase's wall-clock,<br/>find the dominant phase"]
+    C --> D["4. Compare CPU time to wall-clock<br/>for the dominant phase"]
+    D -->|"CPU ≈ wall-clock"| E["CPU-bound"]
+    D -->|"CPU ≪ wall-clock"| F["I/O-bound"]
+    D -->|"in between"| G["Mixed — split phase further"]
+    G --> C
+    E --> H["5-6. State verdict, then:<br/>better algorithm, less work, parallelism"]
+    F --> I["5-6. State verdict, then:<br/>batch, cache, overlap waits (async)"]
+```
+
+**The workflow always resolves to one of two opposite fix families — never pick a fix before step 4 gives you the ratio.**
 
 ---
 

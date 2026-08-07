@@ -26,6 +26,16 @@ At any given instant, a running program has a call stack — a chain of function
 
 If you could take a snapshot of that stack a hundred thousand times over the course of a slow request, you would have a record of every instant the CPU was present. Some functions would appear in many snapshots — they were running for a lot of those instants. Others would appear in almost none. The functions that appear most are the ones consuming the most time. That is all a profiler is: a machine for collecting and aggregating those stack snapshots.
 
+```mermaid
+graph TD
+    A["handleRequest (entry point)"] --> B[fetchUser]
+    B --> C[runQuery]
+    C --> D["parseResultSet (CPU is here right now)"]
+    style D fill:#f96,stroke:#333
+```
+
+**One stack snapshot is a single vertical slice; a profiler aggregates thousands of these slices into the flame graph below.**
+
 ### How a flame graph turns stacks into a picture
 
 A flame graph is a way to visualize thousands of stack snapshots at once. Here is how to read it:
@@ -81,6 +91,15 @@ The key properties of an instrumenting profiler:
 - **Distorts the timing.** Because the program is running slower, the relative proportions can shift. A function that is normally a trivial 2% of runtime might appear as 15% because the overhead of recording its calls is disproportionate compared to its actual cost. This is called the observer effect. It is not a flaw you can calibrate away — it is structural. An instrumenting profiler tells you where the calls are; it does not always tell you accurately how long they take.
 
 **When to use each.** Use a sampling profiler when you need a realistic picture of where time goes, when you are profiling something close to production load, or when overhead matters (you are profiling a live service, or a load test you want to stay accurate). Use an instrumenting profiler when you need exact call counts, when you are debugging a correctness issue involving unexpected call patterns, or when you are working with very short-lived functions that a sampler misses. For finding performance bottlenecks in production-like code, sampling is almost always the right default.
+
+| | Sampling profiler | Instrumenting profiler |
+|---|---|---|
+| Overhead | Low — a few percent | High — can run several times slower |
+| Precision | Statistical; can miss very short-lived calls | Exact; every call entry/exit recorded |
+| Distorts the timing it measures? | No — near-normal execution speed | Yes — the observer effect |
+| Best for | Production and production-like load | Exact call counts, correctness debugging, short-lived functions |
+
+**Sampling trades exactness for honesty about timing; instrumenting trades overhead for an exact call log — default to sampling and reach for instrumenting only when you need precise counts.**
 
 ### What a memory/heap profiler answers
 
@@ -151,6 +170,21 @@ Run the same workload, the same query, the same concurrency, against the same co
 Open both. Does the bar that was wide in the baseline appear narrower in the new profile? By roughly how much? Is the overall time for the operation lower? Did a different bar grow to compensate?
 
 If the bar shrank significantly and total time improved, you have confirmed the win. If the bar is about the same width, your hypothesis was wrong — the function is still doing the same amount of work for a different reason. Go back to step 4 and form a new hypothesis. If the bar shrank but total time did not change, you moved time somewhere else — look for what grew.
+
+```mermaid
+flowchart TD
+    S1["1. Reproduce the slow path\nunder the profiler"] --> S2["2. Capture and save\nthe baseline profile"]
+    S2 --> S3["3. Find the widest bar"]
+    S3 --> S4["4. Form one hypothesis"]
+    S4 --> S5["5. Change exactly\nthat one thing"]
+    S5 --> S6["6. Re-profile under\nidentical conditions"]
+    S6 --> S7["7. Compare before\nand after"]
+    S7 -->|Bar shrank, total time improved| Done["Confirmed win"]
+    S7 -->|Bar unchanged| S4
+    S7 -->|Bar shrank but total time did not| Hunt["Look for what grew"]
+```
+
+**The workflow is a loop, not a line — an unchanged bar sends you back to step 4 to form a new hypothesis, not back to the drawing board.**
 
 ---
 

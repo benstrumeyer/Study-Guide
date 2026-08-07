@@ -7,22 +7,19 @@
 
 ## Intuition
 
-Picture a busy short-order cook working alone at a diner counter. There is exactly one cook, one set of hands, one griddle — work cannot happen in parallel. Customers hand in tickets (your JavaScript code calling functions). The cook finishes each ticket completely before picking up the next one. That is the **call stack**: one thing at a time, run to completion.
+Picture a short-order cook working alone at a diner counter. One cook, one set of hands, one griddle — work cannot happen in parallel. The cook finishes each ticket completely before picking up the next. That is the **call stack**: one thing at a time, run to completion.
 
-But the cook also has two trays of waiting orders beside the griddle.
+Beside the griddle sit two trays of waiting work:
 
-The **left tray** holds high-priority follow-ups: "when you flip that pancake, immediately add butter." These are notes the cook left themselves mid-task. The cook checks this tray and clears every single item on it before even glancing at anything else.
-
-The **right tray** holds new customer orders that arrived while the cook was busy: "table 4 wants eggs." These only get picked up when the left tray is completely empty and the griddle is clear.
+- The **left tray** holds high-priority follow-ups the cook left themselves mid-task ("when you flip that pancake, immediately add butter"). The cook clears every item on it before glancing at anything else.
+- The **right tray** holds new customer orders that arrived while the cook was busy. These only get picked up when the left tray is empty and the griddle is clear.
 
 In JavaScript:
 
 - The **call stack** is the cook's hands — one frame executes at a time.
-- The **microtask queue** is the left tray — Promise `.then` callbacks, `queueMicrotask`, `MutationObserver`. The engine drains this queue completely after every task before moving on.
-- The **macrotask queue** (also called the task queue or callback queue) is the right tray — `setTimeout`, `setInterval`, I/O callbacks, UI events. Each iteration of the event loop picks exactly one macrotask, runs it to completion, then drains microtasks again before picking the next one.
+- The **microtask queue** is the left tray — Promise `.then` callbacks, `queueMicrotask`, `MutationObserver`. The engine drains this queue completely after every task.
+- The **macrotask queue** (also called the task queue or callback queue) is the right tray — `setTimeout`, `setInterval`, I/O callbacks, UI events. Each event loop iteration picks exactly one macrotask, runs it to completion, then drains microtasks again.
 - The **event loop** is the cook's rhythm: check the griddle → clear left tray → pick one right-tray item → repeat.
-
-This single mental model explains every async ordering puzzle you will ever encounter.
 
 ---
 
@@ -30,7 +27,7 @@ This single mental model explains every async ordering puzzle you will ever enco
 
 ### The call stack
 
-JavaScript engines maintain a stack of execution contexts. When you call a function, a new frame is pushed. When it returns, the frame is popped. The global script itself is the bottom frame. "Run to completion" means: once the engine picks up a task, it runs until the stack is empty — no other code can interrupt it mid-execution (barring engine internals like GC, which are invisible to your code).
+JavaScript engines maintain a stack of execution contexts. Calling a function pushes a frame; returning pops it. The global script itself is the bottom frame. "Run to completion" means: once the engine picks up a task, it runs until the stack is empty — no other JavaScript can interrupt it mid-execution.
 
 ```js
 function a() { b(); }
@@ -42,13 +39,25 @@ a();
 
 ### The event loop tick
 
-One iteration of the event loop looks like this (simplified):
+One iteration of the event loop (simplified):
 
 1. Pick one macrotask from the macrotask queue and push it onto the stack.
 2. Run it to completion (stack empties).
-3. Drain the **entire** microtask queue — run each microtask to completion, and if a microtask enqueues another microtask, that new one also runs before any macrotask is picked.
+3. Drain the **entire** microtask queue — if a microtask enqueues another microtask, that new one also runs before any macrotask is picked.
 4. Optionally: perform a render step (browser only, between tasks, if the display needs updating).
 5. Go back to step 1.
+
+```mermaid
+flowchart TD
+    A[Pick ONE macrotask] --> B[Run it to completion<br/>stack empties]
+    B --> C{Microtask queue<br/>empty?}
+    C -- no --> D[Run next microtask<br/>new microtasks join this drain]
+    D --> C
+    C -- yes --> E[Render step<br/>browser, if needed]
+    E --> A
+```
+
+**One macrotask per loop; the microtask queue is drained exhaustively — including newly spawned microtasks — before the next macrotask is picked.**
 
 The crucial asymmetry: **microtasks are drained exhaustively after every task, even if they keep spawning new microtasks.** A macrotask must wait until the microtask queue is empty.
 
@@ -74,7 +83,18 @@ A `Promise` is an object in one of three states:
 - **Fulfilled** — the operation succeeded; the promise holds a value.
 - **Rejected** — the operation failed; the promise holds a reason.
 
-Transitions are one-way: a settled promise (fulfilled or rejected) can never change state. This is what makes promise chaining predictable — once a promise settles, every `.then` or `.catch` registered on it is enqueued as a microtask immediately. Even if you register `.then` on an already-resolved promise, the callback is still enqueued asynchronously (not called inline):
+```mermaid
+stateDiagram-v2
+    [*] --> Pending
+    Pending --> Fulfilled: resolve(value)
+    Pending --> Rejected: reject(reason)
+    Fulfilled --> [*]
+    Rejected --> [*]
+```
+
+**Settlement is one-way and permanent — a fulfilled or rejected promise can never change state again.**
+
+That permanence is what makes chaining predictable — once a promise settles, every `.then` or `.catch` registered on it is enqueued as a microtask. Even on an already-resolved promise, the callback is enqueued asynchronously, never called inline:
 
 ```js
 const p = Promise.resolve(42);
@@ -85,11 +105,11 @@ console.log('after .then registration');
 // then: 42
 ```
 
-Even though the promise is already resolved, `.then` defers to the microtask queue.
+> **Common misconception:** "`.then` on an already-resolved promise runs its callback immediately." It never does — Promise callbacks are always deferred to the microtask queue, so registration order in sync code never changes the guarantee that the current task finishes first.
 
 ### async/await is syntactic sugar
 
-`async function` returns a Promise. `await expr` suspends the function, enqueues the resumption as a microtask once `expr` settles, and yields control back to the event loop. Everything after an `await` is effectively a `.then` callback — it runs as a microtask, not synchronously.
+`async function` returns a Promise. `await expr` suspends the function, enqueues the resumption as a microtask once `expr` settles, and yields control back to the event loop. Everything after an `await` is effectively a `.then` callback.
 
 ```js
 async function greet() {
@@ -104,7 +124,9 @@ console.log('B');
 // Output: before → A → B → C
 ```
 
-`A` is synchronous (inside `greet` before the `await`). After `await`, control returns to the caller, which logs `B`. Then the microtask fires and logs `C`.
+`A` is synchronous (inside `greet` before the `await`). At the `await`, control returns to the caller, which logs `B`. Then the microtask fires and logs `C`.
+
+> **Common misconception:** "`await` pauses the whole program." It only suspends the enclosing async function; the caller and the rest of the event loop keep running. Also, `async` does not move work to another thread — everything still runs on the single main thread.
 
 ### Predicting interleaved output — the mental model in practice
 
@@ -120,22 +142,13 @@ console.log('4');
 
 Walk through it:
 
-1. **Sync phase (the current task):**
-   - `console.log('1')` — prints `1`.
-   - `setTimeout(…, 0)` — schedules `() => console.log('2')` as a macrotask. It will not run yet.
-   - `Promise.resolve().then(…)` — the promise is already resolved, so `.then` callback is enqueued as a microtask immediately.
-   - `console.log('4')` — prints `4`.
-   - Stack is now empty. The current task is done.
-
-2. **Drain microtasks:**
-   - Microtask queue has one item: `() => console.log('3')`. It runs. Prints `3`. Queue empty.
-
-3. **Pick next macrotask:**
-   - `() => console.log('2')` runs. Prints `2`.
+1. **Sync phase (the current task):** prints `1`; schedules `2` as a macrotask; enqueues `3` as a microtask (the promise is already resolved); prints `4`. Stack empties.
+2. **Drain microtasks:** `3` runs.
+3. **Pick next macrotask:** `2` runs.
 
 **Output: `1 → 4 → 3 → 2`**
 
-The key insight: `3` (Promise) always beats `2` (setTimeout) even though both were scheduled during the same synchronous execution, because microtasks drain before macrotasks are picked.
+The key insight: `3` (Promise) always beats `2` (setTimeout) even though both were scheduled in the same synchronous run, because microtasks drain before the next macrotask is picked.
 
 ### Concurrent composition
 
@@ -150,7 +163,7 @@ async function serial() {
 }
 ```
 
-`Promise.all` starts all promises simultaneously and resolves when all settle:
+`Promise.all` waits on all promises at once and resolves when all settle:
 
 ```js
 // Parallel — total time ≈ max of all durations
@@ -159,6 +172,8 @@ async function parallel() {
   return [a, b];  // total: ~300ms
 }
 ```
+
+> **Common misconception:** "`Promise.all` *starts* the promises." The work starts the moment you call `fetchA()` / `fetchB()` — a promise represents work already in flight. `Promise.all` just aggregates the results. The serial version is slow because the `await` delays *calling* `fetchB()`, not because `Promise.all` has special launching powers.
 
 The four static composition methods and when to reach for each:
 
@@ -236,7 +251,7 @@ console.log('end');
 
 Before running this, write out the expected output line by line and explain which queue each log comes from and in what order the queues are drained. There are six log statements — predict all six.
 
-**Hint:** Notice that `promise 2` depends on the return value of `promise 1`'s handler — that extra `.then` hop adds one more microtask enqueue cycle. And `timeout 1 inner promise` is a microtask enqueued *during* a macrotask — it drains before `timeout 2` is picked up.
+**Hint:** `promise 1`'s handler returns a promise, so `promise 2` needs extra microtask hops — but hops within the same drain still all finish before any macrotask. And `timeout 1 inner promise` is a microtask enqueued *during* a macrotask — it drains before `timeout 2` is picked up.
 
 **Expected output:**
 ```
@@ -344,7 +359,7 @@ async function handler() {
 }
 ```
 
-A promise that is not `await`ed and has no `.catch` becomes a floating promise. In Node, unhandled rejections emit a `unhandledRejection` event and can crash the process. In browsers, you get an uncaught promise error in the console.
+A promise that is not `await`ed and has no `.catch` becomes a floating promise. In Node, unhandled rejections emit an `unhandledRejection` event and by default crash the process. In browsers, you get an uncaught promise error in the console.
 
 **Fix:** Always `await`, chain `.catch()`, or deliberately store the promise if you want to handle it later.
 
@@ -378,7 +393,7 @@ const results = await Promise.all(ids.map(id => fetch(id)));
 results.forEach(process);
 ```
 
-If you need results processed as they arrive (not after all settle), use `Promise.allSettled` or a streaming approach. If you need to limit concurrency (e.g., max 3 at a time), use a concurrency-limiting utility rather than serial awaits.
+If you need results processed as each one arrives (not after all settle), attach a `.then` to each promise as you launch it, or consume an async iterable with `for await...of`. If you need to limit concurrency (e.g., max 3 at a time), use a concurrency-limiting utility rather than serial awaits.
 
 ### 3. Assuming setTimeout(fn, 0) runs immediately
 
@@ -461,7 +476,7 @@ function loadData() {
 
 **Run to completion** — The guarantee that once a task starts executing on the call stack, no other JavaScript code can interrupt it until the stack is empty.
 
-**Event loop** — The scheduling mechanism that repeatedly picks one macrotask, runs it to completion, drains the microtask queue, and repeats. It is the "loop" that keeps a JS program alive and responsive.
+**Event loop** — The scheduling mechanism that repeatedly picks one macrotask, runs it to completion, drains the microtask queue, and repeats.
 
 **Macrotask** (also: task) — A unit of work sourced from the macrotask queue: timer callbacks (`setTimeout`, `setInterval`), I/O callbacks, UI events. The event loop processes one macrotask per iteration.
 
@@ -520,3 +535,37 @@ function loadData() {
 **Generators and async generators** — Rung 8 reveals that generators are the mechanical substrate beneath async/await: `async function` desugars to a state machine implemented with generator-like behavior. Understanding generators lets you build custom async iteration (reading a paginated API as an async iterable, streaming results one-at-a-time rather than waiting for all pages).
 
 > **Bridge to L08:** You now understand how the event loop schedules async work. Rung 8 pulls back one more layer to show you *how JavaScript represents suspended execution* — generators — and how that mechanism powers both lazy sequences and async iteration, giving you tools to process infinite or slow data streams without blocking the event loop.
+
+---
+
+## Check yourself
+
+1. A snippet contains a sync `console.log`, a `setTimeout(fn, 0)`, and a `Promise.resolve().then(fn)`. In what order do they run, and why?
+2. What is the one asymmetry between how the event loop treats macrotasks and microtasks?
+3. Why does `.then` on an already-resolved promise still run after the surrounding synchronous code?
+4. Two awaited calls are independent. Why is `const a = await x(); const b = await y();` slower than `Promise.all([x(), y()])`, mechanically?
+5. Why doesn't a `try/catch` around `return fetch('/api')` (no `await`) catch the fetch rejection?
+
+<details><summary>Answers</summary>
+
+1. Sync log first (current task), then the `.then` callback (microtask drain), then the timeout (next macrotask). Microtasks always drain before the next macrotask is picked.
+2. One macrotask is processed per loop iteration, but the microtask queue is drained *exhaustively* after every task — including microtasks enqueued during the drain.
+3. Promise reactions are always enqueued as microtasks, never invoked inline — even when the promise is already settled — so the current task runs to completion first.
+4. In the serial version, `y()` isn't even *called* until `x()`'s promise settles, so the durations add. With `Promise.all`, both calls fire immediately and the promises settle concurrently, so total time ≈ the max duration.
+5. `try/catch` only catches synchronous throws and rejections surfaced by `await`. An un-awaited promise's rejection happens later, on a future microtask tick, after the `try` block has already exited.
+
+</details>
+
+---
+
+## TL;DR
+
+- JavaScript is single-threaded: one call stack, run-to-completion — a task can't be interrupted by other JS.
+- Two queues: **microtasks** (Promise reactions, `queueMicrotask`, `MutationObserver`) and **macrotasks** (`setTimeout`, I/O, UI events).
+- Each loop tick: run **one** macrotask → drain the **entire** microtask queue (including newly spawned ones) → maybe render → repeat.
+- Therefore Promise callbacks always beat `setTimeout(fn, 0)` scheduled in the same task; recursive microtasks can starve macrotasks and freeze the UI.
+- `.then` callbacks are never invoked inline — even on already-settled promises they defer to the microtask queue.
+- `async/await` is Promise sugar: code after `await` resumes as a microtask; `await` suspends only the enclosing function, not the program.
+- Promises are one-way state machines: pending → fulfilled or rejected; settlement is permanent.
+- Independent awaits in sequence waste time — refactor to `Promise.all` (all-or-nothing), `allSettled` (partial OK), `race` (first settle), `any` (first success).
+- Un-awaited promises float: rejections escape `try/catch` and become unhandled — always `await`, `.catch`, or explicitly fire-and-forget with a `.catch`.

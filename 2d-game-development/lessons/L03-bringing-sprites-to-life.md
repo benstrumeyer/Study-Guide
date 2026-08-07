@@ -82,6 +82,18 @@ Key insight: **the `while` loop, not `if`**. If your game hiccups and `dt` is 0.
 
 Key insight #2: **subtracting, not zeroing**. `frame_timer -= FRAME_DURATION` instead of `frame_timer = 0` preserves the fractional remainder, preventing accumulated drift. If you always zero the timer, you are effectively rounding down on every frame, and over thousands of frames that rounding adds up to visible stuttering.
 
+```mermaid
+flowchart TD
+    A["update(dt) called"] --> B["frame_timer += dt"]
+    B --> C{"frame_timer >= FRAME_DURATION?"}
+    C -- Yes --> D["frame_timer -= FRAME_DURATION"]
+    D --> E["advance frame index (wrap with modulo)"]
+    E --> C
+    C -- No --> F["draw current frame"]
+```
+
+**The `while` drains the timer completely each update, so a lag spike advances several animation frames at once instead of desyncing the animation from wall-clock time.**
+
 ### Loop Modes
 
 Most engines and animation systems support at least three loop modes:
@@ -141,6 +153,20 @@ Transitions (checked in order each frame):
     if not on_ground and velocity_y < 0:    -> JUMP
     if not on_ground and velocity_y >= 0:   -> FALL
 ```
+
+```mermaid
+stateDiagram-v2
+    [*] --> IDLE
+    IDLE --> WALK: on_ground and |velocity_x| >= 1
+    WALK --> IDLE: on_ground and |velocity_x| < 1
+    IDLE --> JUMP: airborne and velocity_y < 0
+    WALK --> JUMP: airborne and velocity_y < 0
+    JUMP --> FALL: velocity_y >= 0
+    FALL --> IDLE: on_ground and |velocity_x| < 1
+    FALL --> WALK: on_ground and |velocity_x| >= 1
+```
+
+**Every transition is checked fresh each frame from whatever the current state is — there's no "only reachable from X" restriction, so landing always routes correctly into IDLE or WALK based on velocity at that instant.**
 
 When a transition fires, you:
 1. Set `current_state` to the new state.

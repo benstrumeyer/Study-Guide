@@ -8,20 +8,31 @@
 
 ## Intuition
 
-Picture JavaScript as a language that was born inside a very specific cage: the browser. Inside that cage everything is arranged around the idea of "a user loaded a webpage." There is a `window` object because there is literally a window. There is a `document` because there is a page. Events fire because a person clicked something.
+JavaScript was born inside a very specific cage: the browser. Everything there is arranged around "a user loaded a webpage" — a `window` because there is literally a window, a `document` because there is a page, events because a person clicked something.
 
-Node opens the cage door and lets the language walk out into the operating system.
+Node opens the cage door and lets the language walk out into the operating system. The browser-specific walls (`window`, `document`, `localStorage`) are gone. In their place you get what every serious server-side runtime — Python, Ruby, Go — provides: the filesystem, the network stack, the process environment, standard streams, and exit codes. (Modern Node even ships a global `fetch`, so that one browser API followed JavaScript out of the cage.)
 
-Once it is out, JavaScript is just a language — fast, event-driven, garbage-collected. The browser-specific cage walls (`window`, `document`, `localStorage`, `fetch` as it was originally implemented) are gone. In their place you get a different set of walls that match where you actually are: the filesystem, the network stack, the process environment, standard streams, and exit codes. These are the walls of every serious server-side runtime, the same ones you would find in Python, Ruby, or Go.
-
-The analogy that makes this concrete: think of V8 (Google's JavaScript engine, the same one Chrome uses) as a very powerful calculator that understands JavaScript syntax and can execute it at near-native speed. Node is the desk that calculator sits on — it provides the calculator with paper to write results on (`stdout`), a slot to accept input (`stdin`), a filing cabinet (`fs`), a telephone (`net`/`http`), and a clock (`timers`). The calculator does the computation; the desk provides the tools.
+Think of V8 (Google's JavaScript engine, the same one Chrome uses) as a very powerful calculator that executes JavaScript at near-native speed. Node is the desk that calculator sits on: paper to write results on (`stdout`), a slot for input (`stdin`), a filing cabinet (`fs`), a telephone (`net`/`http`), and a clock (`timers`). The calculator computes; the desk provides the tools.
 
 That desk is built on two pillars:
 
 1. **V8** — the JavaScript engine. It compiles your JS to machine code, manages memory, and runs the garbage collector.
-2. **libuv** — a C library that handles I/O asynchronously across every OS. When you read a file or open a socket, libuv farms that out to the operating system and comes back to V8 with the result when it is ready. This is why Node can handle thousands of open connections without spawning a thread per connection.
+2. **libuv** — a C library that handles I/O asynchronously across every OS. When you read a file or open a socket, libuv farms the work out to the operating system and comes back to V8 with the result when it is ready. This is why Node can hold thousands of open connections without a thread per connection.
 
-Surrounding those two pillars is a thin layer of C++ bindings that wire Node's built-in modules (`fs`, `http`, `crypto`, etc.) into V8 so that your JavaScript code can call them. You almost never touch those bindings directly, but knowing they exist explains why `require('fs')` is not magic — it is a named bridge to C++ code that libuv ships.
+Around those pillars sits a thin layer of C++ bindings that wire Node's built-in modules (`fs`, `http`, `crypto`, etc.) into V8. You almost never touch the bindings directly, but they explain why `require('fs')` is not magic — it is a named bridge to C++ code backed by libuv.
+
+```mermaid
+graph TD
+    JS["Your JavaScript (app.js)"] --> API["Node built-in modules<br/>fs · http · crypto · timers"]
+    API --> BIND["C++ bindings"]
+    BIND --> V8["V8 engine<br/>compiles + runs JS, GC"]
+    BIND --> UV["libuv<br/>event loop, async I/O, thread pool"]
+    UV --> OS["Operating system<br/>files · sockets · processes"]
+```
+
+**Your code talks to Node's built-in modules, which bridge into V8 (execution) and libuv (async I/O against the OS).**
+
+> **Common misconception:** Node is not a language and not a framework. The language is JavaScript; Node is a *runtime* — the program that hosts and executes your JavaScript outside a browser.
 
 ---
 
@@ -29,13 +40,15 @@ Surrounding those two pillars is a thin layer of C++ bindings that wire Node's b
 
 ### The process model
 
-When you type `node app.js` in your terminal, the operating system creates a new **process** — an isolated address space with its own memory, file descriptor table, and environment variables. Node owns that process. Inside it, V8 starts up, reads your file, compiles it to bytecode (and then optimizes hot paths to machine code), and begins executing.
+When you type `node app.js`, the operating system creates a new **process** — an isolated address space with its own memory, file descriptor table, and environment variables. Inside it, V8 starts, reads your file, compiles it (optimizing hot paths to machine code), and begins executing.
 
-Your code runs on a **single thread** — the main V8 thread. This is the central fact of Node programming. There is no implicit parallelism. If your code does `for (let i = 0; i < 1e9; i++) {}`, nothing else can run while that loop runs. This sounds like a limitation and it is — but for I/O-bound work (reading files, making network requests, querying databases), it does not matter because libuv hands I/O off to the OS and your thread stays free. We will explore the event loop in depth in L04.
+Your code runs on a **single thread** — the main V8 thread. This is the central fact of Node programming: there is no implicit parallelism. If your code runs `for (let i = 0; i < 1e9; i++) {}`, nothing else can run until the loop finishes. For I/O-bound work (files, network, databases) this does not matter, because libuv hands the I/O to the OS and your thread stays free. The event loop gets full treatment in L04.
+
+> **Common misconception:** "Single-threaded" does not mean Node can only do one thing at a time. Your *JavaScript* runs on one thread, but libuv and the OS carry out many I/O operations concurrently underneath it.
 
 ### Globals you get (and don't get)
 
-In a browser you have `window` as the global object. In Node you have `globalThis` (which also works in browsers — it is the language-level universal global) and `global` (Node-specific alias). Neither has `document` or `location` or `navigator`.
+In a browser the global object is `window`. In Node you have `globalThis` (the language-level universal global, which also works in browsers) and `global` (a Node-specific alias). Neither has `document`, `location`, or `navigator`.
 
 What you do get on every Node global scope:
 
@@ -44,18 +57,18 @@ What you do get on every Node global scope:
 | `process` | The running process — argv, env, streams, exit |
 | `__dirname` | Absolute path to the directory of the current file (CommonJS only) |
 | `__filename` | Absolute path to the current file (CommonJS only) |
-| `Buffer` | Binary data class — Node's answer to the browser's `ArrayBuffer` |
+| `Buffer` | Binary data class (a `Uint8Array` subclass) for working with raw bytes |
 | `setTimeout` / `setInterval` | Timer functions (same names, slightly different behavior) |
 | `console` | Writes to stdout/stderr — same API as browsers |
 | `require` | Load a module (CommonJS only — ESM uses `import`) |
 
-We will cover modules in L02, so for now treat `require` as a black box that loads built-in and third-party code.
+Modules are covered in L02; for now treat `require` as a black box that loads built-in and third-party code.
 
 ### `process` in detail
 
-`process` is the most important object in Node for a beginner to internalize. It is an instance of `EventEmitter` (more on that in L05) and it exposes:
+`process` is the most important object for a beginner to internalize. It is an instance of `EventEmitter` (more in L05) and exposes:
 
-**`process.argv`** — an array of strings representing the command-line arguments used to launch Node. The first element is always the path to the `node` executable. The second is always the path to the script being run. Everything after that is whatever you typed on the command line.
+**`process.argv`** — an array of strings: the command line that launched Node. Element `[0]` is the path to the `node` executable, `[1]` is the path to the script, and everything after that is what you typed.
 
 ```
 $ node app.js hello world --name=Alice
@@ -68,34 +81,45 @@ process.argv === [
 ]
 ```
 
-**`process.env`** — a plain object whose keys and values are the environment variables inherited from the shell that launched Node. Accessing `process.env.PORT` gives you the `PORT` environment variable as a string (or `undefined` if it was not set). Environment variables are always strings — if you need a number, parse it yourself.
+**`process.env`** — a plain object of the environment variables inherited from the shell. `process.env.PORT` gives you the `PORT` variable as a string, or `undefined` if unset. Environment variables are always strings — if you need a number, parse it yourself.
 
-**`process.exit(code)`** — terminates the Node process immediately with the given integer exit code. Exit code `0` means success by convention (the same convention used by every Unix program). Any non-zero value signals failure. The exact non-zero code can carry meaning your shell scripts read. If you call `process.exit()` without an argument it defaults to `0`.
+**`process.exit(code)`** — terminates the process immediately with the given integer exit code. `0` means success (the same convention every Unix program uses); any non-zero value signals failure, and the specific code can carry meaning for shell scripts. `process.exit()` with no argument defaults to `0`.
 
-**`process.stdout`** / **`process.stderr`** / **`process.stdin`** — the three standard streams. `process.stdout.write('hello')` writes bytes directly. `console.log()` calls `process.stdout.write` under the hood and appends a newline. `process.stderr` is a separate stream — important because many tools (CI pipelines, log aggregators, shell redirects) separate stdout from stderr. Errors go to stderr; normal output goes to stdout.
+**`process.stdout`** / **`process.stderr`** / **`process.stdin`** — the three standard streams. `process.stdout.write('hello')` writes bytes directly; `console.log()` calls `process.stdout.write` under the hood and appends a newline. `process.stderr` is a separate stream — important because CI pipelines, log aggregators, and shell redirects treat stdout and stderr independently. Errors go to stderr; normal output goes to stdout.
+
+```mermaid
+flowchart TD
+    A[Your script produces a line of output] --> B{Is it the program's intended output?}
+    B -- Yes --> C["stdout — console.log()"]
+    C --> E[Exit 0 when done]
+    B -- "No — error, warning, diagnostics" --> D["stderr — console.error()"]
+    D --> F["process.exit(nonZero)<br/>or process.exitCode = n"]
+```
+
+**Decision rule: intended output → stdout + exit 0; errors → stderr + non-zero exit.**
 
 ### The REPL
 
-Running `node` with no arguments drops you into the **Read-Eval-Print Loop**. The REPL reads a line, evaluates it as JavaScript, prints the result, and loops. It is the fastest way to verify a JavaScript expression or experiment with a Node API without creating a file. The REPL has a few tricks worth knowing:
+Running `node` with no arguments drops you into the **Read-Eval-Print Loop**: it reads a line, evaluates it as JavaScript, prints the result, and loops. It is the fastest way to test an expression or a Node API without creating a file. Worth knowing:
 
 - `_` holds the last evaluated value.
 - `.help` lists REPL commands.
 - `.exit` or `Ctrl+D` exits.
 - Tab completion works on Node globals and `require`d modules.
 
-The REPL is a sandbox — it does not persist state between sessions. Treat it like a scratch pad, not a place to write production code.
+The REPL does not persist state between sessions — a scratch pad, not a place to write production code.
 
 ### Version management
 
-Node releases new major versions on a predictable schedule. Even-numbered majors become **LTS** (Long-Term Support) releases and receive security patches for several years. Odd-numbered majors are Current releases that receive features but age out faster.
+Node releases major versions on a predictable schedule. Even-numbered majors become **LTS** (Long-Term Support) releases and receive security patches for several years; odd-numbered majors are Current releases that age out faster.
 
-Running a single globally-installed Node is fine for personal experiments, but on a real project you need to pin the version so every developer and every CI runner uses exactly the same one. The standard tool for this is a **version manager** — the two most popular are `nvm` (Unix/Mac) and `fnm` (cross-platform, faster). Both let you install multiple Node versions and switch between them per directory. The version gets recorded in a `.nvmrc` or `.node-version` file that you commit to your repo. Check those tools' current documentation for exact installation steps, since installation procedures change between releases.
+A single global Node install is fine for experiments, but on a real project you pin the version so every developer and CI runner uses exactly the same one. The standard tool is a **version manager** — most commonly `nvm` (Unix/Mac) or `fnm` (cross-platform, faster). Both install multiple Node versions and switch per directory, recording the version in a `.nvmrc` or `.node-version` file you commit. Check the tools' current documentation for installation steps, since those change between releases.
 
-A companion file, `package.json` with an `"engines"` field, lets you declare the minimum Node version your package requires. `npm` and other package managers read this and can warn if the installed Node does not satisfy the constraint.
+As a companion, the `"engines"` field in `package.json` declares the minimum Node version your package requires; npm and other package managers can warn when the installed Node does not satisfy it.
 
 ### `package.json` basics
 
-Every non-trivial Node project has a `package.json` in its root. At minimum this file is a JSON object with a `name` and a `version`. It is the manifest that npm (and Yarn, pnpm, Bun, etc.) read to understand your project. The key fields for a beginner:
+Every non-trivial Node project has a `package.json` in its root — at minimum a JSON object with a `name` and a `version`. It is the manifest that npm (and Yarn, pnpm, Bun, etc.) read to understand your project. Key fields for a beginner:
 
 ```json
 {
@@ -112,19 +136,19 @@ Every non-trivial Node project has a `package.json` in its root. At minimum this
 }
 ```
 
-`scripts` is a dictionary of shell commands you can run with `npm run <key>`. `npm start` is a shorthand for `npm run start`. Scripts run in a shell that has `./node_modules/.bin` on the PATH, which is how tools like `eslint` can be invoked without a global install.
+`scripts` is a dictionary of shell commands you run with `npm run <key>` (`npm start` is shorthand for `npm run start`). Scripts run in a shell with `./node_modules/.bin` on the PATH, which is how tools like `eslint` work without a global install.
 
-`npm init` creates a `package.json` interactively. `npm init -y` creates one instantly with defaults, which is what you usually want when following along with a lesson.
+`npm init` creates a `package.json` interactively; `npm init -y` creates one instantly with defaults — usually what you want when following a lesson.
 
 ---
 
 ## The workflow (copy this)
 
-Follow these steps exactly. Each one has a concrete check so you know it worked.
+Follow these steps exactly. Each has a concrete check.
 
 **1. Install a version manager and pin Node.**
 
-Install `nvm` (Mac/Linux) or `fnm` (Windows/cross-platform) according to their current documentation. Then install and pin an LTS version:
+Install `nvm` (Mac/Linux) or `fnm` (Windows/cross-platform) per their current documentation. Then install and pin an LTS version:
 
 ```bash
 # with nvm
@@ -138,7 +162,7 @@ fnm use lts-latest
 node --version > .node-version
 ```
 
-Check: `node --version` prints a version number. `npm --version` also prints a version number.
+Check: `node --version` and `npm --version` each print a version number.
 
 **2. Create a project directory.**
 
@@ -288,31 +312,31 @@ node app.js 2>err.txt               # stderr captured to file
 
 **Pitfall 1: Forgetting that `process.argv[0]` and `[1]` are not your arguments.**
 
-New Node developers often write `process.argv[0]` expecting the first argument they typed. It is the path to the `node` binary. Your first real argument is always at index `[2]`. The destructuring pattern `const [, , first, second] = process.argv` is the idiomatic fix — the two leading commas skip the noise.
+New Node developers write `process.argv[0]` expecting the first argument they typed — it is the path to the `node` binary. Your first real argument is always at index `[2]`. The idiomatic fix is the destructuring pattern `const [, , first, second] = process.argv`: the two leading commas skip the noise.
 
 **Pitfall 2: Treating environment variables as anything other than strings.**
 
-`process.env.PORT` gives you `"3000"`, not `3000`. Passing it directly to a function that expects a number silently produces `NaN` or a type error. Always coerce: `const port = Number(process.env.PORT) || 3000`. Similarly, a missing variable is `undefined`, not an empty string — defensive code checks for both: `if (!process.env.SECRET)`.
+`process.env.PORT` gives you `"3000"`, not `3000`. Passing it to a function that expects a number silently produces `NaN` or a type error. Always coerce: `const port = Number(process.env.PORT) || 3000`. A missing variable is `undefined`, not an empty string — defensive code checks for both: `if (!process.env.SECRET)`.
 
 **Pitfall 3: Writing errors to `stdout` instead of `stderr`.**
 
-`console.log` goes to stdout. Anything that is not intended output — validation errors, stack traces, warnings — belongs on stderr via `console.error`. This matters the moment someone pipes your script's output into another program or log aggregator. Mixing errors into stdout corrupts the data stream.
+`console.log` goes to stdout. Anything that is not intended output — validation errors, stack traces, warnings — belongs on stderr via `console.error`. This matters the moment someone pipes your script's output into another program or log aggregator: errors mixed into stdout corrupt the data stream.
 
 **Pitfall 4: Forgetting to call `process.exit` after writing an error.**
 
-Writing to stderr is not enough. If you do not call `process.exit` with a non-zero code, Node will exit `0` when the event loop drains, telling the shell "everything was fine" even though you just printed an error. Shell scripts that call your program will silently continue instead of failing. Always pair an error message with `process.exit(nonZero)`.
+Writing to stderr is not enough. Without a non-zero exit, Node exits `0` when the event loop drains, telling the shell "everything was fine" — and calling shell scripts silently continue instead of failing. Always pair an error message with `process.exit(nonZero)`.
 
 **Pitfall 5: Calling `process.exit` when you have pending async work.**
 
-`process.exit` is immediate and brutal. It kills the process before any pending promises resolve, before any open file handles flush, and before any cleanup callbacks run. If you are doing async work (L03 will cover this), exit only after that work is fully done — or use `process.exitCode = 1` to set the exit code that will be used when the event loop drains naturally, without forcing an immediate stop.
+`process.exit` is immediate and brutal: it kills the process before pending promises resolve, before open file handles flush, before cleanup callbacks run. If you are doing async work (L03), exit only after that work is done — or set `process.exitCode = 1`, which records the exit code to use when the event loop drains naturally, without forcing a stop.
 
 **Pitfall 6: Confusing `__dirname` with the current working directory.**
 
-`__dirname` is the directory that contains the source file currently executing. The working directory (`process.cwd()`) is where you ran `node` from. They are often the same during development but diverge the moment someone installs and runs your tool from a different directory. If you need a path relative to your source file, use `__dirname`. If you need a path relative to where the user is standing, use `process.cwd()`. Confusing these two is a common source of "file not found" bugs in deployed code.
+`__dirname` is the directory containing the source file currently executing. `process.cwd()` is where you ran `node` from. They often match during development, then diverge the moment someone runs your tool from a different directory. Path relative to your source file → `__dirname`. Path relative to where the user is standing → `process.cwd()`. Confusing them is a classic source of "file not found" bugs in deployed code.
 
 **Pitfall 7: `__dirname` does not exist in ESM.**
 
-If you create a file with `.mjs` extension or set `"type": "module"` in `package.json`, you are in ESM mode. CommonJS globals like `__dirname` and `__filename` do not exist. The replacement is:
+If a file has the `.mjs` extension or `package.json` sets `"type": "module"`, you are in ESM mode, and CommonJS globals like `__dirname` and `__filename` do not exist. The replacement:
 
 ```js
 import { fileURLToPath } from 'url';
@@ -321,21 +345,21 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
 ```
 
-This is verbose but correct. L02 covers the full story of CommonJS vs ESM.
+Verbose but correct. L02 covers the full CommonJS vs ESM story.
 
 **Pitfall 8: Installing Node globally without a version manager.**
 
-A system-wide Node install means every project on your machine shares the same version. When one project needs Node 18 and another needs Node 22, you are stuck. Install a version manager first, always. It takes five minutes and saves hours of debugging mysterious version incompatibilities later.
+A system-wide Node install means every project shares the same version — when one project needs Node 18 and another needs Node 22, you are stuck. Install a version manager first, always.
 
 ---
 
 ## Terms used
 
-**Runtime** — software that executes programs written in a language. Node is the runtime that executes JavaScript outside the browser. It provides the environment (memory management, I/O, timers) that code runs inside.
+**Runtime** — software that executes programs written in a language. Node is the runtime that executes JavaScript outside the browser, providing the environment (memory management, I/O, timers) code runs inside.
 
-**V8** — Google's open-source JavaScript and WebAssembly engine, written in C++. It compiles JavaScript source code to machine code and manages the garbage-collected heap. Both Chrome and Node use V8.
+**V8** — Google's open-source JavaScript and WebAssembly engine, written in C++. Compiles JavaScript to machine code and manages the garbage-collected heap. Both Chrome and Node use V8.
 
-**libuv** — a cross-platform C library that provides Node's event loop, thread pool, and asynchronous I/O. When Node opens a file or makes a network connection, libuv handles the OS-level work so V8 does not have to block.
+**libuv** — a cross-platform C library providing Node's event loop, thread pool, and asynchronous I/O. When Node opens a file or a network connection, libuv handles the OS-level work so V8 does not block.
 
 **Process** — a running instance of a program, isolated by the OS with its own memory space, file descriptors, and environment. Each `node` invocation is one process.
 
@@ -347,9 +371,9 @@ A system-wide Node install means every project on your machine shares the same v
 
 **`process.exit(code)`** — immediately terminates the Node process with the given integer exit code.
 
-**Exit code** — an integer a process returns to the operating system when it finishes. `0` means success. Non-zero means failure. Shells and CI systems check this to decide whether to continue.
+**Exit code** — an integer a process returns to the OS when it finishes. `0` means success; non-zero means failure. Shells and CI systems check it to decide whether to continue.
 
-**Standard streams** — the three default I/O channels every process has: `stdin` (input), `stdout` (normal output), `stderr` (error output). They are streams — you can pipe, redirect, and filter them independently.
+**Standard streams** — the three default I/O channels every process has: `stdin` (input), `stdout` (normal output), `stderr` (error output). Each can be piped, redirected, and filtered independently.
 
 **REPL** — Read-Eval-Print Loop. An interactive prompt that evaluates JavaScript one expression at a time. Launched by running `node` with no arguments.
 
@@ -357,24 +381,59 @@ A system-wide Node install means every project on your machine shares the same v
 
 **`__filename`** — CommonJS-only global. The absolute filesystem path of the currently executing file.
 
-**`globalThis`** — the universal global object. In a browser it is `window`. In Node it is `global`. `globalThis` is the spec-defined name that works in both.
+**`globalThis`** — the universal global object. In a browser it is `window`; in Node it is `global`. `globalThis` is the spec-defined name that works in both.
 
 **`package.json`** — the manifest file for a Node project. Records name, version, dependencies, scripts, and engine requirements. Read by npm and other package managers.
 
-**Version manager** — a tool (nvm, fnm, volta) that installs and switches between multiple Node versions on the same machine. Enables per-project version pinning.
+**Version manager** — a tool (nvm, fnm, volta) that installs and switches between multiple Node versions on one machine. Enables per-project version pinning.
 
 **LTS (Long-Term Support)** — Node releases designated for extended maintenance. Even-numbered majors (18, 20, 22, …) become LTS. Prefer LTS for production work.
 
 **CommonJS (CJS)** — the original Node module system. Uses `require()` to load modules and `module.exports` to expose them. Files are `.js` by default unless `package.json` says `"type": "module"`.
 
-**ESM (ECMAScript Modules)** — the standard JavaScript module system introduced in the language specification. Uses `import` and `export`. Files end in `.mjs` or live in a package with `"type": "module"`.
+**ESM (ECMAScript Modules)** — the standard JavaScript module system from the language specification. Uses `import` and `export`. Files end in `.mjs` or live in a package with `"type": "module"`.
 
 ---
 
 ## Going deeper
 
-You have now covered the outermost shell of Node: what it is, how to install it safely, how to run code, and how to communicate with the OS through `process`. Every subsequent lesson builds on this foundation, assuming you can run a script, read arguments, check environment variables, and interpret exit codes.
+You now have the outermost shell of Node: what it is, how to install it safely, how to run code, and how to talk to the OS through `process`. Every subsequent lesson assumes you can run a script, read arguments, check environment variables, and interpret exit codes.
 
-The next piece to internalize is the module system. Node has two module systems — CommonJS and ESM — and they coexist in sometimes confusing ways. Understanding how `require` resolves a path, what `module.exports` really is, and how ESM's `import` differs is not optional background knowledge: it affects every line of code you write and every dependency you install.
+The next piece is the module system. Node has two — CommonJS and ESM — and they coexist in sometimes confusing ways. How `require` resolves a path, what `module.exports` really is, and how ESM's `import` differs affects every line you write and every dependency you install.
 
-**L02 — Modules: CommonJS and ESM** picks up exactly here. It will explain the resolution algorithm, show you how to author code that works in both systems, and walk through the interop traps (what happens when a CJS file tries to `require` an ESM module, and vice versa) that confuse engineers at every level. By the end of L02 you will be able to read any Node project's module structure and know exactly which system is in play and why.
+**L02 — Modules: CommonJS and ESM** picks up exactly here: the resolution algorithm, authoring code that works in both systems, and the interop traps (a CJS file `require`-ing an ESM module, and vice versa) that confuse engineers at every level.
+
+---
+
+## Check yourself
+
+1. What are Node's two core pillars, and which one is responsible for async I/O?
+2. In `node app.js Alice 42`, what is at `process.argv[0]`, `[1]`, `[2]`, and `[3]`?
+3. Your script prints an error message but the calling shell script keeps going as if nothing failed. What two things did the script probably get wrong?
+4. When should you use `process.exitCode = 1` instead of `process.exit(1)`?
+5. What is the difference between `__dirname` and `process.cwd()`, and when does the difference bite?
+
+<details><summary>Answers</summary>
+
+1. **V8** (compiles and executes JavaScript, manages memory/GC) and **libuv** (event loop, thread pool, asynchronous I/O). libuv handles async I/O by delegating to the OS.
+2. `[0]` = path to the `node` executable, `[1]` = path to `app.js`, `[2]` = `'Alice'`, `[3]` = `'42'` (a string, not a number).
+3. It probably wrote the error to **stdout** instead of stderr (`console.log` instead of `console.error`), and/or it never exited with a **non-zero exit code**, so Node exited `0` and the shell saw success.
+4. When there may be pending async work. `process.exit(1)` kills the process immediately — unresolved promises and unflushed handles are dropped. `process.exitCode = 1` records the code and lets the event loop drain naturally.
+5. `__dirname` is the directory of the source file being executed; `process.cwd()` is the directory the user ran `node` from. They diverge when your tool is run from a different directory than it lives in — causing "file not found" bugs if you used the wrong one.
+
+</details>
+
+---
+
+## TL;DR
+
+- Node = **runtime**, not a language or framework: V8 executes your JavaScript, libuv does async I/O against the OS.
+- Your JS runs on **one thread**; libuv/OS handle concurrent I/O underneath. CPU-bound loops block everything.
+- No `window`/`document`; instead you get `process`, `Buffer`, `__dirname`/`__filename` (CJS only), and `require`.
+- `process.argv`: `[0]` node binary, `[1]` script path, your arguments start at `[2]`.
+- `process.env` values are **always strings** (or `undefined`) — coerce numbers yourself.
+- Intended output → **stdout** (`console.log`); errors/diagnostics → **stderr** (`console.error`).
+- Exit `0` = success; pair every error message with a **non-zero exit** (`process.exit(n)` or `process.exitCode = n`).
+- `process.exit` is immediate and drops pending async work; prefer `process.exitCode` when anything may still be in flight.
+- Pin Node per project with a version manager (nvm/fnm) + `.nvmrc`/`.node-version`; prefer even-numbered **LTS** majors.
+- `package.json` is the project manifest: `scripts` run via `npm run`, `engines` declares the required Node version.

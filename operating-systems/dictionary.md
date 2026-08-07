@@ -200,7 +200,7 @@ Every term used across the ten rungs of this guide, defined in plain English —
 
 - **SIGTERM**: The polite termination signal — the default signal sent by `kill`. Unlike `SIGKILL` it can be caught, allowing the process to perform graceful shutdown before exiting.
 
-- **socket / connect / accept**: The syscalls forming the server side of network programming. `socket` creates a socket file descriptor; `accept` waits for and accepts an incoming connection, returning a new fd for that connection.
+- **socket / connect / accept**: The core network-programming syscalls. `socket` creates a socket file descriptor; `connect` initiates a connection to a remote address (client side); `accept` waits for an incoming connection and returns a new fd for it (server side).
 
 - **Stack**: The region of a process's address space holding the current thread's call frames — local variables, return addresses, and saved registers. It is fixed in size (set by `ulimit -s`), grows downward, and is managed automatically as functions call and return.
 

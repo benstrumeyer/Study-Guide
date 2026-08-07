@@ -1,6 +1,6 @@
 # JavaScript — The Language Deeply: Dictionary
 
-> Exhaustive alphabetically sorted glossary of JavaScript terms of art. Each entry is 1–3 sentences with a brief example where it clarifies. Accuracy note: qualitative descriptions are used for version-sensitive limits and sizes — verify current engine specs and docs.
+> Exhaustive alphabetically sorted glossary of JavaScript terms of art. Each entry is 1–3 sentences with a brief example where it clarifies.
 
 ---
 
@@ -68,7 +68,7 @@ count(); // 2
 
 **Delegation** — JavaScript's inheritance mechanism: when you read a property not found on an object, the engine walks up the prototype chain to find it on a linked object. This is prototype-based delegation rather than class-based copying.
 
-**Destructuring** — Syntax that extracts values from arrays or properties from objects into distinct variables in one expression. `const { a, b } = obj` and `const [x, y] = arr` are array and object destructuring respectively; defaults and renaming are supported.
+**Destructuring** — Syntax that extracts values from arrays or properties from objects into distinct variables in one expression. `const { a, b } = obj` is object destructuring and `const [x, y] = arr` is array destructuring; defaults and renaming are supported.
 
 **Dynamic import** — The expression `import(specifier)` that loads an ESM module asynchronously at runtime and returns a promise resolving to the module namespace object. Enables code-splitting and conditional loading that static `import` declarations cannot.
 
@@ -135,7 +135,7 @@ function* range(n) {
 
 ## I
 
-**IEEE 754** — The binary floating-point standard that JavaScript's `Number` type follows (double-precision 64-bit). This is why `0.1 + 0.2 !== 0.3` and why there is a maximum safe integer; always verify current spec docs for precise bit layouts.
+**IEEE 754** — The binary floating-point standard that JavaScript's `Number` type follows (double-precision 64-bit). This is why `0.1 + 0.2 !== 0.3` and why there is a maximum safe integer.
 
 **IIFE (Immediately Invoked Function Expression)** — A function expression that is called immediately after definition: `(function() { /* ... */ })()`. Historically used to create a local scope before block scoping existed; still occasionally useful for self-contained setup.
 
@@ -194,7 +194,7 @@ function memoize(fn) {
 
 **Number** — The primary numeric type in JavaScript, a 64-bit IEEE 754 double-precision float that represents both integers and fractions. It has special values: `Infinity`, `-Infinity`, and `NaN`.
 
-**Number.MAX_SAFE_INTEGER** — The largest integer that can be exactly represented without loss of precision in a 64-bit float. Integers beyond this value may not round-trip correctly; use `BigInt` for larger integers. Check current documentation for the exact value.
+**Number.MAX_SAFE_INTEGER** — The largest integer that can be exactly represented without loss of precision in a 64-bit float: `9007199254740991` (2^53 − 1). Integers beyond this value may not round-trip correctly; use `BigInt` for larger integers.
 
 ---
 
@@ -266,7 +266,7 @@ function memoize(fn) {
 
 **strict mode** — An opt-in restricted subset of JavaScript enabled by `"use strict";` or automatically inside ES modules and classes. It eliminates silent errors (e.g., assigning to undeclared variables throws), disables legacy features, and improves optimisability.
 
-**structuredClone** — A global function that deep-clones a value using the Structured Clone Algorithm, handling many built-in types (Date, Map, Set, ArrayBuffer, etc.) that `JSON.parse(JSON.stringify(...))` cannot. It does not clone functions or prototype chains.
+**structuredClone** — A global function that deep-clones a value using the Structured Clone Algorithm, handling many built-in types (Date, Map, Set, ArrayBuffer, etc.) that `JSON.parse(JSON.stringify(...))` cannot. It throws on functions and does not preserve prototype chains.
 
 **Structural sharing** — An immutability optimisation where new data structures share unchanged portions of the old structure rather than copying everything. Not a built-in JS language feature, but used by immutable data libraries (e.g., Immer, Immutable.js) to keep cloning cheap.
 
@@ -300,7 +300,7 @@ function memoize(fn) {
 
 **undefined** — The primitive value automatically assigned to declared-but-uninitialised variables, missing function parameters, and absent object properties. Also the explicit return value of functions that return nothing. Not the same as `null`, which is an explicit empty-object reference.
 
-**Unhandled rejection** — A promise that rejects and has no `.catch()` handler or `await` in a `try/catch`. Modern runtimes emit an `unhandledRejection` event (Node) or a console warning (browsers) and may terminate the process in future Node versions.
+**Unhandled rejection** — A promise that rejects and has no `.catch()` handler or `await` in a `try/catch`. Browsers emit a console warning; Node.js (v15+) terminates the process by default on an unhandled rejection unless an `unhandledRejection` handler is registered.
 
 ---
 
@@ -332,4 +332,4 @@ function memoize(fn) {
 
 ---
 
-*Last updated: 2026-06-14. Verify engine-specific behaviour and spec-precise limits against MDN and the current ECMAScript specification.*
+*Last updated: 2026-07-13. Verify engine-specific behaviour and spec-precise limits against MDN and the current ECMAScript specification.*

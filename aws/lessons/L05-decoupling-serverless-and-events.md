@@ -18,6 +18,30 @@ Decoupling replaces that synchronous chain with an asynchronous pipeline. The ca
 
 This rung introduces the AWS primitives that make decoupling practical: Lambda (code that runs in response to events, with no servers to manage), SQS (durable message queues), SNS (broadcast fan-out), EventBridge (content-based event routing), and the API Gateway surface that ties them together for HTTP-facing workloads.
 
+```mermaid
+sequenceDiagram
+    participant Client
+    participant APIGW as API Gateway
+    participant Producer as Producer Lambda
+    participant Queue as orders-queue (SQS)
+    participant Consumer as Consumer Lambda
+    participant DLQ as orders-dlq
+
+    Client->>APIGW: POST /orders
+    APIGW->>Producer: invoke (synchronous)
+    Producer->>Queue: SendMessage
+    Producer-->>APIGW: 202 Accepted
+    APIGW-->>Client: 202 Accepted
+    Queue->>Consumer: poll & deliver batch
+    alt processing succeeds
+        Consumer->>Queue: DeleteMessage
+    else fails repeatedly
+        Queue->>DLQ: move after maxReceiveCount
+    end
+```
+
+**The caller gets its 202 the instant the message hits SQS — everything downstream, success or failure, happens outside the request path.**
+
 ---
 
 ## What's Actually Happening
@@ -49,6 +73,19 @@ SQS is a fully managed message queue. Producers write messages; consumers read t
 
 **Dead-letter queues (DLQ).** A DLQ is just another SQS queue that receives messages that couldn't be processed successfully after a configured number of attempts. You configure a `maxReceiveCount` on your source queue; when a message's `ReceiveCount` exceeds that value, SQS moves it to the DLQ. The default is 10; a reasonable production value is 3–5, depending on how deterministic your failure modes are. DLQs should be in the same account and region as the source queue. They are your primary diagnostic tool when messages fail silently.
 
+```mermaid
+stateDiagram-v2
+    [*] --> Available: producer SendMessage
+    Available --> InFlight: consumer receives\n(visibility timeout starts)
+    InFlight --> Deleted: consumer deletes\nbefore timeout expires
+    InFlight --> Available: timeout expires,\nno delete (ReceiveCount++)
+    Available --> DeadLetterQueue: ReceiveCount > maxReceiveCount
+    Deleted --> [*]
+    DeadLetterQueue --> [*]
+```
+
+**A message loops between Available and InFlight until it's deleted or exhausts maxReceiveCount, at which point it's exiled to the DLQ.**
+
 **Lambda event source mapping for SQS.** When you add SQS as a trigger on a Lambda function, Lambda's internal poller long-polls the queue and delivers batches to your function. Default batch size is 10 (maximum 10,000 for standard queues). Lambda starts with 5 concurrent pollers and scales up by up to 300 additional instances per minute, to a maximum of 1,000 concurrent batches by default. A newer **provisioned mode** for SQS event source mappings scales 3x faster and supports 16x higher concurrency for high-throughput workloads. If the function returns an error for a batch, Lambda retries the entire batch (by default). Use **Report Batch Item Failures** to allow partial batch success: your function returns a list of specific message IDs that failed, and only those are retried rather than the entire batch.
 
 ### SNS: Pub/Sub Fan-Out
@@ -67,6 +104,17 @@ EventBridge vs. SNS vs. SQS — the mental model:
 - **SQS**: durable queue; one consumer processes each message; used for load-leveling, async work, and retry/DLQ patterns.
 - **SNS**: dumb broadcast; multiple subscribers get the same message simultaneously; used for fan-out where you need real-time multi-consumer delivery.
 - **EventBridge**: smart router; content-aware rules; used when the event schema determines *which* downstream service handles it, or when you want to decouple the routing logic from the producer entirely. EventBridge also integrates natively with third-party SaaS event sources (Datadog, PagerDuty, Segment, etc.) and supports scheduled rules (replacing CloudWatch Events, which it absorbed).
+
+```mermaid
+flowchart TD
+    A[New event to dispatch] --> B{Does routing depend<br/>on event content?}
+    B -->|Yes| C[EventBridge<br/>content-based rules]
+    B -->|No| D{Do multiple consumers<br/>need it simultaneously?}
+    D -->|Yes| E[SNS<br/>broadcast fan-out]
+    D -->|No| F[SQS<br/>single-consumer durable queue]
+```
+
+**Pick EventBridge when routing depends on content, SNS when many consumers need the same event at once, and SQS when one consumer needs durable, load-leveled delivery.**
 
 ### API Gateway: The HTTP Front Door
 

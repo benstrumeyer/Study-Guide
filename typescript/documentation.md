@@ -10,6 +10,16 @@ TypeScript is a structurally-typed superset of JavaScript that compiles (erases)
 
 Beyond `string`/`number`/`boolean`/`null`/`undefined`/`symbol`/`bigint`, the key special types are: `any` (opts out of checking — avoid), `unknown` (top type, must be narrowed before use — the safe `any`), `never` (bottom type, for unreachable code and exhaustiveness), and `void` (no useful return). Prefer `unknown` over `any` at boundaries.
 
+```mermaid
+flowchart TD
+    Q{Why is the type<br/>uncertain or empty?} -->|External data you must inspect| UK["unknown — narrow before use"]
+    Q -->|Opting out of checking entirely| AN["any — unchecked, tech debt"]
+    Q -->|This code path cannot happen| NV["never — unreachable / exhaustiveness"]
+    Q -->|Function returns nothing useful| VD["void"]
+```
+
+**Takeaway: reach for `unknown` at boundaries, `never` to prove exhaustiveness — `any` silently disables the compiler.**
+
 Arrays (`T[]` or `Array<T>`), tuples (`[string, number]`), and object literal types form the basics. Use `readonly` and `as const` to lock values and get the narrowest literal types.
 
 ## Interfaces vs type aliases

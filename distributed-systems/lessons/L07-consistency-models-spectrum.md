@@ -8,15 +8,27 @@
 
 ## Intuition
 
-Imagine a team of ten people collaborating on a giant shared whiteboard in a conference room. In the ideal world, every person sees every pen stroke the instant it happens. That is the real-time, single-copy fantasy we implicitly assume when we write code.
+Imagine ten people collaborating on a giant shared whiteboard in one room. Every person sees every pen stroke the instant it happens — the real-time, single-copy fantasy we implicitly assume when we write code.
 
-Now stretch that room across three continents. Each person is now watching a camera feed of the whiteboard, and each feed has a different lag. Alice in New York draws a red circle. Bob in London sees it two seconds later. Carla in Tokyo sees it five seconds later. Meanwhile Bob draws a blue arrow that points at Alice's circle — except when Carla finally sees Bob's arrow, she hasn't seen the circle yet, so the arrow appears to point at nothing.
+Now stretch that room across three continents. Each person watches a camera feed of the whiteboard, and each feed has a different lag. Alice in New York draws a red circle. Bob in London sees it two seconds later; Carla in Tokyo, five. Bob draws a blue arrow pointing at Alice's circle — but when Carla sees Bob's arrow, she hasn't seen the circle yet, so the arrow points at nothing.
 
-This is your distributed database. The whiteboard is the data. The camera feeds are replica reads. The lag is replica lag. And the core question of this lesson is: what contract does the system promise about what each viewer sees, and in what order?
+This is your distributed database. The whiteboard is the data, the camera feeds are replica reads, the lag is replica lag. The core question: what contract does the system promise about what each viewer sees, and in what order?
 
-Different contracts are possible. You could say: nobody publishes a stroke until everyone acknowledges it (linearizable — perfect but slow). You could say: each viewer's own strokes always appear immediately to them (read-your-writes). You could say: everyone will eventually see all the strokes, in some order, but we make no promises about when or in what sequence (eventual). Each contract has a name, a cost, and a characteristic failure mode when you accidentally assume a stronger one than you actually have.
+Different contracts are possible. Nobody publishes a stroke until everyone acknowledges it (linearizable — perfect but slow). Each viewer's own strokes always appear immediately to them (read-your-writes). Everyone eventually sees all strokes, with no promise about when (eventual). Each contract has a name, a cost, and a characteristic failure mode when you assume a stronger one than you have. The whiteboard carries us through every model.
 
-The whiteboard analogy will carry us through every model. Keep it in mind.
+```mermaid
+sequenceDiagram
+    participant A as Alice (writes circle)
+    participant B as Bob (sees circle, draws arrow)
+    participant C as Carla (lagging replica)
+    A->>B: circle replicated
+    B->>B: draws arrow at circle
+    B->>C: arrow replicated (fast link)
+    Note over C: sees arrow before circle —<br/>arrow points at nothing
+    A-->>C: circle replicated (slow link)
+```
+
+**Concurrent replicas can deliver an effect (the arrow) before its cause (the circle) — the anomaly every consistency model above eventual exists to rule out.**
 
 ---
 
@@ -32,96 +44,86 @@ In casual engineering conversation, "consistent" means at least five different t
 - "The system behaves like a single machine." (linearizability — the strongest model)
 - "Everything is fine, I guess." (magical thinking)
 
-A consistency model is a formal contract between the storage system and the application. It answers the question: given a history of reads and writes across multiple clients and replicas, which histories are legal? The model does not tell you how the system implements the guarantee — that is replication strategy and consensus, covered in rungs 8 and 9. It tells you what the application is allowed to observe.
+A consistency model is a formal contract between the storage system and the application: given a history of reads and writes across multiple clients and replicas, which histories are legal? The model does not tell you how the system implements the guarantee — that is replication strategy and consensus, covered in rungs 8 and 9. It tells you what the application is allowed to observe.
 
-There is a spectrum running from the strongest, most expensive guarantees at one end to the weakest, cheapest ones at the other. Every point on the spectrum is a real trade-off, not a failing. The skill is knowing which point your feature actually needs.
+The spectrum runs from the strongest, most expensive guarantees to the weakest, cheapest ones. Every point is a real trade-off, not a failing. The skill is knowing which point your feature actually needs.
 
 ### Linearizability: the illusion of one copy
 
-Linearizability is the gold standard. A system is linearizable if every operation appears to take effect atomically at a single instant between its invocation and its completion, and the order of those instants must be consistent with real time. Said differently: you can always find a sequential history — one operation at a time, one result each — that is consistent with wall-clock order and explains every response every client got.
+A system is linearizable if every operation appears to take effect atomically at a single instant between its invocation and its completion, and the order of those instants is consistent with real time. Said differently: you can always find a sequential history — one operation at a time, one result each — that respects wall-clock order and explains every response every client got.
 
-Return to the whiteboard. Under linearizability, the moment Alice completes her red circle, every camera feed on earth shows it. There is no window during which some viewers see the circle and others do not (except during the operation itself, while Alice is still drawing). Once her pen lifts, the circle is universally visible.
+On the whiteboard: the moment Alice completes her red circle, every camera feed on earth shows it. There is no window during which some viewers see the circle and others do not. The system behaves exactly like a single server with a single copy. You never read a value older than the most recent completed write; two clients never disagree on the current value after both finish their operations.
 
-The consequence for users: the system behaves exactly like a single server with a single copy of the data. You never see a read return a value older than the most recent completed write. You never see two clients disagree on the current value after both have finished their operations.
+The cost: the system must coordinate per operation. Before acknowledging a write, it must ensure every reader will now see the new value — generally synchronous replication or consensus, a round-trip to at least a quorum. Under a network partition, a linearizable system must refuse to serve the minority side, because serving it would break the illusion. Latency is never lower than the round-trip to your farthest necessary replica.
 
-The cost: to achieve this, the system must coordinate per operation. Before acknowledging a write, it needs to ensure every reader will now see the new value — which generally means synchronous replication or consensus. Every operation pays a round-trip penalty to at least a quorum of nodes. Under a network partition, a linearizable system must refuse to serve reads or writes on the minority side, because serving them would break the illusion. Latency is never lower than the round-trip to your farthest necessary replica.
-
-Linearizability is appropriate for: distributed locks, leader election, account balance deductions, any place where two clients must never make conflicting decisions based on the same value.
+Appropriate for: distributed locks, leader election, account balance deductions — any place where two clients must never make conflicting decisions based on the same value.
 
 ### Sequential consistency: agreed order, not real-time order
 
-Sequential consistency relaxes one constraint: operations must be seen in some single agreed-upon order, but that order does not have to match wall-clock time.
+Sequential consistency relaxes one constraint: operations must be seen in some single agreed-upon order, but that order need not match wall-clock time.
 
-Imagine our whiteboard has a facilitator who collects all strokes from all cameras and re-broadcasts them in a canonical sequence. Everyone sees the same sequence, but the sequence may not reflect the true real-time order. Alice drew her circle at 10:00:00, Bob drew his arrow at 10:00:01 in real time — but the facilitator might sequence them as arrow-then-circle if that is consistent with what each person saw locally.
+Imagine a facilitator who collects all strokes from all cameras and re-broadcasts them in a canonical sequence. Everyone sees the same sequence, but it may not reflect true real-time order: Alice drew her circle at 10:00:00 and Bob his arrow at 10:00:01, yet the facilitator might sequence them arrow-then-circle if that is consistent with what each person saw locally.
 
-The practical implication: if you and another client both observe the global state, you will agree on the order of operations — but an external observer with a precise clock might see that the agreed order contradicts real time. Sequential consistency is stronger than eventual but weaker than linearizable. It is rarely what off-the-shelf databases actually promise under that name; you are more likely to encounter it in academic treatments or in CPU memory model discussions.
+So any two clients agree on the order of operations, but an external observer with a precise clock might see the agreed order contradict real time. Sequential consistency is rarely what off-the-shelf databases promise under that name; you are more likely to meet it in academic treatments or CPU memory-model discussions.
 
 ### Causal consistency: what humans actually need most of the time
 
-Causal consistency narrows the ordering guarantee to operations that are causally related. If write A happened-before write B (A caused B, or at least A could have influenced B), then every node must apply them in that order. Concurrent writes — ones with no causal relationship — may be seen in different orders on different replicas, and that is fine.
+Causal consistency narrows the ordering guarantee to operations that are causally related. If write A happened-before write B (A caused, or could have influenced, B), every node must apply them in that order. Concurrent writes — no causal relationship — may be seen in different orders on different replicas, and that is fine.
 
-The whiteboard: Bob draws his arrow in response to Alice's circle. He saw her circle, then drew. Causal consistency guarantees that any viewer who sees Bob's arrow will have already seen Alice's circle, because there is a causal chain: Alice's circle caused Bob to see it which caused Bob to draw his arrow. What causal consistency does not guarantee: if Carol independently draws a star at the same time as Alice draws her circle, different viewers might see the star before the circle or the circle before the star. That is acceptable because neither drawing caused the other.
+The whiteboard: Bob saw Alice's circle, then drew his arrow in response. Causal consistency guarantees any viewer who sees Bob's arrow has already seen Alice's circle. It does not guarantee ordering between the circle and a star Carol drew independently at the same time — neither caused the other.
 
-This matches human social intuition almost perfectly. We never want to see a reply before its original message. We never want to see a "you have been banned" moderation action before the offensive post that triggered it. Causal consistency prevents exactly those violations.
+This matches human social intuition almost perfectly. We never want to see a reply before its original message, or a "you have been banned" action before the offensive post that triggered it. Causal consistency prevents exactly those violations.
 
-The cost of causal consistency is substantially lower than linearizability. It does not require global coordination per operation; it requires only that causal metadata (vector clock tags or similar) travels with writes and that replicas refuse to apply a write before its causal predecessors. This can often be satisfied with local information, making it possible to serve reads from nearby replicas while still providing meaningful ordering guarantees.
+The cost is substantially lower than linearizability: no global coordination per operation, only causal metadata (vector-clock tags or similar) traveling with writes, and replicas refusing to apply a write before its causal predecessors. This can often be satisfied with local information, so reads can still be served from nearby replicas.
 
 ### Eventual consistency: the floor of the spectrum
 
-Eventual consistency makes the weakest promise: if you stop issuing new writes, all replicas will eventually converge to the same value. That is it. While writes are flowing — which in a live system they always are — you can read stale data, you can read different values from different replicas in the same second, and two clients can observe operations in different orders.
+Eventual consistency makes the weakest promise: if you stop issuing new writes, all replicas will eventually converge to the same value. That is it. While writes are flowing — which in a live system they always are — you can read stale data, read different values from different replicas in the same second, and two clients can observe operations in different orders.
 
 In practice, "eventually" is usually short — milliseconds to a few seconds under normal conditions. But the model provides no bound. Under heavy load, a slow replica, or a congested link, eventual might mean minutes.
 
-Return to the whiteboard. Under eventual consistency, different viewers see different states of the board at any instant. Carla might still see Alice's original empty corner while Bob has already seen four new drawings appear. There is no promise about ordering, no promise about when Carla catches up. The only promise is that if everyone stops drawing, they will all eventually agree.
+On the whiteboard: different viewers see different states of the board at any instant, with no promise about ordering or when anyone catches up — only that if everyone stops drawing, they all eventually agree.
 
 The failure modes are specific and predictable:
 
-- **The stale profile edit.** You update your display name, refresh the page, and see your old name. You are being routed to a replica that hasn't received the write yet.
-- **The disappearing comment.** You post a comment, immediately scroll up and down, and your comment is gone. The read went to a different replica.
-- **The flickering like count.** The like count jumps between two values on successive refreshes because two replicas disagree and you are hitting both.
-- **The resurrected deletion.** You delete a photo, it briefly reappears. A replica that hadn't received the delete served a subsequent read.
+- **The stale profile edit.** You update your display name, refresh, and see your old name. You were routed to a replica that hasn't received the write.
+- **The disappearing comment.** You post a comment, scroll, and it's gone. The read went to a different replica.
+- **The flickering like count.** The count jumps between two values on successive refreshes because two replicas disagree and you are hitting both.
+- **The resurrected deletion.** You delete a photo and it briefly reappears, served by a replica that hadn't received the delete.
 
 These are not bugs in the colloquial sense — they are the defined behavior of the model. They become bugs only when your application promised users something stronger.
 
+> **Common misconception:** "Eventual consistency is fine because replication lag is only a few milliseconds." The model gives no bound. Lag is milliseconds in healthy conditions and can be tens of seconds under load or failover — if your feature breaks at 10 seconds of lag, it cannot rely on eventual consistency, whatever the average is.
+
 ### Session guarantees: patching the gaps
 
-Eventual consistency is cheap and widely deployed, but in its pure form it produces the kinds of user-visible anomalies listed above. Session guarantees are a set of consistency promises scoped to a single client's session rather than the global system. They are a middle ground: you do not pay for global coordination, but you do get meaningful per-user monotonicity.
+Eventual consistency is cheap and widely deployed, but in its pure form it produces the anomalies above. Session guarantees are consistency promises scoped to a single client's session rather than the global system: no global coordination, but meaningful per-user monotonicity.
 
-There are four classic session guarantees. The two you will use most are:
+There are four classic session guarantees. The two you will use most:
 
-**Read-your-writes.** After a client performs a write, its subsequent reads will reflect that write. No one else is guaranteed to see it yet, but you will. This eliminates the "my profile edit disappeared" anomaly. Implementation: the system tags your write with a version token and routes your subsequent reads to a replica that has caught up to at least that version, or the primary itself.
+**Read-your-writes.** After a client performs a write, its subsequent reads reflect that write. No one else is guaranteed to see it yet, but you will. Eliminates the "my profile edit disappeared" anomaly. Implementation: tag the write with a version token and route the client's subsequent reads to a replica that has caught up to at least that version, or to the primary.
 
-**Monotonic reads.** Once a client has seen a value at time T, it will never see a value older than T. Time never goes backward for you. This eliminates the "like count flickering" anomaly. Implementation: the system tracks the high-water mark of what you have observed and ensures subsequent reads go to a replica at or ahead of that mark.
+**Monotonic reads.** Once a client has seen a value at time T, it never sees a value older than T. Time never goes backward for you. Eliminates the "like count flickering" anomaly. Implementation: track the client's observed high-water mark and route subsequent reads to a replica at or ahead of it.
 
-Two additional session guarantees complete the picture:
+Two more complete the picture:
 
-**Monotonic writes.** A client's writes are applied in the order it issued them. If you send write A and then write B, no replica will ever apply B without having first applied A. This prevents subtle re-ordering that could corrupt state.
+**Monotonic writes.** A client's writes are applied in the order it issued them: no replica ever applies write B without first applying the same client's earlier write A. Prevents subtle re-ordering that could corrupt state.
 
-**Writes-follow-reads.** If a client reads a value V and then writes W, W will be committed only after the write that produced V has been committed. This preserves causality for that client's session, making it a weaker cousin of causal consistency.
+**Writes-follow-reads.** If a client reads value V and then writes W, W is committed only after the write that produced V. This preserves causality for that client's session — a weaker cousin of causal consistency.
 
-A system can offer some session guarantees without others. Offering all four gets you PRAM (pipelined RAM) consistency, a model sometimes also called FIFO consistency.
+A system can offer some session guarantees without others. Combining read-your-writes, monotonic reads, and monotonic writes gives you PRAM (pipelined RAM) consistency, also called FIFO consistency; adding writes-follow-reads to those three yields causal consistency.
 
 ### Placing the models on the spectrum
 
-Here is the spectrum from strongest to weakest, with the key property that each step weakens:
-
-```
-Linearizability
-    | relaxes: real-time ordering requirement
-    v
-Sequential consistency
-    | relaxes: global agreement on total order
-    v
-Causal consistency
-    | relaxes: ordering of concurrent operations
-    v
-Eventual consistency  (+ optional session guarantees)
-    | relaxes: per-client monotonicity
-    v
-Eventual consistency (bare)
+```mermaid
+graph TD
+    A["Linearizability"] -->|"relaxes: real-time ordering requirement"| B["Sequential consistency"]
+    B -->|"relaxes: global agreement on total order"| C["Causal consistency"]
+    C -->|"relaxes: ordering of concurrent operations"| D["Eventual consistency + session guarantees"]
+    D -->|"relaxes: per-client monotonicity"| E["Eventual consistency (bare)"]
 ```
 
-Each step down the spectrum means cheaper coordination, lower latency, higher availability — and a new class of anomaly that becomes possible.
+**Each step down the spectrum trades away one specific guarantee in exchange for cheaper coordination, lower latency, and higher availability — and admits a new class of anomaly.**
 
 ### Translating models into user-visible anomalies
 
@@ -138,15 +140,15 @@ Abstract model definitions are easy to forget. Concrete user-visible anomalies a
 
 ### The cost gradient
 
-Every step toward stronger consistency costs something. The costs are real and not purely about latency:
+Every step toward stronger consistency costs something, and not purely in latency:
 
-**Linearizability** requires coordination on every write and on reads that must be fresh. This means at minimum one round-trip to a quorum. Under a network partition, the minority side must go offline or return errors. You are trading availability for the guarantee.
+**Linearizability** requires coordination on every write and on reads that must be fresh — at minimum one round-trip to a quorum. Under a network partition, the minority side must go offline or return errors. You are trading availability for the guarantee.
 
-**Causal consistency** requires causal metadata to travel with every message and for replicas to buffer writes that arrived out of causal order. The bookkeeping is non-trivial, especially as you fan out across many nodes and services.
+**Causal consistency** requires causal metadata on every message and replicas that buffer writes arriving out of causal order. The bookkeeping is non-trivial, especially fanned out across many nodes and services.
 
-**Session guarantees** require sticky routing or read-your-writes tokens (a version number the client presents on every read). Both add complexity to your routing layer and can degrade to primary reads if you are not careful.
+**Session guarantees** require sticky routing or version tokens the client presents on every read. Both add complexity to the routing layer and can degrade to primary reads if you are not careful.
 
-**Eventual consistency** requires none of the above. Writes are acknowledged at the nearest replica; reads are served from the nearest replica. Latency is as low as the network allows. Availability is as high as the replication factor supports. The cost is paid entirely in application complexity: you must design your product to tolerate the anomalies.
+**Eventual consistency** requires none of the above. Writes are acknowledged at the nearest replica; reads are served from the nearest replica. Latency and availability are as good as the network and replication factor allow. The cost is paid entirely in application complexity: you must design your product to tolerate the anomalies.
 
 This cost gradient is why the engineering rule exists.
 
@@ -156,18 +158,18 @@ This is the single most practical takeaway from this lesson.
 
 Use the weakest consistency model that prevents the anomalies your feature cannot tolerate.
 
-Not the weakest model you think you can get away with. Not the strongest model because it is "safer." The weakest model where the product is still correct by your product definition.
+Not the weakest model you think you can get away with. Not the strongest model because it is "safer." The weakest model where the product is still correct by your product definition. This requires articulating, for each feature, what "correct" means — a product and engineering conversation, not a purely technical one.
 
-This requires articulating, for each feature, what "correct" means. It is a product and engineering conversation, not a purely technical one.
+> **Common misconception:** "When in doubt, use the strongest model — it can't hurt." It can: linearizability costs latency on every operation and availability during partitions. Over-paying is a real failure mode (see Pitfall 5), just quieter than under-paying.
 
 Some examples:
 
 - **Inventory counter for a flash sale.** Overselling by even one unit is a business problem. Use linearizability on the decrement operation. Pay the coordination cost.
-- **Social feed showing posts from people you follow.** A post appearing a second late is fine. You can tolerate seeing things out of order across different people. Eventual consistency is correct here.
-- **Your own profile settings.** If you change your display name, you must see your new name on refresh. Read-your-writes session guarantee is sufficient. You do not need linearizability.
+- **Social feed showing posts from people you follow.** A post appearing a second late is fine, as is cross-person reordering. Eventual consistency is correct here.
+- **Your own profile settings.** If you change your display name, you must see the new name on refresh. Read-your-writes is sufficient; you do not need linearizability.
 - **Comment thread.** You must never see a reply before the original message. Causal consistency is the correct model. Bare eventual is not.
 - **Real-time collaborative document.** Concurrent edits must converge without losing data. This needs conflict resolution on top of causal consistency, or a CRDT.
-- **Shopping cart.** Adding items must never be lost. Reads can be briefly stale. Monotonic reads plus at-least-once delivery is reasonable. The cart does not need linearizability.
+- **Shopping cart.** Adding items must never be lost; reads can be briefly stale. Monotonic reads plus at-least-once delivery is reasonable. The cart does not need linearizability.
 
 Notice the pattern: the model choice is driven by the anomaly, and the anomaly is driven by the product definition of correctness.
 
@@ -178,10 +180,10 @@ Notice the pattern: the model choice is driven by the anomaly, and the anomaly i
 Use this workflow any time you are designing or auditing a feature that touches replicated data.
 
 **Step 1: Name the feature and its data.**
-Write one sentence: what data is being read or written, and by whom?
+One sentence: what data is being read or written, and by whom?
 
 **Step 2: Write the anomaly story for eventual consistency.**
-Assume bare eventual. What is the worst-case user-visible behavior? Be specific. Not "data could be stale" — write the actual support ticket: "User updates billing address, checks out, order ships to old address."
+Assume bare eventual. What is the worst-case user-visible behavior? Be specific — not "data could be stale" but the actual support ticket: "User updates billing address, checks out, order ships to old address."
 
 **Step 3: Check whether read-your-writes eliminates it.**
 Would the anomaly go away if the same user always reads their own writes? If yes, a session guarantee may be sufficient.
@@ -196,10 +198,30 @@ Is there a cross-user causality violation? (Reply before message, action before 
 Is there a competing-write scenario where two clients must never both believe they won? (Lock acquisition, inventory decrement, unique username claim.) If yes, you need linearizability.
 
 **Step 7: Record your choice and the anomaly it prevents.**
-Write it down in the ticket or design doc. "This feature uses read-your-writes because: ..." This prevents the next engineer from silently upgrading or downgrading the requirement.
+Write it down in the ticket or design doc: "This feature uses read-your-writes because: ..." This prevents the next engineer from silently upgrading or downgrading the requirement.
 
 **Step 8: Verify your infrastructure actually provides the model you chose.**
-Check how your reads are routed. Check whether your writes are synchronous or async to replicas. A routing configuration change can silently downgrade your consistency model.
+Check how reads are routed and whether writes replicate synchronously or asynchronously. A routing configuration change can silently downgrade your consistency model.
+
+```mermaid
+flowchart TD
+    S["Write the bare-eventual anomaly story"] --> Q1{"Fixed by reading<br>your own writes?"}
+    Q1 -->|Yes| RYW["Read-your-writes session guarantee"]
+    Q1 -->|No| Q2{"Fixed by view never<br>going backward?"}
+    Q2 -->|Yes| MR["Monotonic reads"]
+    Q2 -->|No| Q3{"Cross-user causality violation?<br>(reply before message)"}
+    Q3 -->|Yes| CC["Causal consistency"]
+    Q3 -->|No| Q4{"Competing writes where two clients<br>must never both win?"}
+    Q4 -->|Yes| LIN["Linearizability"]
+    Q4 -->|No| EV["Bare eventual is fine"]
+    RYW --> V["Record choice + verify infrastructure provides it"]
+    MR --> V
+    CC --> V
+    LIN --> V
+    EV --> V
+```
+
+**Walk down from the cheapest fix: pick the first model that eliminates your feature's specific anomaly, then verify your infrastructure actually delivers it.**
 
 ---
 
@@ -244,28 +266,28 @@ and why a stronger model would be over-paying]
 ## Pitfalls
 
 **Pitfall 1: Assuming linearizability by default.**
-The tell: your code calls a database read and immediately makes a decision that would be wrong if the value is one second old, but you never asked what consistency model the read uses. Most databases default to something weaker than linearizable for performance. Cassandra and DynamoDB default to eventual. PostgreSQL read replicas are asynchronously replicated. Even databases that advertise strong consistency often have read modes that bypass the guarantee.
-Fix: check the default read consistency of every data store you use. Make the consistency level explicit in the query or client configuration. Never assume.
+The tell: your code reads from the database and immediately makes a decision that would be wrong if the value is one second old, but you never asked what consistency model the read uses. Most databases default to something weaker than linearizable for performance: Cassandra and DynamoDB default to eventual; PostgreSQL read replicas are asynchronously replicated. Even databases that advertise strong consistency often have read modes that bypass the guarantee.
+Fix: check the default read consistency of every data store you use and make the consistency level explicit in the query or client configuration. Never assume.
 
 **Pitfall 2: Promising read-your-writes but routing reads to a lagging replica.**
-The tell: you have a "save settings" endpoint that writes to the primary, but the subsequent page load hits a round-robin load balancer that sends the read to a replica. The replica is 200ms behind. Users see their old settings. Support tickets arrive.
-Fix: after a write that the user must immediately see, either route the subsequent read to the primary, or pass a consistency token (the write's logical timestamp) to the load balancer so it routes only to a replica that has caught up. Many databases support this as a "read-after-write" or "session consistency" mode.
+The tell: a "save settings" endpoint writes to the primary, but the next page load hits a round-robin load balancer that sends the read to a replica 200ms behind. Users see old settings; support tickets arrive.
+Fix: after a write the user must immediately see, either route the subsequent read to the primary, or pass a consistency token (the write's logical timestamp) so reads only go to a replica that has caught up. Many databases support this as a "read-after-write" or "session consistency" mode.
 
 **Pitfall 3: Conflating eventual with "fast."**
-The tell: the argument "eventual consistency is fine because replication is fast in practice" is used to justify eventual consistency for a feature that actually cannot tolerate stale reads. In healthy conditions, replication lag may be 5ms. Under load, failover, or a slow follower, it may be 30 seconds or longer.
-Fix: test under degraded conditions. Inject artificial replica lag and run your feature. If the behavior is unacceptable under 10 seconds of lag, you cannot rely on eventual consistency even if average lag is 5ms.
+The tell: "eventual consistency is fine because replication is fast in practice" used to justify eventual for a feature that cannot tolerate stale reads. In healthy conditions, lag may be 5ms; under load, failover, or a slow follower, it may be 30 seconds or longer.
+Fix: test under degraded conditions. Inject artificial replica lag and run your feature. If the behavior is unacceptable under 10 seconds of lag, you cannot rely on eventual consistency, whatever the average is.
 
 **Pitfall 4: Ignoring monotonic-read violations on refresh.**
-The tell: a user refreshes the page and sees older data than they saw before the refresh. This is especially common in systems that use read replicas behind a load balancer and where the session is stateless. Each request may hit a different replica; if one replica is ahead of another, the user's view of time can oscillate backward.
-Fix: implement sticky sessions (same client always goes to the same replica), or implement read tokens where the client presents its observed high-water mark and the server routes to a replica that has caught up, or document this as a known limitation and make the product tolerant of it.
+The tell: a user refreshes and sees older data than before the refresh. Common with read replicas behind a load balancer and stateless sessions — each request may hit a different replica, so the user's view of time oscillates backward.
+Fix: sticky sessions (same client, same replica), or read tokens where the client presents its observed high-water mark and the server routes to a caught-up replica, or document the limitation and make the product tolerant of it.
 
 **Pitfall 5: Using strong consistency where causal would do (over-paying).**
-The tell: a social feature — comment threads, notification feeds, activity logs — is running with synchronous replication or a linearizable store, adding meaningful latency to every write, when the actual correctness requirement is only that replies appear after their parent messages.
-Fix: audit the actual anomaly the feature cannot tolerate. If it is only a causal ordering requirement, a causally consistent store or a simple parent-pointer check on reads may be sufficient. Linearizability for social feeds is paying for a guarantee nobody needs.
+The tell: a social feature — comment threads, notification feeds, activity logs — runs on synchronous replication or a linearizable store, adding latency to every write, when the actual requirement is only that replies appear after their parents.
+Fix: audit the actual anomaly the feature cannot tolerate. If it is only causal ordering, a causally consistent store or a simple parent-pointer check on reads may suffice. Linearizability for social feeds pays for a guarantee nobody needs.
 
 **Pitfall 6: Describing models abstractly instead of as user anomalies.**
 The tell: design documents say "this service uses eventual consistency" without specifying what that means for the user. The next engineer assumes it is fine. A year later a critical feature silently depends on a stronger guarantee that was never validated.
-Fix: always translate your consistency model into the specific user-visible behavior and the specific anomaly that becomes possible under weaker models. The artifact template in this lesson is the habit. If you cannot describe the anomaly in one concrete sentence, you do not understand the model well enough to choose it.
+Fix: always translate the model into the specific user-visible anomaly that becomes possible under weaker models — the artifact template is the habit. If you cannot describe the anomaly in one concrete sentence, you do not understand the model well enough to choose it.
 
 ---
 
@@ -295,17 +317,34 @@ Fix: always translate your consistency model into the specific user-visible beha
 
 ---
 
-## Going deeper
+## Check yourself
 
-**Read:**
-- Herlihy and Wing, "Linearizability: A Correctness Condition for Concurrent Objects" (1990) — the formal definition of linearizability, worth reading once for precise vocabulary.
-- Bailis et al., "Highly Available Transactions: Virtues and Limitations" (VLDB 2014) — a clear taxonomy of which consistency models are achievable without sacrificing availability; the session guarantees in this lesson are precisely the "highly available" ones from that paper.
-- The Jepsen project analyses (jepsen.io) — empirical studies of what consistency guarantees real databases actually provide under failure, as opposed to what they advertise; essential reading for calibrating trust in vendor documentation.
+1. What does linearizability guarantee that sequential consistency does not?
+2. A user posts a comment, refreshes, and the comment is gone. Which session guarantee is missing, and what is one implementation that provides it?
+3. Why does a comment thread need causal consistency rather than bare eventual — and why does it *not* need linearizability?
+4. Your feature works fine with 5ms replica lag. What must you verify before declaring eventual consistency acceptable?
+5. State the engineering rule for choosing a consistency model, and name one failure mode of ignoring it in each direction.
 
-**Practice:**
-- Take a feature you are currently building or maintaining. Fill out the artifact template from this lesson. Be honest about what model your infrastructure actually provides on the read path.
-- Find a database you use. Look up its default read consistency mode and its strongest available read consistency mode. Understand what you have to do to opt into the stronger guarantee, and what it costs.
-- Write the support ticket that would arrive if your feature silently dropped from its current consistency model to bare eventual. If you cannot write a specific ticket, the model may not matter for this feature.
+<details><summary>Answers</summary>
 
-**Bridge to Rung 8 — CAP as a Daily Dial, and Replication:**
-Every step toward stronger consistency has a cost: latency goes up, and during a network partition availability goes down. This lesson showed you the spectrum of contracts. Rung 8 names the mechanism that forces the trade-off. The CAP theorem formalizes that during a partition you must choose between consistency (serving fresh data) and availability (serving any data at all). PACELC extends the insight to the common case: even without a partition, every read and write on a replicated system is a dial between latency and consistency. Rung 8 then shows how replication topologies — leader/follower, multi-leader, quorum reads — are the physical implementation of where you set that dial for each subsystem. The consistency model you chose in this lesson is the target; the replication strategy is how you hit it.
+1. That the single agreed order of operations also respects real time (wall-clock order). Sequential consistency guarantees one total order everyone agrees on, but that order may contradict real time.
+2. Read-your-writes. One implementation: tag the write with a version token and route the client's subsequent reads to a replica that has caught up to at least that version (or to the primary).
+3. Bare eventual can show a reply before its parent message — a causality violation users notice. Causal consistency orders causally related writes everywhere. Linearizability is unnecessary because there is no competing-write scenario: nothing requires all users to agree on a real-time total order of comments.
+4. Behavior under degraded conditions — inject artificial lag (seconds to tens of seconds) and confirm the feature is still acceptable. The model gives no bound on "eventually"; average lag is not a guarantee.
+5. Use the weakest model that prevents the anomalies your feature cannot tolerate. Too weak: user-visible anomalies become product bugs (stale profile edits, oversold inventory). Too strong: over-paying in latency on every operation and lost availability during partitions.
+
+</details>
+
+---
+
+## TL;DR
+
+- A consistency model is a contract about which read/write histories are legal — not about how replication is implemented.
+- Linearizability = the illusion of one copy respecting real time; needed for locks, leader election, inventory decrements; costs a quorum round-trip per operation and availability during partitions.
+- Sequential consistency = one agreed total order that need not match wall-clock time; mostly academic/CPU-memory-model territory.
+- Causal consistency = causally related writes are ordered everywhere, concurrent writes are not; prevents reply-before-message; much cheaper than linearizable.
+- Eventual consistency = replicas converge only if writes stop; anomalies (stale reads, disappearing writes, flicker, resurrected deletes) are defined behavior, not bugs.
+- "Eventually" has no bound — milliseconds normally, possibly minutes under load or failover. Test with injected lag.
+- Session guarantees (read-your-writes, monotonic reads, monotonic writes, writes-follow-reads) fix per-user anomalies without global coordination; the first three = PRAM/FIFO, all four = causal.
+- The engineering rule: use the weakest model that prevents the anomalies your feature cannot tolerate — anomaly-driven, product-defined.
+- Always translate a model choice into the concrete support ticket it prevents, record it in the design doc, and verify the read/write path actually provides it.

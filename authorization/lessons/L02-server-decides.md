@@ -61,6 +61,20 @@ Attackers are not legitimate users. An attacker's workflow looks nothing like yo
 5. Open a terminal.
 6. Replay and modify those requests directly.
 
+```mermaid
+sequenceDiagram
+    actor A as Attacker
+    participant UI as Browser / SPA
+    participant API as Server API
+    A->>UI: Use the app normally
+    UI->>API: (UI makes API calls)
+    A->>A: Observe network tab: URLs, formats, headers
+    A--xUI: Close the browser
+    A->>API: Replay/modify requests directly (curl, Postman)
+    API-->>A: Response — depends entirely on the server-side check
+```
+**Every UI-only control — route guards, disabled buttons, hidden menus — disappears the moment the attacker leaves the browser; only the server's own check remains.**
+
 Step 4 is where your route guards, your disabled buttons, your collapsed menus, and your conditional renders all become irrelevant. The attacker has mapped the API surface. Now they probe it directly.
 
 The question is never "did we hide it in the UI?" The question is always "what does the server do when it receives this request?"
@@ -83,6 +97,21 @@ A concrete example. A user logs in. The server creates a session record in its o
 - The authorization decision is made entirely from trusted state.
 
 The client never told the server who they were or what they could do. The client only presented a token that the server used as a key to look up what the server already knows.
+
+```mermaid
+sequenceDiagram
+    participant C as Client (untrusted)
+    participant S as Server
+    participant DB as Session Store / DB
+    C->>S: Request with session_id cookie
+    S->>DB: Look up session_id
+    DB-->>S: user_id (trusted state)
+    S->>DB: Query permissions for user_id
+    DB-->>S: Permissions (trusted state)
+    S->>S: Authorization decision, derived only from trusted state
+    S-->>C: 200 OK or 403 Forbidden
+```
+**The client hands over only a key — every value the decision is actually based on comes back from the server's own store, never from the request.**
 
 ### The spectrum: defense in depth
 
@@ -146,6 +175,21 @@ The authorization check must happen before the server reads the record, writes t
 
 **Step 7: Verify the failure case.**
 What does the server return when the check fails? It should be a `403 Forbidden` (the server understood the request and the subject is authenticated, but they are not permitted to do this). The action should not be taken. No partial writes, no partial reads, no information leakage about whether the resource even exists — in some contexts, a 404 is more appropriate than a 403 to avoid confirming the resource's existence.
+
+```mermaid
+flowchart TD
+    A[Name the resource + the action] --> B[Identify the UI control that restricts access]
+    B --> C[Construct the raw HTTP request that bypasses it]
+    C --> D{Does the server check<br/>authorization before executing?}
+    D -- No --> X[Gap found: server trusts the request]
+    D -- Yes --> E[Identify the trusted-state lookup]
+    E --> F{Does the check run<br/>before any side effects?}
+    F -- No --> X
+    F -- Yes --> G{Does the failure case return<br/>403/404 with no partial writes/leaks?}
+    G -- No --> X
+    G -- Yes --> H[Check is sound]
+```
+**Any "No" branch in this flow is a concrete authorization gap — the workflow exists to force you down every branch, not just the happy path.**
 
 ---
 

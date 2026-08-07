@@ -60,6 +60,19 @@ Think of a spectrum from most fragile to most structural:
 
 The right place on this spectrum depends on your team, your stack, and how much you trust "convention." Larger teams with more engineers moving faster should lean harder toward the structural end.
 
+```mermaid
+flowchart LR
+    A["Manual filtering<br/>WHERE tenant_id = ? by hand"] --> B["ORM default scope<br/>bypassable via 'unscoped'"]
+    B --> C["Scoped DAL<br/>no raw-query bypass surface"]
+    C --> D["Database RLS<br/>enforced below the app layer"]
+
+    style A fill:#f4a6a6,stroke:#900,color:#000
+    style B fill:#f6d199,stroke:#a60,color:#000
+    style C fill:#c9e8a8,stroke:#360,color:#000
+    style D fill:#9fd89f,stroke:#090,color:#000
+```
+**The further right, the less a forgetful engineer can break — enforcement moves from convention to physics.**
+
 ### Separate-DB vs separate-schema vs shared-table
 
 Before you can enforce tenancy, you have to choose how tenants are physically isolated. Three broad strategies exist, and each has a different blast radius when something goes wrong.
@@ -69,6 +82,14 @@ Before you can enforce tenancy, you have to choose how tenants are physically is
 **Separate schema per tenant.** A single database engine runs multiple schemas (namespaces), one per tenant. Tables exist in `tenant_acme.orders` and `tenant_globex.orders` rather than `shared.orders`. A query that forgets to qualify the schema name will fail or hit the wrong schema, which is at least a loud failure rather than a silent data leak. Blast radius: contained but not zero — a badly crafted cross-schema join can still leak. Cost: medium. Schema migrations must still run per tenant, but the database infrastructure is shared. This is a reasonable middle ground for mid-market SaaS products.
 
 **Shared table with discriminator column.** All tenants share the same table. Every row has a `tenant_id` column. Blast radius: a single bad query exposes all tenants. Cost: lowest. Schema migrations run once. Connection pooling is simple. This is the default choice for most SaaS startups, and it is fine — provided you enforce the discriminator at a layer that cannot be bypassed.
+
+| Strategy | Blast radius if app-layer filter fails | Operational cost | Typical fit |
+|---|---|---|---|
+| Separate DB per tenant | Zero — no other tenant's data exists in the same database | High | Highly regulated (healthcare, finance, gov) |
+| Separate schema per tenant | Contained, not zero — a bad cross-schema join can still leak | Medium | Mid-market SaaS |
+| Shared table + discriminator | All tenants — one bad query exposes everyone | Lowest | Most SaaS startups, given a strong enforcement layer |
+
+**The cheaper the isolation strategy, the more weight falls on the enforcement layer to prevent a total breach.**
 
 Choosing a strategy is not purely a security decision. It is a security-versus-cost tradeoff, and you must justify it explicitly. The justification artifact at the end of this lesson asks you to do exactly that.
 
@@ -139,6 +160,26 @@ Pick a real request from your application — one that reads or writes tenant-ow
 6. What does the SQL that actually runs against the database look like? Does it have the tenant predicate?
 
 If you can answer all six questions with specific code references, you have a verifiable trace. If you hit a "I think it works" somewhere in that chain, that is your gap.
+
+```mermaid
+sequenceDiagram
+    participant C as Client
+    participant H as Entry point (handler)
+    participant M as Auth middleware
+    participant Ctx as Request context
+    participant DAL as DAL / RLS
+    participant DB as Database
+
+    C->>H: Request + access token
+    H->>M: Validate token
+    M->>M: Verify signature, iss/aud
+    M->>Ctx: Extract tenant claim from validated token
+    Ctx->>DAL: Propagate tenant context (thread-local / DI / param)
+    DAL->>DB: Issue query with tenant predicate injected
+    DB-->>DAL: Rows scoped to tenant
+    DAL-->>H: Scoped result
+```
+**Every hop after the token check carries tenant identity as trusted state — the client never gets to name its own tenant.**
 
 ---
 

@@ -1,3 +1,4 @@
+
 # Rung 5 — Splitting Stories into Vertical Slices
 
 > **The highest-leverage skill in iterative delivery**: split a too-big story into thin end-to-end slices that each ship demonstrable value — and refuse every horizontal layer disguised as a story.
@@ -17,6 +18,21 @@ This is the story-splitting problem in a single image. Software features are cak
 A vertical slice cuts through all the layers at once, but for just one narrow scenario. It is thin and complete. A user can actually use it. You can put it in front of a real person and get real feedback. If you're wrong about the design, you find out after one sprint's worth of work, not after twelve.
 
 This lesson is about how to make that cut.
+
+```mermaid
+flowchart TB
+    subgraph H["Horizontal layering — nothing shippable until the end"]
+        direction TB
+        H1["Sprint 1: all schema"] --> H2["Sprint 2: all API endpoints"] --> H3["Sprint 3: all UI"] --> H4["First demo — only now"]
+    end
+    subgraph V["Vertical slicing — every sprint ships something real"]
+        direction TB
+        V1["Slice 1: thin end-to-end (schema+API+UI)"] --> D1["Demo & feedback"]
+        V2["Slice 2: thin end-to-end (schema+API+UI)"] --> D2["Demo & feedback"]
+        V3["Slice 3: thin end-to-end (schema+API+UI)"] --> D3["Demo & feedback"]
+    end
+```
+**Horizontal layers produce nothing usable until every layer is finished; vertical slices ship something real every sprint.**
 
 ---
 
@@ -124,6 +140,20 @@ You don't need to pick one pattern and stick to it. Look at the story and ask: "
 - If the story is just scope-heavy in a single scenario, try **reducing scope**.
 
 When in doubt, ask: "What is the very first thing a user could do with this feature that would feel real and useful?" That's your first slice.
+
+```mermaid
+flowchart TD
+    Start["Story is too big"] --> Q1{"Sequential workflow steps?"}
+    Q1 -->|Yes| P1["By workflow step"]
+    Q1 -->|No| Q2{"Main path plus exceptions?"}
+    Q2 -->|Yes| P2["Happy path / by business rule"]
+    Q2 -->|No| Q3{"Multiple data types?"}
+    Q3 -->|Yes| P3["By data variation"]
+    Q3 -->|No| Q4{"Multiple interfaces?"}
+    Q4 -->|Yes| P4["By interface or channel"]
+    Q4 -->|No| P5["Reduce scope within the single scenario"]
+```
+**Which pattern to reach for follows directly from the shape of the story — work the questions top to bottom.**
 
 ### Why this compounds every iteration
 

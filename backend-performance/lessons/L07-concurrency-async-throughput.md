@@ -1,3 +1,4 @@
+
 # Lesson 7 — Concurrency and Async for Throughput
 
 > **A thread blocked waiting on a database call is doing nothing useful**: async I/O is the art of not wasting that idle time — letting one thread serve hundreds of in-flight requests because almost all of them are waiting at any given instant.
@@ -62,6 +63,24 @@ Because CPU work between `await` points is typically short (a few microseconds o
 
 This is how a single-threaded event loop can serve many thousands of concurrent I/O-bound connections. It is not magic; it is accounting. The math works because idle waiters are free.
 
+```mermaid
+sequenceDiagram
+    participant T as Event Loop Thread
+    participant DB as Database
+    T->>DB: Request A: send query (non-blocking)
+    Note over T: doesn't wait — moves on
+    T->>DB: Request B: send query (non-blocking)
+    Note over T: doesn't wait — moves on
+    T->>DB: Request C: send query (non-blocking)
+    DB-->>T: Response A ready
+    Note over T: resumes Request A, runs to next await/completion
+    DB-->>T: Response B ready
+    Note over T: resumes Request B, runs to next await/completion
+    DB-->>T: Response C ready
+    Note over T: resumes Request C, runs to next await/completion
+```
+**One thread serves three requests at once by never parking on I/O — it fires off each query and resumes whichever response lands next.**
+
 ### The Three Models Side by Side
 
 **Thread-per-request with blocking I/O**
@@ -105,6 +124,16 @@ The pattern is consistent: keep the event loop free for I/O shuffling, and let C
 
 A useful way to frame the distinction: **concurrency** is about handling many tasks in overlapping time spans, which you can do with one core if the tasks are mostly waiting. **Parallelism** is about doing multiple things literally at the same time on multiple cores. Async I/O is a concurrency tool. For CPU-bound work you need parallelism, which means more cores and a way to use them.
 
+```mermaid
+flowchart TD
+    A[Request has work to do] --> B{Wall-clock time ≈ CPU time?}
+    B -->|Yes — CPU-bound| C[Offload to worker/thread pool]
+    C --> D[Runs in parallel across multiple cores]
+    B -->|No — wall-clock much greater than CPU time, I/O-bound| E[Run as async/non-blocking on the event loop]
+    E --> F[Thread interleaves other requests while this one waits]
+```
+**Whether to go async or offload to a worker pool hinges on one test: is the thread waiting, or is it computing?**
+
 ### Backpressure and Bounded Queues
 
 Imagine the async system is working well for I/O-bound requests, but traffic spikes. Requests arrive faster than the system can complete them. What happens?
@@ -118,6 +147,15 @@ An unbounded queue looks like resilience. It accepts everything. But it is actua
 **Load shedding** is the choice to reject work immediately with a clear error rather than queuing it. Under heavy overload, a fast 503 is a kindness. The caller gets a response in milliseconds and can decide what to do. A request queued behind thousands of others will wait for thirty seconds and then time out, consuming resources the whole time and providing no faster information to the caller.
 
 The mature design is a bounded queue — sized to absorb genuine bursts, not to hide unlimited overload — combined with a clear overload policy: shed load fast, signal clearly, recover gracefully.
+
+| | Load shedding | Backpressure / buffering |
+|---|---|---|
+| Response to overload | Reject immediately (503/429) | Pause the producer or queue the work |
+| Caller experience | Fast, clear failure | Long wait, possible timeout with no useful signal |
+| Best fit | User-facing request/response systems | Durable message systems backed by persistent storage |
+| Risk if misused | Rejects bursts that could have been absorbed | Unbounded growth toward OOM or cascading timeouts |
+
+**For most user-facing systems a fast, honest failure beats a slow queue that times out anyway — buffering is for durable pipelines, not a substitute for capacity planning.**
 
 ---
 

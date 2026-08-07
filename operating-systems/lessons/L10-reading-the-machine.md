@@ -8,13 +8,13 @@
 
 ## Intuition
 
-Picture an emergency-room physician on their first shift with a patient who arrived unconscious. The instinct of an anxious intern is to order every test at once — full blood panel, CT scan, ECG, urinalysis — generating an avalanche of data before a single hypothesis exists. The experienced doctor works differently. She measures pulse and blood pressure first: if those are stable, she has ruled out the most immediately lethal scenarios. Then she checks pupils: that one datum either points toward a neurological event or lets her move on. Then she looks at skin color and temperature. Each instrument answers exactly one question; each answer either confirms a hypothesis or kills it and redirects her to a different test. The order matters. The discipline is in knowing which question to ask next, not in collecting the most data fastest.
+Picture an emergency-room physician with a patient who arrived unconscious. The anxious intern orders every test at once — blood panel, CT scan, ECG — generating an avalanche of data before a single hypothesis exists. The experienced doctor measures pulse and blood pressure first: if stable, the most immediately lethal scenarios are ruled out. Then pupils: that one datum either points toward a neurological event or redirects her. Each instrument answers exactly one question; each answer confirms a hypothesis or kills it. The discipline is in knowing which question to ask next, not in collecting the most data fastest.
 
-Debugging a live system is the same discipline. A container is using too much memory — should you immediately reach for strace? No, for the same reason the doctor does not start with a CT scan. You first establish whether the process is actually leaking heap (RSS climbing over time), whether it is just touching a lot of mapped pages (high VSZ, modest RSS), or whether the kernel's OOM mechanism is enforcing a cgroup ceiling you set too low. Each of those is a different root cause, and each requires different evidence. The skill at this rung is not learning new tools — you have touched most of them in earlier lessons — it is developing the clinical habit of forming a hypothesis first and then picking the single reading that confirms or kills it.
+Debugging a live system is the same discipline. A container is using too much memory — should you immediately reach for strace? No, for the same reason the doctor does not start with a CT scan. First establish whether the process is actually leaking heap (RSS climbing over time), merely touching many mapped pages (high VSZ, modest RSS), or being killed by a cgroup ceiling you set too low. Each is a different root cause requiring different evidence. The skill at this rung is not new tools — you have touched most of them in earlier lessons — it is the clinical habit of forming a hypothesis first, then picking the single reading that confirms or kills it.
 
-The good news about a Linux system is that it records almost everything. The kernel maintains per-process state in `/proc`, exposes file descriptor tables, emits event streams you can intercept, and reports cgroup accounting continuously. The machine is already narrating everything it does; your job is to ask the right question in the right order and listen.
+A Linux system records almost everything: per-process state in `/proc`, file descriptor tables, event streams you can intercept, continuous cgroup accounting. The machine is already narrating what it does; your job is to ask the right question in the right order and listen.
 
-This lesson fuses every rung into a single coherent practice. We will map each tool to the rung it illuminates, show how symptoms point back to the ladder, reframe Linux containers as ordinary processes wearing two lightweight restraints (namespaces and cgroups), and then build the runbook you can carry into production.
+This lesson fuses every rung into one practice: map each tool to the rung it illuminates, translate symptoms back to the ladder, reframe containers as ordinary processes wearing two lightweight restraints (namespaces and cgroups), and build the runbook you can carry into production.
 
 ---
 
@@ -22,55 +22,57 @@ This lesson fuses every rung into a single coherent practice. We will map each t
 
 ### The toolset mapped to the ladder
 
-Every diagnosis tool you will use is really a window into one of the nine mechanisms you have already studied. Mapping tool to mechanism first prevents you from pulling up `strace` when the answer is sitting in `top`.
+Every diagnostic tool is a window into one of the nine mechanisms you have already studied. Mapping tool to mechanism first prevents you from pulling up `strace` when the answer is sitting in `top`.
 
 **top / htop — Rungs 2 and 3**
 
-`top` and its friendlier sibling `htop` are your vital-signs monitor. The numbers you care about for diagnosis are:
+`top` and its friendlier sibling `htop` are your vital-signs monitor. The numbers that matter for diagnosis:
 
-- **%CPU per process**: fraction of a CPU second the scheduler is awarding this process in each measurement interval. A process pinned near 100% on one core is CPU-bound (Rung 2). A process at 0% while things are going wrong is blocked waiting for something.
-- **%wa (iowait) in the system-wide CPU breakdown**: time the CPU spent idle while at least one process was in uninterruptible sleep waiting for I/O. High iowait shifts blame from your process to the storage or network path it is waiting on (Rungs 2 and 6).
-- **RSS column**: resident set size — how many physical RAM pages this process is actually occupying right now (Rung 3). RSS climbing steadily over hours is the fingerprint of a leak.
-- **VIRT / VSZ column**: virtual address space size. A huge VSZ with modest RSS is normal for a process that has mmap'd a large file but only touched part of it. Do not panic at large VSZ; it costs no physical RAM until pages are faulted in.
-- **Load average**: the one-minute, five-minute, and fifteen-minute moving averages of the number of processes in the run queue or uninterruptible sleep at any instant. A load average of 4.0 on a two-core machine means two processes are perpetually waiting; on an eight-core machine it means the system is half-loaded. Load tracks run-queue depth, not CPU utilization — a system can have 100% CPU utilization and load 1.0 if only one process is running (Rung 2).
-- **Swap used**: physical RAM has been exhausted and the kernel is moving cold pages to disk. Any nonzero swap on a server that should have headroom is a signal worth investigating (Rung 3).
+- **%CPU per process**: fraction of a CPU second the scheduler is awarding this process per measurement interval. Pinned near 100% on one core = CPU-bound (Rung 2). At 0% while things go wrong = blocked waiting for something.
+- **%wa (iowait)** in the system-wide CPU breakdown: time the CPU sat idle while at least one process was in uninterruptible sleep waiting for I/O. High iowait shifts blame from your process to the storage or network path it is waiting on (Rungs 2 and 6).
+- **RSS column**: resident set size — physical RAM pages this process actually occupies right now (Rung 3). RSS climbing steadily over hours is the fingerprint of a leak.
+- **VIRT / VSZ column**: virtual address space size. Huge VSZ with modest RSS is normal for a process that mmap'd a large file but touched only part of it — it costs no physical RAM until pages are faulted in.
+- **Load average**: 1/5/15-minute moving averages of processes in the run queue or uninterruptible sleep. Load 4.0 on a two-core machine means two processes are perpetually waiting; on eight cores it means half-loaded (Rung 2).
+- **Swap used**: the kernel is moving cold pages to disk. Any nonzero swap on a server that should have headroom is worth investigating (Rung 3).
+
+> **Common misconception:** Load average measures CPU utilization. It does not — it tracks run-queue depth plus uninterruptible sleepers. A system can sit at 100% CPU with load 1.0 (one busy process), or at near-0% CPU with load 30 (thirty processes stuck in `D` state waiting on a dead NFS mount).
 
 **ps and /proc/\<pid\>/ — Rungs 1 and 3**
 
-`ps aux` or `ps -ef` gives you a snapshot of every process: its PID, PPID, state letter, CPU and memory percentage, command line. The state letter is a compressed summary of Rung 2's scheduler model:
+`ps aux` or `ps -ef` snapshots every process: PID, PPID, state letter, CPU and memory percentage, command line. The state letter is a compressed summary of Rung 2's scheduler model:
 
 - `R` — running or on the run queue, eligible to be scheduled.
-- `S` — interruptible sleep, waiting for an event (a timer, network data, a lock). This is the normal resting state for an I/O-bound server; a signal can wake it.
-- `D` — uninterruptible sleep. The process is blocked inside a kernel syscall that cannot be interrupted — almost always waiting for a disk or NFS operation to return (Rungs 2 and 6). You cannot kill a `D`-state process with SIGTERM; SIGKILL will queue but the process will not handle it until the kernel operation completes. Sustained `D` state means something in the storage or filesystem path is stalled.
-- `Z` — zombie. The process has exited but its parent has not called `wait()` to collect the exit status (Rung 7). One or two zombies are cosmetic; hundreds mean the parent is never reaping and leaking kernel process table entries.
+- `S` — interruptible sleep, waiting for an event (timer, network data, lock). The normal resting state for an I/O-bound server; a signal can wake it.
+- `D` — uninterruptible sleep. Blocked inside a kernel syscall that cannot be interrupted — almost always a disk or NFS operation (Rungs 2 and 6). SIGTERM does nothing; SIGKILL queues but is not handled until the kernel operation completes. Sustained `D` state means the storage or filesystem path is stalled.
+- `Z` — zombie. Exited, but the parent has not called `wait()` to collect the exit status (Rung 7). One or two are cosmetic; hundreds mean the parent never reaps and is leaking process-table entries.
 - `T` — stopped via SIGSTOP or traced by a debugger.
 
 `/proc/<pid>/` is a virtual filesystem the kernel synthesizes on the fly. Useful files:
 
-- `/proc/<pid>/status` — human-readable summary: VmRSS (physical memory), VmSize (virtual), Threads (count), voluntary/nonvoluntary context switch counts.
-- `/proc/<pid>/maps` — every mapped region with permissions and backing file. This is where you verify that a suspicious VSZ is a legitimate large mmap rather than a run-away allocation.
-- `/proc/<pid>/smaps` — same as maps but with per-region PSS (proportional share of shared pages) and Private_Dirty/Private_Clean breakdowns. When RSS seems wrong, smaps explains it.
-- `/proc/<pid>/limits` — the current rlimits for this process, including RLIMIT_NOFILE (Rung 5).
+- `/proc/<pid>/status` — human-readable summary: VmRSS (physical), VmSize (virtual), Threads, voluntary/nonvoluntary context switch counts.
+- `/proc/<pid>/maps` — every mapped region with permissions and backing file. This is where you verify a suspicious VSZ is a legitimate large mmap rather than a runaway allocation.
+- `/proc/<pid>/smaps` — maps plus per-region PSS (proportional share of shared pages) and Private_Dirty/Private_Clean breakdowns. When RSS seems wrong, smaps explains it.
+- `/proc/<pid>/limits` — current rlimits, including RLIMIT_NOFILE (Rung 5).
 - `/proc/<pid>/net/tcp` and `/proc/<pid>/net/tcp6` — open TCP connections (Rung 8).
 
 **lsof and /proc/\<pid\>/fd — Rung 5**
 
-`lsof -p <pid>` lists every open file descriptor: regular files, sockets, pipes, device files. The count of lines minus one is approximately the fd count. `ls /proc/<pid>/fd | wc -l` gives the same number faster. Compare against the limit from `/proc/<pid>/limits` or `ulimit -n`. If the fd count is within a few hundred of the limit, EMFILE is imminent — the next `open()`, `socket()`, or `accept()` will fail with "too many open files" (Rung 5). `lsof -p <pid> | grep -c socket` tells you how many are sockets specifically.
+`lsof -p <pid>` lists every open file descriptor: regular files, sockets, pipes, device files. `ls /proc/<pid>/fd | wc -l` gives the fd count faster. Compare against the limit from `/proc/<pid>/limits` or `ulimit -n`. If the count is within a few hundred of the limit, EMFILE is imminent — the next `open()`, `socket()`, or `accept()` fails with "too many open files" (Rung 5). To count sockets specifically, filter on lsof's TYPE column: `lsof -p <pid> | awk '$5 ~ /IPv4|IPv6|unix|sock/' | wc -l`.
 
 **strace — Rung 6**
 
-`strace -p <pid>` attaches to a running process and prints every syscall it makes: name, arguments, return value, and any errno. This is your most powerful and most dangerous tool for production use. It is powerful because it makes the user/kernel boundary transparent — you can see exactly what the process is asking the OS to do and what the OS is saying back. It is dangerous because every syscall interception adds overhead; on a hot process making millions of syscalls per second, strace can slow the process by an order of magnitude and cause cascading failures.
+`strace -p <pid>` attaches to a running process and prints every syscall: name, arguments, return value, errno. Your most powerful and most dangerous production tool. Powerful because it makes the user/kernel boundary transparent — you see exactly what the process asks the OS and what the OS answers. Dangerous because every syscall interception adds overhead; on a hot process making millions of syscalls per second, strace can slow it by an order of magnitude and cause cascading failures.
 
 Use strace surgically: attach briefly, reproduce the symptom if possible, detach. Useful patterns:
 
-- `strace -p <pid> -e trace=file` — only file-related syscalls, to see what paths are being opened and whether they are failing.
-- `strace -p <pid> -e trace=network` — socket operations, to diagnose connection failures or hung reads.
-- `strace -p <pid> -T` — adds per-syscall wall time. A `read()` that takes multiple seconds is your uninterruptible sleep explanation.
-- `strace -p <pid> -c` — count mode. Attach, let it run for a few seconds, detach with Ctrl+C. Prints a table of syscall names, counts, and total time. This is how you find "this process is calling `stat()` a million times per second on a path that doesn't exist."
+- `strace -p <pid> -e trace=file` — only file-related syscalls: what paths are opened and whether they fail.
+- `strace -p <pid> -e trace=network` — socket operations, for connection failures or hung reads.
+- `strace -p <pid> -T` — adds per-syscall wall time. A `read()` taking multiple seconds is your uninterruptible-sleep explanation.
+- `strace -p <pid> -c` — count mode. Attach, wait a few seconds, detach; it prints a table of syscall names, counts, and total time. This is how you find "this process calls `stat()` a million times per second on a path that doesn't exist."
 
 **Mapping symptoms to rungs**
 
-With the tools mapped to mechanisms, here is the forward translation: observed symptom to root cause rung.
+With tools mapped to mechanisms, here is the forward translation: observed symptom to root-cause rung.
 
 | Symptom | Most likely rungs | First tool |
 |---|---|---|
@@ -82,7 +84,7 @@ With the tools mapped to mechanisms, here is the forward translation: observed s
 | Load high but CPU% low | Rung 2 — run-queue saturation, uninterruptible sleepers | `vmstat`, `ps` state letters |
 | Swap in use on a machine with free RAM | Rung 3 — memory pressure, kernel swapping cold pages | `top` swap column, `vmstat` si/so |
 | Process exits with signal 9 unexpectedly | Rung 3 + container — OOM kill (cgroup limit) | `dmesg | grep -i oom`, cgroup events |
-| Service won't respond to SIGTERM | Rung 7 — signal handler missing or PID 1 problem | `strace -p <pid> -e signal`, `ps` state |
+| Service won't respond to SIGTERM | Rung 7 — signal handler missing or PID 1 problem | `strace -p <pid> -e trace=signal`, `ps` state |
 | "Too many open files" error in logs | Rung 5 — EMFILE | `lsof -p`, `/proc/<pid>/limits` |
 
 ### The container reframe — the final demystification
@@ -91,31 +93,46 @@ Everything above applies to any Linux process. Now we reframe containers, and th
 
 **A Linux container is ordinary processes — Rung 1 applies completely.**
 
-A container is not a virtual machine. There is no hypervisor, no second kernel, no hardware virtualization. When you run a container, the container runtime calls `clone()` with a set of flags. The result is a process (or a small tree of processes) running on the same kernel as everything else on the host. All of the process mechanics from Rung 1 through Rung 9 apply without modification. The container's processes appear in the host's `ps` output. Their `/proc/<pid>/` entries are readable from the host. You can `strace` them from the host. They are ordinary processes.
+A container is not a virtual machine. No hypervisor, no second kernel, no hardware virtualization. The container runtime calls `clone()` with a set of flags, and the result is a process (or small tree) running on the same kernel as everything else on the host. All process mechanics from Rungs 1 through 9 apply without modification. The container's processes appear in the host's `ps`. Their `/proc/<pid>/` entries are readable from the host. You can `strace` them from the host.
 
-Two kernel features make them feel isolated: **namespaces** and **cgroups**. Namespaces change what the process can *see*; cgroups change what it can *use*.
+Two kernel features make them feel isolated: **namespaces** change what the process can *see*; **cgroups** change what it can *use*.
+
+```mermaid
+graph TD
+    C["Container = ordinary process(es)"] --> NS["Namespaces — restrict what it SEES"]
+    C --> CG["cgroups — restrict what it USES"]
+    NS --> PID["PID ns: sees itself as PID 1 (Rung 7 signal/reaping contract)"]
+    NS --> MNT["Mount ns: own filesystem root"]
+    NS --> NET["Network ns: own interfaces, routes, sockets (Rung 8)"]
+    NS --> UTS["UTS ns: own hostname"]
+    NS --> USR["User ns: UID remapping"]
+    CG --> CPU["CPU quota → throttling (Rung 2)"]
+    CG --> MEM["Memory limit → OOM killer (Rung 3)"]
+```
+
+**A container is a plain process behind two kernel restraints — namespaces filter its view, cgroups cap its resources; there is no VM anywhere.**
 
 **Namespaces restrict what a process can see.**
 
-The kernel supports several namespace types. The ones you encounter most often in container debugging:
+The namespace types you encounter most in container debugging:
 
-- **PID namespace**: the process inside the container sees itself as PID 1. From outside the container, it has a different PID entirely. This is why your container's init process is "PID 1" from its own perspective — and why it must handle signal reaping correctly (Rung 7). If it does not reap orphaned child processes, they accumulate as zombies — but those zombies appear in the host's `ps` with real PIDs. The signal problem: inside a container, if PID 1 does not install a SIGTERM handler, the kernel will not deliver the default action (which is to terminate). Many "the container won't stop" bugs are exactly this: `docker stop` sends SIGTERM to PID 1 inside the container, PID 1 has no handler, nothing happens, Docker waits its grace period, then sends SIGKILL.
+- **PID namespace**: the process inside sees itself as PID 1; outside it has a different PID entirely. PID 1 must handle signal reaping correctly (Rung 7) — orphaned children it fails to reap accumulate as zombies, visible in the host's `ps` with real PIDs. The signal problem: the kernel does not apply default signal actions to PID 1, so if PID 1 installs no SIGTERM handler, `docker stop`'s SIGTERM does nothing; Docker waits out its grace period, then sends SIGKILL. Many "the container won't stop" bugs are exactly this.
 
-- **Mount namespace**: the container sees a different filesystem root (typically a layered overlay filesystem). From a debugging standpoint: paths that exist inside the container may not exist on the host at the same path. When `strace` shows an `ENOENT` on a path that looks valid, check whether you are tracing from host context and the path is container-relative.
+- **Mount namespace**: the container sees a different filesystem root (typically a layered overlay filesystem). Paths inside the container may not exist on the host at the same path. When `strace` shows `ENOENT` on a path that looks valid, check whether you are tracing from host context with a container-relative path.
 
-- **Network namespace**: the container has its own virtual network interfaces, its own routing table, its own socket namespace. From outside the container, the container's sockets appear in the host network stack via veth pairs. When you run `ss` or `netstat` on the host, you will not see the container's internal socket addresses unless you enter the container's network namespace (`nsenter -n -t <pid>`). This is why `lsof` on the host for a container PID shows socket fds but the addresses look like container-internal IPs (Rung 8).
+- **Network namespace**: the container has its own virtual interfaces, routing table, and socket namespace, connected to the host via veth pairs. `ss` or `netstat` on the host will not show the container's internal socket addresses unless you enter its network namespace (`nsenter -n -t <pid>`). This is why `lsof` on the host for a container PID shows socket fds whose addresses look like container-internal IPs (Rung 8).
 
-- **UTS namespace**: the container can have its own hostname, which is why `hostname` inside a container returns the container name rather than the host's hostname.
+- **UTS namespace**: its own hostname — `hostname` inside a container returns the container name.
 
-- **User namespace**: maps UIDs inside the container to different UIDs outside. A process that appears as root inside the container may be an unprivileged UID on the host — an important security property, and occasionally a source of confusion when file permissions look different from host vs. container.
+- **User namespace**: maps UIDs inside the container to different UIDs outside. Root inside may be an unprivileged UID on the host — an important security property, and a source of confusion when file permissions look different from host vs. container.
 
 **cgroups restrict what a process can use.**
 
-Control groups are a kernel mechanism for grouping processes and enforcing resource limits on the group collectively. Two limits matter most for container debugging:
+Control groups group processes and enforce resource limits on the group collectively. (The filenames below are cgroup v1; on cgroup-v2 hosts — the default on modern distros — the equivalents are `cpu.max` in place of `cpu.cfs_quota_us`/`cpu.cfs_period_us`, `memory.max` in place of `memory.limit_in_bytes`, `memory.events` for OOM counts, and `cpu.stat` reports `throttled_usec` instead of `throttled_time`. The mechanics are identical.) Two limits matter most:
 
-- **CPU cgroup (cpu.cfs_quota_us / cpu.cfs_period_us)**: the kernel will only let processes in this cgroup run for `quota` microseconds out of every `period` microseconds. A container configured with `--cpus 0.5` gets 50,000 µs of CPU time per 100,000 µs period — half a CPU. If your application needs a full CPU but the quota is 0.5, it will be **throttled**: the scheduler will let it run until the quota is exhausted, then suspend it until the next period, even if the host has idle CPUs. From inside the container, this looks like the application is running fine — wall-clock time is slow, but no errors appear. From `top` on the host, %CPU for the container's processes is capped. The confirming evidence is in `/sys/fs/cgroup/cpu/<cgroup>/cpu.stat`: the field `throttled_time` (in nanoseconds) is nonzero and growing. Many "my service is slow in production but fast in dev" bugs are CPU throttle caused by a too-conservative container CPU limit. This ties directly to Rung 2 — the scheduler is enforcing the quota limit, and the process spends time in the ready queue waiting for the next period even though a CPU is physically available.
+- **CPU cgroup (cpu.cfs_quota_us / cpu.cfs_period_us)**: processes in the cgroup may run for `quota` microseconds out of every `period` microseconds. `--cpus 0.5` means 50,000 µs per 100,000 µs period — half a CPU. If the application needs a full CPU, it is **throttled**: run until the quota is exhausted, then suspended until the next period, even if the host has idle CPUs. From inside the container everything looks fine — wall-clock time is slow, but no errors appear. Confirming evidence: `cpu.stat` shows throttled time nonzero and growing. Many "slow in production, fast in dev" bugs are CPU throttle from a too-conservative limit. This is Rung 2 — the scheduler enforcing the quota, the process waiting in the ready queue while a CPU sits physically available.
 
-- **Memory cgroup (memory.limit_in_bytes)**: the kernel tracks the total physical memory used by all processes in the cgroup. When usage reaches the limit, the kernel invokes the **OOM killer** targeting a process inside the cgroup to reclaim memory (Rung 3). The container runtime reports this as the container being killed. The confirming evidence is in `dmesg` on the host: a line containing "Out of memory: Kill process" with the container's cgroup path and the process name. `/sys/fs/cgroup/memory/<cgroup>/memory.oom_control` shows `oom_kill_disable` (0 = enabled) and `under_oom` (1 = currently under pressure). The key diagnostic question is: was the memory limit set too low, or is the application genuinely leaking? Those require different fixes. A too-low limit shows steady memory use that bumps against the ceiling; a leak shows RSS climbing without a ceiling having been set (or climbing faster than expected before the ceiling).
+- **Memory cgroup (memory.limit_in_bytes)**: the kernel tracks total physical memory used by all processes in the cgroup. At the limit, it invokes the **OOM killer** against a process inside the cgroup (Rung 3); the runtime reports the container as killed. Confirming evidence: `dmesg` on the host shows an out-of-memory kill line with the cgroup path and process name; on v1, `memory.oom_control` shows `oom_kill_disable` and `under_oom`. The key diagnostic question: was the limit set too low, or is the application genuinely leaking? A too-low limit shows steady memory use bumping the ceiling; a leak shows RSS climbing without bound.
 
 **Assembling the picture**
 
@@ -134,27 +151,46 @@ With namespaces and cgroups understood, every container-specific symptom resolve
 
 ### Spectrum: symptom → hypothesis → one tool → evidence → next
 
-The discipline is not a checklist you run linearly every time. It is a decision tree you navigate based on what the current measurement says. The shape is always:
+The discipline is not a checklist you run linearly every time. It is a decision tree you navigate based on what the current measurement says:
 
 1. Observe a symptom (high latency, OOM, crashes, fd exhaustion, CPU spike).
 2. Form a hypothesis: "I think this is X because Y."
-3. Choose the one measurement that would confirm or refute the hypothesis.
+3. Choose the one measurement that would confirm or refute it.
 4. Take the measurement.
-5. If confirmed, move to fix. If refuted, revise the hypothesis.
+5. Confirmed → move to fix. Refuted → revise the hypothesis.
 
-A concrete example. Your container-based HTTP service is returning HTTP 500s after running for about four hours. Your hypothesis tree:
+A concrete example. Your containerized HTTP service returns 500s after about four hours of uptime. Your hypothesis tree:
 
-- **Hypothesis A: fd exhaustion.** After four hours, maybe connections are not being closed and fds are leaking. Confirming measurement: `ls /proc/<pid>/fd | wc -l` vs `/proc/<pid>/limits`. If fd count is near the limit, A is confirmed. Fix: find the leaked fd type with `lsof -p`, trace it to the code path that opens without closing.
-- **Hypothesis B: OOM kill restarting the service.** The 500s could be a restart loop. Confirming measurement: `dmesg | grep -i oom` and check container restart count. If OOM lines appear near the times of the 500s, B is confirmed.
-- **Hypothesis C: heap leak causing swap pressure, slowing everything down.** Confirming measurement: `top` RSS column over time. If RSS is climbing linearly, C is plausible; add `/proc/<pid>/smaps` to confirm it is heap, not mapped files.
+- **Hypothesis A: fd exhaustion.** Connections not closed, fds leaking. Measurement: `ls /proc/<pid>/fd | wc -l` vs `/proc/<pid>/limits`. Near the limit → confirmed. Fix: find the leaked fd type with `lsof -p`, trace to the code path that opens without closing.
+- **Hypothesis B: OOM kill restarting the service.** The 500s are a restart loop. Measurement: `dmesg | grep -i oom` plus container restart count. OOM lines near the 500 timestamps → confirmed.
+- **Hypothesis C: heap leak causing swap pressure.** Measurement: `top` RSS over time. Climbing linearly → plausible; add `/proc/<pid>/smaps` to confirm it is heap, not mapped files.
 
-You do not run all three at once. You pick the most likely hypothesis, take the measurement, and iterate.
+You do not run all three at once. Pick the most likely, measure, iterate.
 
 ---
 
 ## The Workflow (copy this)
 
-This is the triage order for a misbehaving containerized service. Start at the top; branch based on what you find.
+This is the triage order for a misbehaving containerized service. Start at the top; branch on what you find.
+
+```mermaid
+flowchart TD
+    S1["1. Process running? docker ps / ps aux"] -->|crash-looping| S6
+    S1 -->|running| S2["2. Vitals: top, /proc/pid/status"]
+    S2 -->|"%CPU high"| S7["7. CPU throttle check: cpu.stat"]
+    S2 -->|"RSS large/growing"| S5["5. Memory detail: smaps"]
+    S2 -->|"state D"| S8["8. Blocked syscall: strace -c, iostat"]
+    S2 -->|"state Z"| PZ["Investigate parent: pstree"]
+    S2 -->|"nothing obvious"| S3["3. Load/swap: uptime, vmstat, free"]
+    S3 --> S4["4. fd count vs limit"]
+    S5 --> S6["6. OOM / cgroup memory check: dmesg, memory usage vs limit"]
+    S4 -->|"near limit"| FIX["Identify leak, fix, verify"]
+    S6 --> FIX
+    S7 --> FIX
+    S8 --> FIX
+```
+
+**Vitals first, then branch: the state letter and RSS/CPU readings from Step 2 decide which deep-dive step you run — you never run them all.**
 
 **Step 1: Establish the process is still running and get its PID.**
 
@@ -193,13 +229,13 @@ Load >> CPU count with low CPU utilization → run-queue congestion, probably I/
 **Step 4: File descriptors.**
 
 ```
-ls /proc/<pid>/fd | wc -l          # current fd count
+ls /proc/<pid>/fd | wc -l           # current fd count
 cat /proc/<pid>/limits | grep files # hard/soft limit
-lsof -p <pid> | head -40           # sample of what's open
-lsof -p <pid> | grep -c socket     # how many are sockets
+lsof -p <pid> | head -40            # sample of what's open
+lsof -p <pid> | awk '$5 ~ /IPv4|IPv6|unix|sock/' | wc -l  # how many are sockets
 ```
 
-If fd count > 80% of limit: imminent EMFILE. Identify the fd type leaking from `lsof` output and trace to the code path.
+If fd count > 80% of limit: imminent EMFILE. Identify the leaking fd type from `lsof` output and trace to the code path.
 
 **Step 5: Memory detail (if RSS is suspicious).**
 
@@ -208,7 +244,7 @@ cat /proc/<pid>/smaps | grep -E "^(Size|Rss|Pss|Private_Dirty)" | \
   awk '{sum[$1]+=$2} END {for(k in sum) print k, sum[k]}' 
 ```
 
-Compare Private_Dirty (pages this process owns and has modified — the true cost) to RSS. A Private_Dirty RSS that is climbing is genuine heap allocation. High Pss from shared libraries is normal.
+Compare Private_Dirty (pages this process owns and has modified — the true cost) to RSS. Climbing Private_Dirty is genuine heap allocation. High Pss from shared libraries is normal.
 
 **Step 6: OOM / cgroup memory check.**
 
@@ -216,50 +252,49 @@ Compare Private_Dirty (pages this process owns and has modified — the true cos
 dmesg | grep -i "oom\|kill" | tail -20
 # find the container's cgroup path:
 cat /proc/<pid>/cgroup
-# read the memory stats:
+# read the memory stats (cgroup v1 shown; on v2 use memory.current / memory.max / memory.events):
 cat /sys/fs/cgroup/memory/<path>/memory.usage_in_bytes
 cat /sys/fs/cgroup/memory/<path>/memory.limit_in_bytes
 cat /sys/fs/cgroup/memory/<path>/memory.oom_control
 ```
 
-If `usage_in_bytes` is close to `limit_in_bytes`: the container is at its ceiling. If `dmesg` shows OOM lines: the kernel killed a process inside this cgroup. Decision: is the limit too low, or is the application leaking? Compare against Step 5 trend.
+If usage is close to the limit: the container is at its ceiling. If `dmesg` shows OOM lines: the kernel killed a process inside this cgroup. Decision: is the limit too low, or is the application leaking? Compare against the Step 5 trend.
 
 **Step 7: CPU throttle check.**
 
 ```
+# cgroup v1 shown; on v2 read cpu.max and look for throttled_usec in cpu.stat
 cat /sys/fs/cgroup/cpu/<path>/cpu.stat
 # look for throttled_time; if nonzero and growing, the container is CPU-throttled
 cat /sys/fs/cgroup/cpu/<path>/cpu.cfs_quota_us
 cat /sys/fs/cgroup/cpu/<path>/cpu.cfs_period_us
 ```
 
-Throttled with a tight quota on an idle host → raise CPU limit, or optimize the application. Throttled because the process is genuinely compute-heavy and the quota is correct → optimize the application or buy capacity.
+Throttled with a tight quota on an idle host → raise the CPU limit, or optimize the application. Throttled because the process is genuinely compute-heavy and the quota is correct → optimize or buy capacity.
 
 **Step 8: Blocked syscall investigation (only if `D` state or very high iowait).**
 
 ```
 # Brief attach — do not leave strace running on a production process
-strace -p <pid> -T -e trace=file,network -c &
-STRACE_PID=$!
-sleep 5
-kill $STRACE_PID
-# Review the count table for slow syscalls
+timeout 5 strace -p <pid> -c -e trace=file,network
+# Review the count table for syscalls with high total time;
+# for per-call wall times, a short run with -T instead of -c shows each slow call
 ```
 
-A `read()` or `write()` call with multi-second wall time is the uninterruptible sleep reason. Identify the file descriptor (the first argument to `read()`/`write()`) and cross-reference with `lsof -p <pid>` to find what file or socket it maps to.
+A `read()` or `write()` with multi-second wall time is the uninterruptible-sleep reason. Identify the file descriptor (first argument to `read()`/`write()`) and cross-reference with `lsof -p <pid>` to find the file or socket it maps to.
 
 **Step 9: Signal and lifecycle check (if the service won't start, stop, or keeps restarting).**
 
 ```
 # Is PID 1 inside the container a shell? (won't forward signals)
 docker inspect <name> --format '{{.Config.Entrypoint}}'
-# Does it handle SIGTERM?
-strace -p <pid> -e signal -e trace=signal
+# Does it handle SIGTERM? Watch for signal delivery:
+strace -p <pid> -e trace=signal
 # Check restart count and exit codes
 docker inspect <name> --format '{{.RestartCount}} {{.State.ExitCode}}'
 ```
 
-Exit code 137 = killed by signal 9 (SIGKILL), typically OOM. Exit code 143 = killed by signal 15 (SIGTERM), a clean shutdown. Exit code 1 or other small numbers = the application exited itself, check application logs.
+Exit code 137 = killed by signal 9 (SIGKILL), typically OOM. Exit code 143 = killed by signal 15 (SIGTERM), a clean shutdown. Exit code 1 or other small numbers = the application exited itself; check application logs.
 
 ---
 
@@ -316,25 +351,27 @@ The diagnostic runbook is a table you fill in during an incident. Copy this temp
 ## Pitfalls
 
 **Pitfall 1: Jumping to a fix before forming a hypothesis.**
-The tell: you attach strace or restart the process before you have checked `top` or `/proc`. This is the intern ordering the CT scan before taking a pulse. It is dangerous in production (strace slows hot processes) and it wastes time by generating data you are not ready to interpret. Fix: always state the hypothesis in one sentence before picking a tool. If you cannot state a hypothesis, go to Step 2 of the workflow — vitals first.
+The tell: you attach strace or restart the process before checking `top` or `/proc`. This is the intern ordering the CT scan before taking a pulse — dangerous in production (strace slows hot processes) and wasteful, generating data you are not ready to interpret. Fix: state the hypothesis in one sentence before picking a tool. If you cannot, go to Step 2 of the workflow — vitals first.
 
 **Pitfall 2: Reading "high memory" without distinguishing RSS from VSZ from cache.**
-The tell: you see a large number in `top` and conclude "memory leak," then spend an hour chasing phantom allocations. In reality, VSZ includes all mapped but untouched pages; RSS includes file-backed pages the kernel will reclaim if needed; only Private_Dirty in `/proc/<pid>/smaps` is genuinely owned and modified by the process. Fix: always look at RSS, then smaps Private_Dirty. If Private_Dirty is small and RSS is large, most of the RSS is shared library pages or page-cache-backed mappings — not a leak.
+The tell: a large number in `top`, a "memory leak" conclusion, an hour chasing phantom allocations. VSZ includes all mapped but untouched pages; RSS includes file-backed pages the kernel will reclaim if needed; only Private_Dirty in `/proc/<pid>/smaps` is genuinely owned and modified by the process. Fix: RSS first, then smaps Private_Dirty. If Private_Dirty is small and RSS is large, most of the RSS is shared-library pages or page-cache-backed mappings — not a leak.
+
+> **Common misconception:** "VIRT/VSZ is how much memory the process is using." VSZ is address-space reservation, not consumption — a process can map a 10 GB file and cost almost no physical RAM. Leaks are diagnosed from RSS trend and Private_Dirty, never from VSZ.
 
 **Pitfall 3: Blaming the application for a cgroup limit.**
-The tell: you see an OOM kill or CPU slowness and immediately start profiling the application, adding caches, and rewriting hot paths. After a day of work, the behavior is identical. The actual cause: the cgroup memory limit was set to 256 MB and the application legitimately needs 400 MB; or the CPU quota was 0.2 cores and the service needs 0.8. Fix: check `memory.limit_in_bytes` vs `memory.usage_in_bytes` and `cpu.stat` throttled_time before you touch the application code. If the limit is the constraint, adjust the limit first and see if the symptom disappears.
+The tell: an OOM kill or CPU slowness sends you straight into profiling, caching, and rewriting hot paths — and after a day of work the behavior is identical. The actual cause: the memory limit was 256 MB and the application legitimately needs 400 MB, or the CPU quota was 0.2 cores and the service needs 0.8. Fix: check memory usage vs. limit and `cpu.stat` throttled time before touching application code. If the limit is the constraint, adjust it first and see if the symptom disappears.
 
 **Pitfall 4: Leaving strace attached to a hot production process.**
-The tell: you attach `strace -p <pid>` to diagnose slow syscalls, and suddenly the process goes from slow to completely unresponsive, timeouts cascade, and downstream services start failing. strace intercepts every syscall by suspending the process to deliver the ptrace event to the tracer. On a process making hundreds of thousands of syscalls per second, this is lethal. Fix: use `strace -c` for count-only mode (lower overhead, aggregated output), use `-e trace=` to restrict to only the syscall family you care about, and detach after a few seconds. Better yet, in production, prefer eBPF-based tracing tools (bpftrace, bcc) which have far lower overhead. If you must use strace, do it on a staging replica first.
+The tell: you attach `strace -p <pid>` and the process goes from slow to unresponsive; timeouts cascade, downstream services fail. strace intercepts every syscall by suspending the process to deliver the ptrace event to the tracer — lethal on a process making hundreds of thousands of syscalls per second. Fix: use `-c` count mode, restrict with `-e trace=`, detach after a few seconds. Better: prefer eBPF-based tracing (bpftrace, bcc), which has far lower overhead. If you must strace, do it on a staging replica first.
 
 **Pitfall 5: Assuming a container is a VM and looking for the wrong things.**
-The tell: you SSH into the container expecting a separate process table, a separate kernel, separate hardware drivers. When you run `ps` inside the container and see only a few processes, you assume the rest are "hidden" or "in the VM." You look for disk partitions, network adapters, kernel logs — things that map to the host, not the namespace. Fix: internalize that a container is a process view restriction, not hardware emulation. The kernel is shared. `/proc` inside the container is a filtered view of the host's `/proc`. Host-level tools (`dmesg`, `iostat`, `/sys/fs/cgroup`) are always available from the host for any container PID.
+The tell: you SSH into the container expecting a separate process table, kernel, and hardware drivers; when `ps` shows only a few processes you assume the rest are "hidden in the VM," and you go hunting for disk partitions and kernel logs that belong to the host. Fix: internalize that a container is a process-view restriction, not hardware emulation. The kernel is shared. `/proc` inside the container is a filtered view of the host's `/proc`. Host-level tools (`dmesg`, `iostat`, `/sys/fs/cgroup`) are always available from the host for any container PID.
 
 **Pitfall 6: Dismissing uninterruptible sleep as "just slow."**
-The tell: `ps` shows several of your service's threads in `D` state. You note it, think "storage must be slow today," and move on to look for application-level bugs. Meanwhile, the `D`-state count climbs and the service degrades into complete unresponsiveness. Uninterruptible sleep is the OS telling you a thread is blocked inside a kernel call waiting for hardware — disk, NFS, a FUSE filesystem — to respond. If threads accumulate in `D` state, the backing storage is stalled. No amount of application optimization fixes a stalled NFS mount. Fix: when you see `D` state, immediately run `iostat -x 1` to see per-device wait times, check `/proc/<pid>/wchan` to see which kernel function the thread is waiting in, and investigate the storage layer before the application layer.
+The tell: several service threads in `D` state; you think "storage must be slow today" and go looking for application bugs while the `D` count climbs and the service degrades into unresponsiveness. Uninterruptible sleep means a thread is blocked inside a kernel call waiting for hardware — disk, NFS, a FUSE filesystem. No amount of application optimization fixes a stalled NFS mount. Fix: on `D` state, immediately run `iostat -x 1` for per-device wait times, check `/proc/<pid>/wchan` for the kernel function the thread waits in, and investigate the storage layer before the application layer.
 
 **Pitfall 7: Forgetting the PID 1 signal reaping contract.**
-The tell: your container runs a wrapper script (e.g., a shell script that sets environment variables and then calls the application binary). `docker stop` takes the full grace period (default 10 seconds) before force-killing with SIGKILL every time. You accept this as slow-but-expected. It is not — it means the application is not doing a graceful shutdown, which means it may not be flushing buffers, closing connections cleanly, or draining in-flight requests. The cause is the shell script is PID 1; it receives SIGTERM but does not forward it to the child application process. Fix: use `exec` as the last line of your entrypoint script (`exec myapp "$@"`), which replaces the shell with the application process so the application becomes PID 1 and receives signals directly. Alternatively, use a proper init designed for containers (tini, dumb-init) that handles both signal forwarding and zombie reaping.
+The tell: your container runs a wrapper shell script; `docker stop` takes the full grace period (default 10 seconds) then force-kills every time, and you accept this as slow-but-expected. It is not — the application never gets a graceful shutdown, so it may not flush buffers, close connections, or drain in-flight requests. The cause: the shell script is PID 1; it receives SIGTERM but does not forward it to the child. Fix: `exec` as the last line of the entrypoint (`exec myapp "$@"`) so the application replaces the shell and becomes PID 1, receiving signals directly. Or use a container-purpose init (tini, dumb-init) that handles both signal forwarding and zombie reaping.
 
 ---
 
@@ -395,25 +432,60 @@ The tell: your container runs a wrapper script (e.g., a shell script that sets e
 ## Going deeper
 
 **Read:**
-- *The Linux Programming Interface* by Michael Kerrisk — the definitive reference for everything from Rung 1 through Rung 9. Chapters on namespaces and cgroups are in later editions and online supplements. Reading the chapters on `/proc` and signals pays immediate dividends.
-- *Systems Performance* by Brendan Gregg — the companion to this guide for a live-system analysis. Gregg's USE method (Utilization, Saturation, Errors for every resource) is the clinical hypothesis-formation framework systematized.
-- The Linux kernel's own documentation at `kernel.org/doc/html/latest/` for cgroups v2, namespaces, and the OOM killer. These are dense but authoritative — read the overview sections, not the full reference, until you need to go deeper.
+- *The Linux Programming Interface* by Michael Kerrisk — the definitive reference for everything from Rung 1 through Rung 9. The chapters on `/proc` and signals pay immediate dividends.
+- *Systems Performance* by Brendan Gregg — the companion to this guide for live-system analysis. Gregg's USE method (Utilization, Saturation, Errors for every resource) is the clinical hypothesis-formation framework systematized.
+- The Linux kernel's own documentation at `kernel.org/doc/html/latest/` for cgroups v2, namespaces, and the OOM killer. Dense but authoritative — read the overview sections until you need more.
 - The `proc(5)` and `cgroups(7)` man pages are underrated and freely available. `man 7 cgroups` explains the v1/v2 split, quota mechanics, and memory accounting clearly.
 
 **Practice:**
-- Build the runbook habit by running it on a healthy service first. What does normal look like? RSS stable, throttled_time zero, fd count well below limit, no `D`-state processes, load below CPU count. Recording the baseline makes anomalies obvious.
-- Deliberately induce each failure mode in a test container: write a program that leaks memory (`malloc` in a loop without `free`) and watch OOM kill it; write one that opens fds without closing them and watch EMFILE appear; set a tight CPU quota and watch throttled_time climb while the host CPU idles. Seeing the confirming evidence for a failure you caused builds the pattern recognition you need to recognize it when you did not cause it.
-- Learn `perf stat -p <pid>` and `perf top` for CPU-bound investigation. Once you have confirmed a process is CPU-bound via `top`, perf tells you which functions are consuming the cycles — bridging from OS-level diagnosis into application-level optimization.
-- Explore eBPF-based tooling (bpftrace scripts, bcc tools like `opensnoop`, `biolatency`, `tcpconnect`). These provide strace-level visibility with production-safe overhead because they run in the kernel with a verifier that ensures safety. This is the direction the field is moving.
+- Run the runbook on a healthy service first. What does normal look like? RSS stable, throttled time zero, fd count well below limit, no `D`-state processes, load below CPU count. Recording the baseline makes anomalies obvious.
+- Deliberately induce each failure mode in a test container: a program that `malloc`s in a loop without `free` and gets OOM-killed; one that opens fds without closing until EMFILE; a tight CPU quota with throttled time climbing while the host idles. Seeing the confirming evidence for a failure you caused builds the pattern recognition to spot one you didn't.
+- Learn `perf stat -p <pid>` and `perf top` for CPU-bound investigation. Once `top` confirms CPU-bound, perf tells you which functions consume the cycles — bridging OS-level diagnosis into application-level optimization.
+- Explore eBPF-based tooling (bpftrace scripts, bcc tools like `opensnoop`, `biolatency`, `tcpconnect`). These give strace-level visibility with production-safe overhead because they run in the kernel behind a safety verifier. This is the direction the field is moving.
 
 **The observability gap: instrument before the incident.**
 
-Everything in this lesson is reactive — it assumes the service is already misbehaving and you are reading the machine to find out why. The master-level insight is that the best time to run this runbook is when the system is healthy, to establish baselines and embed the instruments that will make the next incident shorter.
+Everything in this lesson is reactive — the service is already misbehaving and you are reading the machine to find out why. The master-level insight: run this runbook while the system is healthy, to establish baselines and embed the instruments that make the next incident shorter.
 
-Concretely: expose an application metric for heap allocation rate (Rung 4), current fd count (Rung 5), and a custom counter for each significant syscall failure (Rung 6). Write those to your metrics system and set alerts at thresholds below the failure point — alert when fd count exceeds 80% of the limit, not 100%. Add a health endpoint that reports whether the event loop is responsive (Rung 9). In a containerized environment, set memory and CPU limits with enough headroom to distinguish "limit is too tight" from "application is leaking" — if you set the limit at exactly the expected peak, every peak looks like an emergency.
+Concretely: expose an application metric for heap allocation rate (Rung 4), current fd count (Rung 5), and a counter for each significant syscall failure (Rung 6). Alert below the failure point — fd count at 80% of the limit, not 100%. Add a health endpoint that reports whether the event loop is responsive (Rung 9). Set container memory and CPU limits with enough headroom to distinguish "limit is too tight" from "application is leaking" — a limit set at exactly the expected peak makes every peak look like an emergency.
 
-The physician who arrives before the patient deteriorates can order the CT scan calmly and read it thoroughly. The physician who arrives after cardiac arrest is doing reactive diagnostics under pressure. The tools and the ladder are the same either way — but the outcome is not.
+The physician who arrives before the patient deteriorates orders the CT scan calmly and reads it thoroughly. The physician who arrives after cardiac arrest is doing reactive diagnostics under pressure. The tools and the ladder are the same either way — the outcome is not.
 
 **Bridge to the full picture:**
 
-This capstone lesson depends on all nine rungs, and each one is still live in production systems. Rung 1 every time you read a process tree. Rung 2 every time you read load average or CPU%. Rung 3 every time RSS climbs. Rung 4 every time you trace a leak to a heap allocation path. Rung 5 every time fd count approaches RLIMIT_NOFILE. Rung 6 every time strace reveals the true failure at the syscall boundary. Rung 7 every time a container won't stop or a zombie appears. Rung 8 every time a socket or pipe is the stuck resource. Rung 9 every time an event loop's latency spikes because something blocked the thread. The ladder is not a history you climbed and left behind — it is the living vocabulary of the system you are reading.
+This capstone depends on all nine rungs, and each is live in production. Rung 1 every time you read a process tree. Rung 2 in every load average and CPU%. Rung 3 every time RSS climbs. Rung 4 when a leak traces to a heap allocation path. Rung 5 when fd count approaches RLIMIT_NOFILE. Rung 6 when strace reveals the true failure at the syscall boundary. Rung 7 when a container won't stop or a zombie appears. Rung 8 when a socket or pipe is the stuck resource. Rung 9 when an event loop's latency spikes because something blocked the thread. The ladder is not a history you climbed and left behind — it is the living vocabulary of the system you are reading.
+
+---
+
+## Check yourself
+
+1. A container's process shows VIRT of 12 GB but RSS of 300 MB. Is this a memory leak? What single file would you read to be sure, and which field in it?
+2. `docker stop` on your service always takes the full 10-second grace period before the container dies. Walk the causal chain from entrypoint to SIGKILL, and give the one-line fix.
+3. Your service is slow in production but the host's CPUs are mostly idle. Which cgroup file confirms the diagnosis, and what do you look for in it?
+4. `ps` shows five of your threads in `D` state. Why won't SIGKILL clear them immediately, and what two commands do you run next?
+5. A container exits with code 137. What does 137 decompose into, what is the usual cause, and where is the confirming evidence on the host?
+
+<details><summary>Answers</summary>
+
+1. Probably not — VIRT/VSZ is address-space reservation (e.g., a large mmap'd file), not physical memory. Read `/proc/<pid>/smaps` and look at Private_Dirty: if it is small and stable, the process does not own the memory; a leak shows Private_Dirty (and RSS) climbing over time.
+2. The entrypoint is a shell script, so the shell is PID 1 inside the PID namespace. `docker stop` sends SIGTERM to PID 1; the shell neither handles nor forwards it (and the kernel does not apply default signal actions to PID 1), so nothing happens. Docker waits the grace period, then sends SIGKILL. Fix: make the app PID 1 with `exec myapp "$@"` as the script's last line, or use tini/dumb-init.
+3. The container's `cpu.stat` (under `/sys/fs/cgroup/...`): throttled time (`throttled_time` on v1, `throttled_usec` on v2) nonzero and growing confirms CPU-quota throttling — the scheduler suspends the process each period once the quota is spent, even with idle host CPUs. Fix by raising the quota or optimizing.
+4. `D` is uninterruptible sleep: the thread is blocked inside a kernel syscall waiting on hardware (disk/NFS/FUSE); SIGKILL queues but cannot be acted on until the kernel operation returns. Next: `iostat -x 1` for per-device wait times, and `/proc/<pid>/wchan` to see which kernel function the thread is parked in — then investigate the storage layer.
+5. 137 = 128 + 9, i.e., killed by SIGKILL. The usual cause is the OOM killer firing because the cgroup memory limit was hit. Confirming evidence: `dmesg` on the host shows the OOM-kill line with the cgroup path; compare memory usage vs. limit to decide "limit too low" vs. "application leaking."
+
+</details>
+
+---
+
+## TL;DR
+
+- Debug like an ER physician: hypothesis first, then the one measurement that confirms or kills it — never all the tests at once.
+- Every tool is a window into a rung: `top`/load → scheduler (R2), RSS/smaps → memory (R3-4), `lsof`/`/proc/<pid>/fd` → descriptors (R5), `strace` → syscall boundary (R6), state letters + `pstree` → lifecycle/signals (R7).
+- Distinguish memory numbers: VSZ = reservation, RSS = resident, Private_Dirty = truly owned. Only a climbing RSS/Private_Dirty trend means a leak.
+- Load average is run-queue depth plus `D`-state sleepers, not CPU utilization; high load + low CPU% means blocked processes, usually I/O.
+- A container is an ordinary process: namespaces restrict what it sees, cgroups restrict what it uses. No VM, no second kernel — host tools work on container PIDs.
+- Exit 137 = SIGKILL (usually cgroup OOM; confirm in `dmesg`). Exit 143 = SIGTERM. Slow-but-idle host = CPU throttle; confirm via throttled time in `cpu.stat`.
+- Before profiling the app, check the cage: memory usage vs. limit and throttled time. A wrong limit mimics an application bug.
+- `D` state = stalled kernel I/O; SIGKILL can't clear it. Check `iostat -x` and `wchan`, not application code.
+- PID 1 gets no default signal actions: use `exec` in entrypoints or tini/dumb-init so SIGTERM reaches the app and zombies get reaped.
+- Instrument while healthy: baseline the runbook, alert at 80% of limits, keep headroom so "limit too tight" and "app leaking" are distinguishable.

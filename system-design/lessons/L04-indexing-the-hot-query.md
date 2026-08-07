@@ -8,17 +8,13 @@
 
 ## Intuition
 
-Imagine a thick textbook — say, a 900-page guide to distributed systems. You want to find every page that discusses "consistent hashing." You have two options.
+Imagine a 900-page textbook. You want every page that discusses "consistent hashing." Option A: read every page from 1 to 900, flagging occurrences. That is a full table scan — it works, and its cost doubles when the book doubles. Option B: flip to the index at the back — "consistent hashing — pp. 312, 447, 601, 788" — and jump straight there.
 
-Option A: start at page 1 and read every single page until you reach page 900, flagging each occurrence as you go. That is a full table scan. It works. It is also exhausting, and its cost grows in direct proportion to the book's length. Double the book, double the work.
+That back-of-book index is not magic. Someone had to build it, sorting every meaningful term alphabetically, and it takes up real pages at the back. And if a term appears on nearly every page (like "database"), its index entry is barely helpful — you almost have to read the whole book anyway.
 
-Option B: flip to the index at the back. You find "consistent hashing — pp. 312, 447, 601, 788." Four page numbers. You go straight to those pages. Done.
+A database index is exactly this, maintained automatically. Declare an index on the `short_code` column of the `links` table and the engine builds a separate sorted structure — typically a B-tree — mapping short_code values to row locations on disk. From then on, every lookup by `short_code` jumps directly to the right place. And from then on, every insert or update to `links` must also update that structure, because the index must stay accurate.
 
-That back-of-book index is not magic. Someone had to build it — likely the publisher's production team, going through the entire manuscript and recording every meaningful term alongside its page numbers, then sorting those terms alphabetically so you can find "consistent" faster than if the entries were in random order. The index took real work to produce and it takes up real pages at the back. If a term appears on nearly every page (like "database") the index entry for it is barely helpful; you almost have to read the whole book anyway.
-
-A database index is exactly this, maintained automatically. When you tell the database "I want an index on the `short_code` column of the `links` table," the engine builds a separate sorted structure — typically a B-tree — that maps short_code values to the physical location of their rows on disk. From that moment forward, every lookup by `short_code` jumps directly to the right location rather than scanning the entire table. And from that moment forward, every insert or update to the `links` table also has to update that sorted structure, because the index must stay accurate.
-
-The lesson that follows is about developing the discipline to add exactly the right indexes — no more, no fewer — and to speak clearly about what each one costs.
+This lesson is about adding exactly the right indexes — no more, no fewer — and speaking clearly about what each one costs.
 
 ---
 
@@ -26,97 +22,126 @@ The lesson that follows is about developing the discipline to add exactly the ri
 
 ### Full scan vs index lookup — O(n) to O(log n)
 
-Suppose your URL shortener has grown to ten million rows in the `links` table. A redirect request arrives for the short code `x7q2r`. The query is:
+Your URL shortener has grown to ten million rows in `links`. A redirect request arrives for short code `x7q2r`:
 
 ```
 SELECT long_url FROM links WHERE short_code = 'x7q2r';
 ```
 
-Without an index, the database engine has no idea where `x7q2r` lives. It must start at the first row, check whether `short_code` equals `x7q2r`, move to the second row, check again, and so on. In the worst case — the row is near the end, or doesn't exist — it reads all ten million rows. This is O(n): the work scales linearly with the number of rows. At ten million rows you might measure this in hundreds of milliseconds, sometimes seconds, depending on disk speed and row size. At one hundred million rows it is roughly ten times worse.
+Without an index, the engine has no idea where `x7q2r` lives. It checks row one, then row two, and so on. In the worst case — the row is near the end, or doesn't exist — it reads all ten million rows. This is O(n): work scales linearly with row count. At ten million rows that is typically hundreds of milliseconds to seconds, depending on disk speed and row size; at one hundred million rows, roughly ten times worse.
 
-With a B-tree index on `short_code`, the same query follows a tree path. A B-tree is a balanced sorted tree of fixed-size nodes. Each node holds a sorted list of key values and pointers — either to child nodes or, at the leaves, to the actual table rows. The tree stays balanced as rows are inserted, so its depth is always proportional to the logarithm (base ~100 for a wide B-tree node) of the row count. Ten million rows means a tree roughly four or five levels deep. The engine descends from root to the right leaf in four or five node reads, arrives at the matching leaf entry, and follows the pointer to the row. Four or five disk reads instead of ten million. This is O(log n): the work grows only as the logarithm of the data size, which means doubling the dataset adds roughly one more node read to the path.
+With a B-tree index on `short_code`, the same query follows a tree path. A B-tree is a balanced tree of wide, fixed-size nodes: each node holds a sorted list of keys and pointers — to child nodes, or at the leaves, to table rows. Because each node fans out to on the order of a hundred children or more, ten million rows means a tree only about four levels deep. The engine descends root-to-leaf in a handful of node reads and follows the pointer to the row. A few reads instead of ten million. This is O(log n): doubling the dataset adds roughly one comparison to the path.
 
-The practical effect is dramatic. A query that costs hundreds of milliseconds without an index typically costs single-digit milliseconds with one, often sub-millisecond if the index fits in memory. That is why the query planner — the part of the database engine that decides how to execute each query — will choose an index scan over a full table scan whenever it estimates that the index is selective enough to be worth using.
+```mermaid
+graph TD
+    Q["Query: WHERE short_code = 'x7q2r'"] --> R[Root node<br/>separator keys]
+    R --> I[Internal node<br/>narrows the range]
+    I --> L["Leaf node<br/>(x7q2r → row pointer)"]
+    L --> ROW[Table row<br/>long_url]
+    Q -. "without index" .-> S[Scan row 1, row 2, ...<br/>up to 10,000,000 rows]
+    S -.-> ROW
+```
+
+**A B-tree descent reaches the row in ~4 node reads; a full scan may read all ten million rows to find the same one.**
+
+The practical effect: a query costing hundreds of milliseconds without an index typically costs single-digit milliseconds with one — often sub-millisecond if the index is in memory. That is why the query planner — the part of the engine that decides how to execute each query — chooses an index scan over a full scan whenever it estimates the index is selective enough to be worth it.
 
 ### What an index actually is — a sorted side structure
 
-A B-tree index is a physical object stored separately from the table itself. It occupies its own pages on disk. Each leaf node in the tree contains a batch of (key, row-pointer) pairs in sorted key order. Non-leaf nodes contain separator keys and pointers to child nodes. The whole structure stays balanced automatically as the engine inserts and deletes rows — this is the "B" in B-tree (balanced), not "binary."
+A B-tree index is a physical object stored separately from the table, occupying its own pages on disk. Leaf nodes hold (key, row-pointer) pairs in sorted key order; internal nodes hold separator keys and child pointers. The structure rebalances itself automatically as rows are inserted and deleted. (The "B" does not stand for "binary" — B-tree nodes are wide, holding many keys each — and its inventors never officially said what it stands for; "balanced" is a common reading.)
 
-A hash index is a different structure: a hash table mapping key → row-pointer. Lookups by exact equality are O(1) on average — even faster than B-tree for a point lookup. But hash indexes cannot support range queries (`WHERE created_at > '2024-01-01'`), prefix matches, or sorting, because hashing destroys the order of keys. B-trees handle all of those. Most general-purpose relational databases default to B-tree for this reason; hash indexes appear in certain specific engines or as an explicit option for narrow workloads.
+A hash index is a different structure: a hash table mapping key → row-pointer. Exact-equality lookups are O(1) on average — faster than a B-tree for a point lookup. But hash indexes cannot support range queries (`WHERE created_at > '2024-01-01'`), prefix matches, or sorting, because hashing destroys key order. B-trees handle all of those, which is why general-purpose relational databases default to B-tree; hash indexes appear as an explicit option for narrow workloads.
 
-Both structures share the same fundamental property: they are sorted (or hash-bucketed) side structures that point at rows in the main table. They are not copies of the rows themselves — they are a fast navigation layer on top of the rows.
+> **Common misconception:** "Hash lookups are O(1), so a hash index is strictly better for my lookup query." O(1) equality is real, but the moment your access pattern grows a range filter, a prefix match, or an ORDER BY, the hash index is useless for it. B-tree is the default because access patterns evolve.
+
+Both structures share the same fundamental property: they are side structures that point at rows in the main table — a fast navigation layer, not a copy of the rows.
 
 ### Primary vs secondary indexes
 
-Every table has a primary key, and the database automatically maintains an index on that primary key. In most relational engines, the primary key index is special: it is the clustered index, meaning the table rows are physically stored in primary key order. Looking up a row by its primary key is as fast as it gets — you navigate the tree and arrive directly at the row data.
+Every table (in practice) has a primary key, and the database automatically maintains an index on it. In some major engines — MySQL's InnoDB, SQL Server by default — the primary key index is the clustered index: table rows are physically stored in primary key order, so a primary-key lookup lands directly on the row data. In others — PostgreSQL, Oracle by default — tables are heaps, and the primary key index is just an ordinary (if automatic) index pointing into the heap.
 
-A secondary index is any index you add beyond the primary key. Secondary indexes are non-clustered by default: the leaf nodes of the secondary index tree hold the key value plus the primary key value of the matching row. To get the full row, the engine does two lookups: first the secondary index to find the primary key, then the primary key index (or heap) to fetch the row data. This double lookup is called a key lookup or bookmark lookup, and it is part of the overhead you accept when using a secondary index.
+A secondary index is any index you add beyond the primary key. Its leaf entries hold the indexed key plus a pointer to the row — in clustered-table engines, the primary key value; in heap engines, a direct row location. When the pointer is a primary key, fetching the full row takes two lookups: the secondary index to find the primary key, then the primary key index to fetch the row. This double lookup is called a key lookup or bookmark lookup, and it is part of the overhead of a secondary index.
 
-The distinction matters practically: if your query only needs columns that are all present in the index itself — called a covering index — the engine never has to go back to the table rows at all. A covering index on `(short_code, long_url)` for the redirect query means the engine finds the leaf entry, reads `long_url` directly off the index leaf, and returns. Zero extra lookups. This is one of the most powerful tuning moves available, and it is worth knowing about even if you do not apply it in every situation.
+The distinction matters practically: if your query only needs columns that are all present in the index itself — a covering index — the engine never touches the table rows at all. A covering index on `(short_code, long_url)` lets the redirect query read `long_url` straight off the index leaf. Zero extra lookups. This is one of the most powerful tuning moves available.
+
+> **Common misconception:** "The table has a primary key, so it's indexed — my query will be fast." The primary key index accelerates lookups *by the primary key column only*. `WHERE short_code = ?` gains nothing from an index on `id`. Every filtered column needs its own index to avoid a scan.
 
 ### The cost — write amplification and storage overhead
 
-No index is free. There are two costs that are always real and always present.
+No index is free. Two costs are always real.
 
-**Write amplification.** Every time a row is inserted, updated, or deleted, the engine must update every index that covers columns touched by that change. If you insert a new short link, the engine writes the row to the table and also writes a new entry into the `short_code` B-tree, maintaining its sorted order. If that insertion causes a node split (the node is full), a tree restructuring happens. The more indexes on a table, the more work every write does. A table with ten indexes pays ten times the write overhead of a table with one index. In a write-heavy workload, this overhead is not theoretical — it shows up as reduced write throughput and increased latency on inserts and updates.
+**Write amplification.** Every insert, update, or delete must also update every index covering the touched columns. Insert a new short link and the engine writes the row *and* a new entry into the `short_code` B-tree, maintaining sorted order — occasionally splitting a full node. Ten indexes on a table means up to ten times the write overhead of one. In a write-heavy workload this shows up directly as reduced write throughput and higher insert/update latency.
 
-**Storage overhead.** An index occupies disk space proportional to the number of rows and the size of the indexed key. A single B-tree index on a 64-bit integer key over ten million rows might occupy a few hundred megabytes. A compound index over a wide string column over a billion rows can occupy gigabytes. For a database already under storage pressure, this matters. For in-memory databases or databases with small working sets, storage overhead translates directly to RAM consumption, which affects how much of the index fits in the buffer pool and therefore how fast index lookups actually are.
+**Storage overhead.** An index occupies disk proportional to row count and key size. A single B-tree on an integer key over ten million rows can run to a couple hundred megabytes; a compound index over a wide string column at a billion rows runs to gigabytes. Where the working set must fit in memory, index storage translates to RAM pressure in the buffer pool — which itself affects how fast index lookups actually are.
 
-An unused index is pure overhead: it costs write amplification and storage, and it returns nothing. This is surprisingly common in long-lived production systems where access patterns change over time but old indexes are never cleaned up. Auditing for unused indexes and removing them is a legitimate maintenance task that can meaningfully improve write performance.
+An unused index is pure overhead: it costs write amplification and storage and returns nothing. This is common in long-lived systems where access patterns changed but old indexes were never removed. Auditing for unused indexes and dropping them is legitimate maintenance that can meaningfully improve write performance.
 
 ### Choosing the one index that serves the dominant pattern
 
-The URL shortener has one query that runs on every single redirect — vastly more often than any other query in the system:
+The shortener has one query that runs on every redirect — vastly more often than anything else:
 
 ```
 SELECT long_url FROM links WHERE short_code = ?
 ```
 
-This is the hot query. It runs millions of times per day. It needs to be fast. The column it filters on is `short_code`. The index to create is on `short_code`. Done. That is the index you add.
+This is the hot query. It runs millions of times a day and filters on `short_code`. The index to create is on `short_code`. Done.
 
-What about other queries? Maybe an admin dashboard shows the most recently created links:
+What about other queries? An admin dashboard shows the most recent links:
 
 ```
 SELECT * FROM links ORDER BY created_at DESC LIMIT 50;
 ```
 
-This runs perhaps a few hundred times a day, only for admins. Does it need an index on `created_at`? Probably not. At ten million rows it might take a couple hundred milliseconds to scan and sort — uncomfortable for a human watching a dashboard, but not catastrophic, and it is running rarely. Adding an index there costs every insert a write to the `created_at` B-tree forever, for a query that runs seldom. The trade is unfavorable. You might add it later if the dashboard becomes a critical path; you decline it now.
+This runs perhaps a few hundred times a day, only for admins. At ten million rows it might take a couple hundred milliseconds to scan and sort — uncomfortable, not catastrophic, and rare. Indexing `created_at` would tax every insert forever to speed up a query that barely runs. The trade is unfavorable: decline it now, revisit if the dashboard becomes a hot path.
 
-This is the core discipline: **index the dominant access pattern; decline the rest until they become dominant.** The guide's spine, stated plainly: you are buying read speed by spending write speed and storage. Spend that budget where the reads are actually happening.
+This is the core discipline: **index the dominant access pattern; decline the rest until they become dominant.** You are buying read speed by spending write speed and storage — spend that budget where the reads actually happen.
 
-A secondary factor is cardinality — the number of distinct values a column holds. An index on a column with very few distinct values (a boolean `is_active`, a status enum with three values) is nearly useless for selective lookups: if half the rows are active, the database often decides a full scan is faster than following a million index pointers. High-cardinality columns — unique codes, UUIDs, timestamps — yield the most benefit from indexes. Low-cardinality columns rarely do.
+A secondary factor is cardinality — the number of distinct values in a column. An index on a low-cardinality column (a boolean `is_active`, a three-value status enum) is nearly useless for selective lookups: if half the rows match, the planner often correctly decides a full scan is cheaper than chasing a million index pointers. High-cardinality columns — unique codes, UUIDs, timestamps — benefit most.
 
-The query planner makes this judgment automatically using statistics it maintains about column value distributions. But the planner can only choose from the indexes you have given it. And the planner cannot remove indexes you built on columns it never ends up using.
+The planner makes this judgment automatically from statistics about column distributions. But it can only choose among the indexes you gave it — and it will not remove the ones you built on columns it never uses.
 
 ---
 
 ## The workflow (copy this)
 
-Follow these six steps every time you are deciding whether to add, keep, or remove an index.
+Follow these six steps whenever deciding whether to add, keep, or remove an index.
 
 **Step 1: Identify the hot query.**
-Ask: what is the query this system runs the most? In the URL shortener it is the redirect lookup. In a social feed it might be "fetch the 20 most recent posts for user X." In a ride-hailing system it might be "find all drivers within 5 km of this coordinate." Name it explicitly. Write it down. If you are uncertain, look at application metrics or slow-query logs. You want the query that runs most often or accounts for the most total query time.
+What query does this system run the most? Shortener: the redirect lookup. Social feed: "20 most recent posts for user X." Ride-hailing: "drivers within 5 km of this point." Name it and write it down. If uncertain, check application metrics or slow-query logs for the query with the highest frequency or total time.
 
 **Step 2: Check whether it is scanning.**
-Without any secondary index, any filter other than the primary key requires a full scan. If your hot query filters on a non-primary-key column and there is no index on that column, it is scanning. In a running system you can confirm this by examining the query's execution plan (EXPLAIN ANALYZE in PostgreSQL, EXPLAIN in MySQL, equivalent tooling elsewhere). You will see words like "Seq Scan" or "Full Table Scan" in an unoptimized query and "Index Scan" or "Index Seek" in an optimized one.
+Any filter on a non-indexed, non-primary-key column is a full scan. Confirm with the execution plan (`EXPLAIN ANALYZE` in PostgreSQL, `EXPLAIN` in MySQL, equivalents elsewhere): "Seq Scan" / "Full Table Scan" means unoptimized; "Index Scan" / "Index Seek" means the index is in play.
 
 **Step 3: Pick the column(s) the lookup filters on.**
-The index needs to cover the columns in the WHERE clause of the hot query. For `WHERE short_code = ?`, the answer is obviously `short_code`. For `WHERE user_id = ? ORDER BY created_at DESC`, consider a compound index on `(user_id, created_at)` — the engine can use it to find all rows for the user and retrieve them in time order without a separate sort step.
+The index must cover the WHERE clause. For `WHERE short_code = ?`: `short_code`. For `WHERE user_id = ? ORDER BY created_at DESC`: consider a compound index on `(user_id, created_at)` — the engine finds the user's rows already in time order, skipping a separate sort.
 
 **Step 4: Add the matching index.**
-Express this as a CREATE INDEX statement (the exact DDL syntax varies by database engine, but the concept is universal). For the shortener: an index on the `short_code` column of the `links` table. Name it clearly. In production systems, creating indexes on large tables has operational considerations (locking, concurrency); many engines support `CREATE INDEX CONCURRENTLY` or equivalent to avoid table locks.
+Express it as a CREATE INDEX statement (exact DDL varies by engine). Name it clearly. On large production tables, index creation has locking/concurrency considerations; many engines offer `CREATE INDEX CONCURRENTLY` or an equivalent to avoid blocking writes.
 
 **Step 5: Confirm the planner uses it.**
-Run the query's execution plan after adding the index. Verify the plan now shows an index scan on the new index rather than a full table scan. If it does not — and this sometimes happens for low-cardinality columns or when the table is very small — investigate why. The planner may have a point. A very small table (a few hundred rows) is often faster to scan than to traverse an index, so the planner rightly ignores the index on small datasets.
+Re-run the execution plan and verify it shows an index scan. If not — common for low-cardinality columns or tiny tables — investigate; the planner may have a point. A few-hundred-row table is often faster to scan than to traverse via index, so the planner rightly ignores the index there.
 
 **Step 6: State the write and storage cost, and audit unused indexes.**
-Write down explicitly: "This index adds one additional write per insert/update to the `links` table, and costs approximately X MB of storage." If you are adding indexes to an existing system, pull up the database's index usage statistics and check whether any existing indexes have near-zero scans. Unused indexes are candidates for removal. Remove them cautiously — verify they are truly unused in all code paths, not just recent traffic — but do not leave them in place out of inertia.
+Write down explicitly: "This index adds one additional write per insert/update to `links` and costs approximately X MB." On an existing system, pull index usage statistics and flag indexes with near-zero scans for removal — verify they are truly unused across all code paths, not just recent traffic, but do not leave them in place out of inertia.
+
+```mermaid
+flowchart TD
+    A[Candidate index] --> B{Does it serve the<br/>hot query's WHERE clause?}
+    B -- no --> D[Decline — revisit if the<br/>query becomes dominant]
+    B -- yes --> C{Is the column<br/>high-cardinality?}
+    C -- no --> D
+    C -- yes --> E{Write cost acceptable for<br/>this table's read:write ratio?}
+    E -- no --> D
+    E -- yes --> F[Add index → confirm via<br/>EXPLAIN → record its cost]
+```
+
+**An index must pass three gates — serves the hot query, selective enough to use, affordable on writes — or you decline it.**
 
 ---
 
 ## Produce the artifact
 
-Below is the before/after artifact for the URL shortener's hot query. This is the concrete deliverable for this rung.
+Below is the before/after artifact for the URL shortener's hot query — the concrete deliverable for this rung.
 
 ```
 === HOT QUERY ===
@@ -183,28 +208,28 @@ facing feature running at high QPS.
 ## Pitfalls
 
 **Pitfall 1: Indexing everything**
-The tell: you have more indexes on a table than the application has distinct access patterns — sometimes more indexes than columns. Teams often add indexes reactively, one per slow-query alert, without ever removing old ones. The result is a table where every insert triggers half a dozen B-tree updates.
-Fix: treat each index as a resource allocation. For every index, name the query it serves. If no query uses it, schedule it for removal. Audit index usage statistics in your database's system catalog at least once a quarter.
+The tell: more indexes on a table than the application has distinct access patterns — sometimes more indexes than columns. Teams add indexes reactively, one per slow-query alert, and never remove any; every insert ends up triggering half a dozen B-tree updates.
+Fix: treat each index as a resource allocation. For every index, name the query it serves. If no query uses it, schedule it for removal. Audit index usage statistics at least once a quarter.
 
 **Pitfall 2: Indexing a low-cardinality column**
-The tell: you add an index on a column like `is_active` (boolean) or `status` (three values: 'active', 'paused', 'deleted'), the query planner ignores your index, and the query is still slow.
-Fix: understand why. If half the rows match your WHERE condition, the planner correctly prefers a full scan — following a million index pointers to fetch half the table is slower than just reading the table sequentially. Low-cardinality columns rarely benefit from standalone indexes. If you need to filter by `status = 'active'` plus `user_id = ?`, a compound index on `(user_id, status)` or `(status, user_id)` may help, depending on the distribution.
+The tell: you index `is_active` (boolean) or a three-value `status` column, the planner ignores it, and the query is still slow.
+Fix: understand why. If half the rows match, the planner correctly prefers a full scan — chasing a million index pointers to fetch half the table is slower than reading it sequentially. If you need `status = 'active'` plus `user_id = ?`, a compound index on `(user_id, status)` or `(status, user_id)` may help, depending on the distribution.
 
 **Pitfall 3: Forgetting that indexes slow writes**
-The tell: a team adds indexes to fix read latency, then later notices that their batch import jobs or high-frequency write endpoints have become mysteriously slow. No one connects the dots.
-Fix: whenever you add an index, explicitly ask "what is this table's write pattern?" For the URL shortener, writes are rare compared to reads — creating a short link happens once, redirecting happens millions of times. The write cost of the short_code index is trivially small relative to its benefit. On a table that ingests millions of events per second, the same index might be a serious problem. Know your read:write ratio before committing to an index.
+The tell: a team adds indexes to fix read latency, then later notices batch imports or high-frequency write endpoints have become mysteriously slow. No one connects the dots.
+Fix: whenever you add an index, ask "what is this table's write pattern?" For the shortener, writes are rare relative to reads, so the short_code index's write cost is trivially small. On a table ingesting millions of events per second, the same index might be a serious problem. Know your read:write ratio before committing.
 
 **Pitfall 4: Assuming the primary key index covers secondary lookups**
-The tell: a developer sees that the `links` table has a primary key on `id` and concludes "it's indexed, I'm fine," then writes a query filtering on `short_code` and wonders why it is slow.
-Fix: the primary key index only accelerates lookups by the primary key column. Every other column you filter on needs its own secondary index. These are separate structures. The presence of a primary key index says nothing about the performance of `WHERE short_code = ?`.
+The tell: a developer sees `links` has a primary key on `id`, concludes "it's indexed, I'm fine," then filters on `short_code` and wonders why it is slow.
+Fix: the primary key index only accelerates lookups by the primary key column. Every other filtered column needs its own secondary index — a separate structure. A primary key index says nothing about `WHERE short_code = ?`.
 
 **Pitfall 5: Never auditing for unused indexes**
-The tell: a legacy table has twelve indexes accumulated over five years of feature development. Three of those features were removed. Their indexes remain, silently taxing every write.
-Fix: most relational databases track index scan counts. Periodically query the system catalog for indexes with zero or near-zero scans over the past month. Flag them for review. Drop the ones that serve dead code paths. This is free write performance.
+The tell: a legacy table has twelve indexes from five years of feature work. Three of those features were removed; their indexes remain, silently taxing every write.
+Fix: most relational databases track index scan counts. Periodically query the system catalog for indexes with zero or near-zero scans over the past month, review, and drop the ones serving dead code paths. This is free write performance.
 
 **Pitfall 6: Expecting the index to help when the query planner cannot use it**
-The tell: you create an index on `email`, but your query is `WHERE LOWER(email) = LOWER(?)`. The index sits unused. The query still scans.
-Fix: a standard B-tree index on `email` stores values as-is. A predicate that wraps the column in a function (`LOWER()`, `YEAR()`, `CAST()`) cannot use that index because the stored key values do not match the transformed predicate. Solutions include a functional index on the expression itself (many engines support this) or normalizing the column at write time so queries can match the stored form directly. The lesson: indexes are matched to the exact expression in the WHERE clause, not to the column name in isolation.
+The tell: you index `email`, but your query is `WHERE LOWER(email) = LOWER(?)`. The index sits unused; the query still scans.
+Fix: a standard B-tree on `email` stores values as-is; a predicate that wraps the column in a function (`LOWER()`, `YEAR()`, `CAST()`) cannot match the stored keys. Solutions: a functional index on the expression itself (many engines support this), or normalizing the column at write time so queries match the stored form. Indexes match the exact expression in the WHERE clause, not the column name in isolation.
 
 ---
 
@@ -220,9 +245,9 @@ Fix: a standard B-tree index on `email` stores values as-is. A predicate that wr
 
 - **Logarithmic vs linear** — logarithmic (O(log n)) means work grows very slowly as data grows: doubling the dataset adds roughly one step. Linear (O(n)) means work grows in direct proportion to data size.
 
-- **Primary key** — the column (or combination of columns) that uniquely identifies each row. Every table has one. The database automatically indexes it, and in most engines the table rows are physically stored in primary key order (clustered index).
+- **Primary key** — the column (or combination of columns) that uniquely identifies each row. The database automatically indexes it; in some engines (InnoDB, SQL Server) the table rows are physically stored in primary key order (clustered index), while heap-organized engines (PostgreSQL, Oracle by default) store rows unordered.
 
-- **Secondary index** — any index beyond the primary key, created explicitly to accelerate specific queries. Non-clustered by default: leaf nodes store the indexed key plus the primary key, requiring a second lookup to retrieve full row data.
+- **Secondary index** — any index beyond the primary key, created explicitly to accelerate specific queries. Its leaf entries point at rows indirectly (via primary key in clustered engines, via row location in heap engines), which can require a second lookup to retrieve full row data.
 
 - **Cardinality** — the number of distinct values in a column. High cardinality (unique codes, UUIDs) means an index is highly selective and very useful. Low cardinality (booleans, small enums) means many rows match any given value, reducing the index's selectivity.
 
@@ -237,9 +262,9 @@ Fix: a standard B-tree index on `email` stores values as-is. A predicate that wr
 ## Going deeper
 
 **Read:**
-- Look up B-tree internals: understand how nodes split on insert and merge on delete, and why the tree stays balanced. The Wikipedia article on B+ trees (the variant most databases actually use, where all data is in leaves) is accurate and readable.
-- Read your database engine's documentation on index types and the `EXPLAIN` / `EXPLAIN ANALYZE` command. Learning to read an execution plan is one of the highest-leverage skills in applied system design. The plan tells you exactly what the query planner decided and why.
-- For a deeper treatment of index internals — including covering indexes, partial indexes, and multi-column compound indexes — look into chapters on indexing in any of the major database internals books (there are several well-regarded ones covering PostgreSQL and MySQL internals).
+- Look up B-tree internals: how nodes split on insert and merge on delete, and why the tree stays balanced. The Wikipedia article on B+ trees (the variant most databases actually use, where all data lives in the leaves) is accurate and readable.
+- Read your database engine's documentation on index types and the `EXPLAIN` / `EXPLAIN ANALYZE` command. Learning to read an execution plan is one of the highest-leverage skills in applied system design — the plan tells you exactly what the planner decided and why.
+- For deeper treatment of covering indexes, partial indexes, and multi-column compound indexes, look into the indexing chapters of any of the major database internals books covering PostgreSQL and MySQL.
 
 **Practice:**
 - Take the URL shortener from rung 3. Write the redirect query explicitly. Add the `short_code` index. Run EXPLAIN before and after. Confirm the access method changes from scan to index scan.
@@ -247,4 +272,38 @@ Fix: a standard B-tree index on `email` stores values as-is. A predicate that wr
 - Find a table in any project you work on. Pull up index usage statistics for the last 30 days. Identify any indexes with zero scans. Document what query you believe they were added for. Decide whether to keep or remove each one.
 
 **Bridge to rung 5:**
-You have now made the hot redirect query fast — instead of scanning ten million rows, it jumps to the right row in a handful of node reads. But the query still hits the database. At millions of redirects per day, even a fast indexed read is a database round-trip: network, buffer pool check, potentially disk I/O if the index page is cold. The next layer is to avoid the database entirely for the hottest reads by placing a cache in front of it. Rung 5 — Caching — picks up exactly here: you will place a cache, choose how it gets populated and invalidated, and confront the central cache tradeoff: the faster read you get by not hitting the database at all comes at the cost of staleness. How stale is acceptable? That is the question rung 5 answers.
+The hot redirect query is now fast — a handful of node reads instead of a ten-million-row scan. But it still hits the database: network round-trip, buffer pool check, possibly disk I/O if the index page is cold. The next layer avoids the database entirely for the hottest reads by placing a cache in front of it. Rung 5 — Caching — picks up exactly here: you will place a cache, choose how it gets populated and invalidated, and confront the central cache tradeoff — the faster read you get by not hitting the database comes at the cost of staleness. How stale is acceptable? That is rung 5's question.
+
+---
+
+## Check yourself
+
+1. Why is a full table scan O(n) and a B-tree lookup O(log n)? What happens to each when the table grows 100×?
+2. Your shortener's `links` table has a primary key on `id`. Will `WHERE short_code = ?` use that index? Why or why not?
+3. Name the two costs every index imposes, and explain why the `short_code` index is worth them while a `created_at` index (for a rare admin query) is not.
+4. You created an index on `email`, but `WHERE LOWER(email) = LOWER(?)` still does a full scan. Why, and what are two fixes?
+5. When would the query planner *correctly* ignore an index you created?
+
+<details><summary>Answers</summary>
+
+1. A scan examines every row, so work grows in proportion to row count: 100× data = 100× work. A B-tree descends a balanced tree whose depth grows with the logarithm of row count: 100× data adds only a handful of comparisons (e.g., ~23 → ~30 binary comparisons from 10M to 1B rows).
+2. No. The primary key index only accelerates lookups by `id`. `short_code` needs its own secondary index; without one, the query scans.
+3. Write amplification (every insert/update must also update each index) and storage overhead (the index stores a key + pointer per row). The `short_code` index serves a query running millions of times daily on a read-heavy table — the trade is strongly favorable. The `created_at` index would tax every insert forever to speed up a query that runs a few hundred times a day for admins.
+4. The B-tree stores `email` values as-is; the predicate compares a *function* of the column, which cannot match the stored keys. Fixes: create a functional index on `LOWER(email)`, or normalize the value (e.g., lowercase it) at write time so the plain index matches.
+5. When the index would not help: low-cardinality columns where a large fraction of rows match (sequential scan is cheaper than chasing pointers), or very small tables where scanning is faster than tree traversal.
+
+</details>
+
+---
+
+## TL;DR
+
+- An index is a sorted side structure (usually a B-tree) mapping key values to row locations — a back-of-book index the database maintains automatically.
+- Without it, a filtered lookup is a full scan: O(n). With it: O(log n) — at 10M rows, ~4–5 node reads instead of 10M row reads; 100× more data adds only ~7 comparisons.
+- Every index costs write amplification (each insert/update also updates each index) and storage (key + pointer per row). An unused index is pure overhead — audit and drop.
+- The primary key index only helps primary-key lookups; every other filtered column needs its own secondary index.
+- Hash indexes give O(1) equality but no ranges, prefixes, or sorting — that's why B-tree is the default.
+- Low-cardinality columns (booleans, small enums) make poor indexes; the planner will rightly ignore them.
+- Indexes must match the exact WHERE expression — `LOWER(email)` cannot use a plain index on `email`.
+- Core discipline: **index the dominant access pattern; decline the rest until they become dominant.** For the shortener: index `short_code`, decline `created_at`.
+- Always verify with EXPLAIN before and after, and state each index's write/storage cost out loud.

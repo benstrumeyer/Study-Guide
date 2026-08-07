@@ -49,6 +49,18 @@ In software delivery, the Goodhart failure mode for velocity looks like this: le
 
 The implication for how you choose metrics is direct: prefer metrics that are expensive or structurally difficult to game even under pressure, over metrics that require only behavioral adjustment to improve. Flow metrics — measuring the system's behavior rather than individuals' outputs — are in the first category.
 
+```mermaid
+flowchart TD
+    A[Metric starts as an honest signal] --> B{Tied to a consequence?<br/>target, ranking, performance review}
+    B -- No, stays private --> C[Remains a mirror:<br/>reflects the underlying reality]
+    B -- Yes, becomes a target --> D[Agents in the system<br/>optimize the number directly]
+    D --> E[The number improves]
+    E --> F[Underlying reality stays flat<br/>or gets worse]
+    F --> G[Measure decouples from reality:<br/>Goodhart's Law]
+```
+
+**A metric only stays honest as long as nothing depends on it — the instant it becomes a target, the number and the reality it was tracking start moving in different directions.**
+
 ### Flow metrics that resist gaming
 
 Flow metrics measure how work moves through the system. They are harder to game because they are not about what any individual did — they are about the system's overall behavior, which requires collective action to distort. They also tend to surface problems that output proxies actively hide.
@@ -67,6 +79,19 @@ None of these metrics encourage inflation the way velocity does. You cannot make
 
 That said: no metric is absolutely immune. A sufficiently pressured team can close items prematurely, restart aging items to reset their clock, or do other distortions. The defense against this is the same as always: metrics used as a mirror by the team itself, not as a scoreboard reported upward.
 
+| Metric | What it counts | Can one person distort it alone? | Goodhart risk |
+|---|---|---|---|
+| Velocity | Story points per sprint | Yes — re-estimate points | High |
+| Commits per day | Commit activity | Yes — split commits | High |
+| Lines of code | Code volume | Yes — pad or thin trivially | High |
+| Tickets closed | Ticket count | Yes — split, reopen, or close early | High |
+| Cycle time | Start-to-done duration | No — requires the whole system to move faster | Low |
+| Throughput | Items completed per week | No — an item either finished or it didn't | Low |
+| Work-item aging | Time stuck in current state | Hard — resetting the clock is a visible act | Low |
+| Flow efficiency | Active time ÷ elapsed time | Hard — requires actually reducing queue time | Low |
+
+**Output proxies bend to individual behavior alone; flow metrics only move when the system itself changes — that asymmetry is why one category survives being watched and the other doesn't.**
+
 ### Reading a cumulative flow diagram
 
 A cumulative flow diagram (CFD) plots the count of items in each workflow stage over time. The horizontal axis is time. The vertical axis is cumulative item count. Each stage — backlog, in progress, in review, done, for instance — is a band of color stacked on the others.
@@ -83,7 +108,18 @@ Reading a CFD well is a skill worth developing, because it makes certain problem
 
 **A stepped or staircase pattern** in the done band, rather than smooth growth, signals batch delivery — perhaps items are only released at the end of each sprint, or deployment is not continuous, or the team reviews and accepts work in batches rather than individually. This is not inherently bad, but it makes lead time longer than it needs to be.
 
-The CFD is most valuable when you read it over time and look for the shapes of change, not just the absolute values.
+```mermaid
+flowchart TD
+    Start[Look at the band shapes on the CFD] --> Q1{Bands roughly parallel,<br/>all moving steadily right?}
+    Q1 -- Yes --> Healthy[Healthy flow]
+    Q1 -- No --> Q2{Which band is misbehaving?}
+    Q2 -- "In-progress" band widens --> WIP[Growing WIP:<br/>starting more than finishing]
+    Q2 -- Backlog widens,<br/>in-progress stays flat --> Gap[Commitment gap:<br/>invisible WIP]
+    Q2 -- One band balloons,<br/>downstream bands flatten --> Bottleneck[Bottleneck at that stage:<br/>intervene there specifically]
+    Q2 -- "Done" band is<br/>stepped/staircase --> Batch[Batch delivery pattern:<br/>lead time longer than needed]
+```
+
+**The shape of the misbehaving band tells you exactly where to intervene — a bottleneck fix and a WIP fix are different interventions, and the CFD tells you which one you need before you guess.**
 
 ### Reading a cycle-time scatterplot
 

@@ -30,6 +30,15 @@ A game runs inside a loop that executes many times per second. At a high level, 
 2. **Update** — advance all game state by one small slice of time.
 3. **Render** — draw the current state to the screen.
 
+```mermaid
+flowchart TD
+    A[Process Input] --> B["Update state<br/>(scaled by delta time)"]
+    B --> C[Render frame]
+    C -->|next frame| A
+```
+
+**Every frame reruns this same three-step loop; only the Update step advances game state, and it must scale that advance by delta time, not by a fixed per-frame amount.**
+
 Your character movement code lives in the **update** step. The engine hands your update function a value — usually called `delta`, `dt`, or `delta_time` — that tells you how many seconds have passed since the previous frame. On a 60 fps machine, this is approximately 0.01667 seconds. On a 30 fps machine, it's approximately 0.03333 seconds. It fluctuates frame to frame based on how busy the CPU was.
 
 Every mainstream engine provides this value automatically. You just have to use it.
@@ -48,6 +57,15 @@ Most engines give you both. The rule of thumb:
 - **Events** for one-shot actions: jumping (you want exactly one jump impulse, not an impulse every frame the button is held), pausing, shooting (unless auto-fire).
 
 Some engines blur this line slightly. Godot's `Input.is_action_just_pressed()` is essentially event-like polling — it returns true only on the single frame when a key first crosses from up to down, making it a clean replacement for a "pressed" event without requiring you to wire up a callback.
+
+```mermaid
+flowchart TD
+    Q{"Does the action repeat<br/>while the button is held?"}
+    Q -->|"Yes: walking, aiming, scrolling"| P["Poll every frame:<br/>is_action_pressed()"]
+    Q -->|"No: jump, pause, one shot"| E["React to a one-shot event:<br/>is_action_just_pressed()"]
+```
+
+**Continuous actions must be polled every frame; one-shot actions must react to a single event, or you get either a stuck-once character or a machine-gunned action.**
 
 ### Velocity and Units Per Second
 
@@ -187,6 +205,16 @@ elif velocity.x > 0:
 ```
 
 Store the last non-zero horizontal direction so the character faces the correct way even when standing still.
+
+```mermaid
+stateDiagram-v2
+    [*] --> Idle
+    Idle --> Walk: velocity.length() > MOVEMENT_THRESHOLD
+    Walk --> Idle: velocity.length() <= MOVEMENT_THRESHOLD
+    Walk --> Walk: velocity.x sign change updates facing
+```
+
+**Animation state is gated by velocity magnitude, not by which key is held, so deceleration and external forces still show the correct idle/walk state.**
 
 ---
 

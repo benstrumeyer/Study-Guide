@@ -1,6 +1,6 @@
 # Distributed Systems Fundamentals — When the Network Stops Being Invisible
 
-> > The network is unreliable, slow, and partitionable — this guide removes the reliable-network assumption every other guide quietly depends on, and teaches you to design as if the network is exactly as hostile as it really is.
+> The network is unreliable, slow, and partitionable — this guide removes the reliable-network assumption every other guide quietly depends on, and teaches you to design as if the network is exactly as hostile as it really is.
 
 ## Map
 - [Rubric (rate yourself 1-10)](./rubric.md)

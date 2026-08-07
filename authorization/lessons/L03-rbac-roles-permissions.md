@@ -41,6 +41,16 @@ A **user** (or service account, or device — any principal) is assigned one or 
 
 That's it. The elegance of RBAC is that the decision logic is uniform and trivially expressible as a graph walk: start at the user node, traverse to all role nodes, collect all permission nodes reachable from those roles, check whether the required permission is in that set.
 
+```mermaid
+graph LR
+    U["User: alice@example.com"] -->|assigned| R["Role: editor"]
+    R -->|carries| P1[article:read]
+    R -->|carries| P2[article:write]
+    R -->|carries| P3[report:read]
+```
+
+**A permission check is a graph walk — user to role to permission — never a direct lookup on the user or a comparison against the role's name.**
+
 ### Permissions as verb:resource pairs
 
 The most durable way to name permissions is as `verb:resource` pairs — sometimes called the **verb:resource permission** pattern. You pick a small vocabulary of verbs (read, write, publish, delete, archive, approve, invite, export) and pair each with a resource noun (article, user, invoice, report, workspace). The result is an explicit, searchable, auditable capability list:
@@ -151,6 +161,19 @@ def has_permission(user, permission: str) -> bool:
 
 This fail-closed posture is one of RBAC's quiet strengths. The default state of any capability is "not granted." Granting is an explicit act. This aligns with the principle of least privilege: users start with nothing and receive only what they need.
 
+```mermaid
+flowchart TD
+    A[has_permission called] --> B{user is None?}
+    B -->|Yes| DENY[Return False — denied]
+    B -->|No| C{fetch effective permissions}
+    C -->|Exception raised| DENY
+    C -->|Success| D{permission in effective set?}
+    D -->|No| DENY
+    D -->|Yes| ALLOW[Return True — allowed]
+```
+
+**Every branch except one explicit match resolves to denied — there is no fail-open path.**
+
 ### Role explosion: the pressure at the edge of RBAC
 
 RBAC works beautifully when roles map cleanly to job functions. It begins to buckle when your domain has fine-grained contextual rules that do not align with job titles.
@@ -191,6 +214,15 @@ The spectrum runs:
 - **ABAC:** no roles at all (or roles as one attribute among many). Maximum expressiveness, maximum complexity. Rung 6 covers this.
 
 The progression is a tradeoff between expressive power and auditability. RBAC audits cleanly ("who holds `article:publish`?") because the answer is a simple graph query. ABAC audits harder because the decision involves evaluating conditions against runtime attributes.
+
+```mermaid
+graph BT
+    Viewer["viewer: article:read, report:read"]
+    Editor["editor: + article:write"] -->|inherits| Viewer
+    Publisher["publisher: + article:publish, report:export"] -->|inherits| Editor
+```
+
+**In hierarchical RBAC, a higher role's true permission set is the union of its own plus everything below it in the chain — you must walk the chain to know what a role can do.**
 
 ### Auditability: RBAC's structural strength
 

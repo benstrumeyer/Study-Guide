@@ -23,6 +23,26 @@ The layers, in evaluation order, are:
 
 A request is allowed only when every layer that applies to it says yes. The effective permission is the **intersection** of all permitting layers, not the union.
 
+```mermaid
+flowchart TD
+    Start([API Request]) --> D{Explicit Deny<br/>in ANY layer?}
+    D -- Yes --> Denied1[["AccessDenied<br/>(stops immediately)"]]
+    D -- No --> SCP{SCP allows?}
+    SCP -- No --> Denied2[AccessDenied]
+    SCP -- Yes --> RCP{RCP allows?}
+    RCP -- No --> Denied3[AccessDenied]
+    RCP -- Yes --> RBP{Resource-based<br/>policy allows?}
+    RBP -- No --> Denied4[AccessDenied]
+    RBP -- Yes --> IBP{Identity-based<br/>policy allows?}
+    IBP -- No --> Denied5[AccessDenied]
+    IBP -- Yes --> PB{Permission boundary<br/>allows?}
+    PB -- No --> Denied6[AccessDenied]
+    PB -- Yes --> SP{Session policy<br/>allows, if present?}
+    SP -- No --> Denied7[AccessDenied]
+    SP -- Yes --> Allow([Request Allowed])
+```
+**A request must get a "yes" from every applicable layer — one "no" anywhere ends the request, and an explicit deny ends it immediately.**
+
 ---
 
 ## What's Actually Happening
@@ -34,6 +54,19 @@ AWS Organizations is the service that groups AWS accounts into a tree. The root 
 The management account has a hard AWS rule: SCPs never apply to it. This is a critical fact. The management account is trusted at the platform level and cannot be restricted by organization policy. Everything this implies — that the management account is a high-value target, that you should do almost nothing in it — follows directly.
 
 **Why one account per environment?** An account is the strongest isolation boundary AWS offers. IAM policies within an account can be misconfigured. VPC network controls can be bypassed. But an action in Account A fundamentally cannot touch Account B unless you have explicitly granted cross-account access. Blast radius is bounded by the account boundary. The dominant pattern for serious organizations is: one account for each environment (dev, staging, prod), one account for the security tooling, one account for shared networking, all grouped into OUs with SCPs applied at the OU level.
+
+```mermaid
+graph TD
+    Mgmt["Management Account<br/>(SCPs never apply — do nothing here)"] --> Root[Organization Root]
+    Root --> OU1[OU: Production]
+    Root --> OU2[OU: Development]
+    Root --> OU3[OU: Security]
+    OU1 --> A1[Prod Account]
+    OU2 --> A2[Dev Account]
+    OU2 --> A3[Staging Account]
+    OU3 --> A4[Security Tooling Account]
+```
+**SCPs attach at any level of this tree and apply to every account nested beneath — the management account itself is the one node they can never reach.**
 
 ### Service Control Policies (SCPs): the principal guardrail
 
@@ -155,6 +188,26 @@ For the request to succeed, there must be an allow path through every layer that
 - Any permission boundary on the assumed role in Account B caps effective permissions.
 
 All four of these must permit. This is the intersection rule made concrete.
+
+```mermaid
+sequenceDiagram
+    participant A as Account A Identity
+    participant IdP as Account A Identity Policy
+    participant Trust as Account B Role Trust Policy
+    participant SCP_B as Account B SCP
+    participant Bound as Account B Permission Boundary
+
+    A->>IdP: Allowed to sts:AssumeRole on this ARN?
+    IdP-->>A: Allow
+    A->>Trust: AssumeRole request
+    Trust-->>A: Allow (Account A principal trusted)
+    A->>SCP_B: Does Account B's SCP allow the action?
+    SCP_B-->>A: Allow
+    A->>Bound: Does the permission boundary allow the action?
+    Bound-->>A: Allow
+    Note over A,Bound: Only if all four say yes does the action succeed
+```
+**Cross-account access needs a "yes" from all four gates — Account A's own policy, Account B's trust policy, Account B's SCP, and Account B's boundary — not just one.**
 
 ### KMS key policies and encryption governance
 

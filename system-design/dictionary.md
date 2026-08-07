@@ -126,11 +126,11 @@ Every term used across all ten rungs of this guide, defined in plain English —
 
 - **Latency numbers**: A set of rough, order-of-magnitude benchmarks — L1 cache access, RAM access, SSD read, network round trip, disk seek — that every system designer should know intuitively. These numbers anchor back-of-envelope reasoning about what is fast and what is slow.
 
+- **Leader/follower**: See Primary/replica. A replication topology where one node (leader/primary) accepts all writes and propagates changes to one or more followers (replicas) that serve reads.
+
 - **Leaderless replication**: A replication topology with no designated primary; any replica can accept writes. Clients write to and read from multiple replicas using quorum rules (e.g., write to W nodes, read from R nodes where W + R > total replicas) to achieve configurable consistency.
 
 - **Least-connections**: A load balancing algorithm that routes each new request to the backend with the fewest active connections at that moment. It adapts better than round-robin when request durations vary widely.
-
-- **Leader/follower**: See Primary/replica. A replication topology where one node (leader/primary) accepts all writes and propagates changes to one or more followers (replicas) that serve reads.
 
 - **Log (message log)**: An append-only, ordered sequence of records — the fundamental data structure underlying message queues and event streaming systems. The log retains messages for a configurable retention window so consumers can read from any offset, replay history, or catch up after downtime.
 
@@ -220,6 +220,8 @@ Every term used across all ten rungs of this guide, defined in plain English —
 
 - **Schema**: The formal description of a dataset's structure — table names, column names, data types, constraints, and relationships. Relational databases enforce a schema at write time; document and key-value stores may be schema-on-read or schemaless.
 
+- **Scope**: The bounded set of features, users, and behaviors the system is being designed to support. Defining scope early prevents the design from expanding indefinitely and lets you make concrete tradeoff decisions.
+
 - **Secondary index**: An index on a field other than the primary key, allowing efficient lookups by that field. Secondary indexes slow down writes (because the index must be updated on every mutation) and consume extra storage, but they are essential for queries on non-primary-key columns.
 
 - **Server**: A process or machine that listens for incoming requests, processes them, and returns responses. In distributed systems, "server" is context-dependent — an application server handles business logic, a database server handles data persistence, and so on.
@@ -229,8 +231,6 @@ Every term used across all ten rungs of this guide, defined in plain English —
 - **Sharding**: A synonym for horizontal partitioning — splitting a dataset across multiple database nodes so that each node owns a subset of the data. Sharding is the primary way to scale a database beyond the limits of a single machine.
 
 - **Single point of failure (SPOF)**: A component whose failure causes the entire system to become unavailable. Identifying and eliminating SPOFs — by adding redundancy and automatic failover — is a core concern of high-availability design.
-
-- **Scope**: The bounded set of features, users, and behaviors the system is being designed to support. Defining scope early prevents the design from expanding indefinitely and lets you make concrete tradeoff decisions.
 
 - **Staleness**: The degree to which cached or replicated data lags behind the authoritative source. Every caching or replication decision implicitly accepts some maximum staleness; making that acceptance explicit is a sign of design rigor.
 
@@ -242,15 +242,15 @@ Every term used across all ten rungs of this guide, defined in plain English —
 
 - **Strong consistency**: A consistency model where every read returns the most recently committed write, as if there were only one copy of the data. Strong consistency simplifies application logic but requires coordination across replicas, which adds latency and reduces availability.
 
-- **Timeline**: In the context of a social feed, the ordered list of posts a user sees when they open the app. Timelines can be materialized (pre-computed and stored) via fan-out-on-write, or assembled on the fly via fan-out-on-read.
-
 - **Throughput**: The number of requests or operations a system completes per unit of time. Throughput and latency are related but distinct: a system can have high throughput (many requests per second) while still having high latency (each request takes a long time) if requests are processed in parallel.
 
-- **TTL (time to live)**: A duration after which a cache entry, a DNS record, or a session token is automatically considered expired and eligible for eviction or refresh. TTL is the simplest form of cache invalidation — it bounds staleness without requiring the writer to notify the cache.
+- **Timeline**: In the context of a social feed, the ordered list of posts a user sees when they open the app. Timelines can be materialized (pre-computed and stored) via fan-out-on-write, or assembled on the fly via fan-out-on-read.
+
+- **Tradeoff**: An explicit acknowledgment that gaining one property (e.g., consistency) costs another (e.g., availability or latency). Every design decision is a tradeoff; naming them — rather than pretending a choice is purely beneficial — is the hallmark of a senior engineer.
 
 - **Transaction**: A group of database operations that execute as an atomic unit — either all succeed and are committed, or all fail and are rolled back. Transactions enforce the ACID properties (Atomicity, Consistency, Isolation, Durability) that prevent partial updates from corrupting data.
 
-- **Tradeoff**: An explicit acknowledgment that gaining one property (e.g., consistency) costs another (e.g., availability or latency). Every design decision is a tradeoff; naming them — rather than pretending a choice is purely beneficial — is the hallmark of a senior engineer.
+- **TTL (time to live)**: A duration after which a cache entry, a DNS record, or a session token is automatically considered expired and eligible for eviction or refresh. TTL is the simplest form of cache invalidation — it bounds staleness without requiring the writer to notify the cache.
 
 - **URL shortener**: A service that maps a long URL to a short, human-friendly code and responds to requests for the short code with an HTTP redirect to the long URL. URL shorteners are a classic introductory system design problem because they illustrate ID generation, key-value storage, and redirect mechanics simply.
 

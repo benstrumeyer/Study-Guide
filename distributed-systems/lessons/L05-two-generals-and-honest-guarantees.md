@@ -8,23 +8,36 @@
 
 ## Intuition
 
-Picture two generals — call them General Amber and General Blue — camped on hilltops on opposite sides of a valley. Between them, in the valley, is an enemy army. The plan: attack at dawn, simultaneously, and they win. Either one attacking alone loses. They need to agree on a time.
+Picture two generals — General Amber and General Blue — camped on hilltops on opposite sides of a valley held by an enemy army. The plan: attack at dawn, simultaneously, and they win. Either one attacking alone loses. They need to agree on a time.
 
-They can only communicate by sending messengers through the valley. The valley is hostile. Any messenger can be captured. Neither general knows whether a given messenger got through.
+They can only communicate by sending messengers through the valley. Any messenger can be captured, and neither general knows whether a given messenger got through.
 
-General Amber writes "Attack at dawn" and sends a messenger. The messenger might arrive. General Amber does not know. So she cannot commit to attacking until she gets confirmation.
+Amber writes "Attack at dawn" and sends a messenger. The messenger might arrive; Amber does not know. So she cannot commit until she gets confirmation.
 
-General Blue receives the message. Now Blue knows the plan. But Blue cannot attack without knowing Amber is also going — so Blue sends a messenger back: "Confirmed, attacking at dawn." That messenger might also be captured. Blue cannot commit until she knows Amber got the confirmation.
+Blue receives the message. Now Blue knows the plan — but cannot attack without knowing Amber is also going, so Blue sends back: "Confirmed, attacking at dawn." That messenger might also be captured. Blue cannot commit until she knows Amber got the confirmation.
 
-Amber gets Blue's confirmation. Now Amber knows Blue knows. But Amber realizes Blue sent that messenger not knowing if it would arrive — so Blue is still sitting there waiting. Amber must send another confirmation: "Got your confirmation." That messenger might be captured.
+Amber gets Blue's confirmation. Now Amber knows Blue knows. But Blue sent that messenger not knowing if it would arrive — so Blue is still waiting. Amber must send another confirmation. Which might be captured.
 
-You can already feel where this is going. No matter how many messages they exchange, the last messenger's fate is always unknown to the sender. The last sender is always uncertain. There is no sequence of messages — however long — that lets both generals simultaneously become certain enough to commit. The regress never terminates.
+```mermaid
+sequenceDiagram
+    participant A as General Amber
+    participant B as General Blue
+    A->>B: "Attack at dawn" (may be captured)
+    Note over A: Can't commit — did it arrive?
+    B->>A: "Confirmed" (may be captured)
+    Note over B: Can't commit — did my ack arrive?
+    A->>B: "Got your confirmation" (may be captured)
+    Note over A: Can't commit — did THAT arrive?
+    Note over A,B: ...the last sender is always uncertain. The regress never ends.
+```
+
+**No finite sequence of messages lets both parties become certain — the last message's fate is always unknown to its sender.**
 
 This is the Two Generals Problem. It is not a puzzle with a clever solution. It is a proof that over an unreliable channel, two parties cannot achieve guaranteed common knowledge about anything — including the fact that they have agreed.
 
-Now translate this to your systems. "General Amber" is your order service. "General Blue" is your payment service. "Attack at dawn" is "charge this card." The valley messenger is your message broker or HTTP call. The question "did the charge happen?" is exactly the question the Two Generals cannot answer with certainty. Not with retries. Not with acknowledgments. Not with more messages. The fundamental limitation does not disappear because you named your infrastructure "Kafka" or "exactly-once delivery."
+Now translate this to your systems. "General Amber" is your order service. "General Blue" is your payment service. "Attack at dawn" is "charge this card." The messenger is your message broker or HTTP call. "Did the charge happen?" is exactly the question the Two Generals cannot answer with certainty. Not with retries, not with acknowledgments, not with more messages. The limitation does not disappear because you named your infrastructure "Kafka" or "exactly-once delivery."
 
-This is not pessimism. This is the beginning of honesty. And honesty, as you will see, is entirely workable.
+This is not pessimism. It is the beginning of honesty — and honesty, as you will see, is entirely workable.
 
 ---
 
@@ -32,81 +45,101 @@ This is not pessimism. This is the beginning of honesty. And honesty, as you wil
 
 ### The impossibility is real, but it has a shape
 
-The Two Generals Problem is a thought experiment that maps directly onto a real theorem in distributed systems: you cannot guarantee that two parties reach common knowledge over an unreliable network. The proof is elegant and worth internalizing.
+The Two Generals Problem maps directly onto a real theorem: you cannot guarantee that two parties reach common knowledge over an unreliable network. The proof is worth internalizing.
 
-Suppose some protocol exists that achieves common knowledge in a finite number of messages. That protocol has a last message. Call it message M. M is either necessary for the outcome or it is not. If M is not necessary, remove it — the protocol still works and is now shorter, contradicting "last message." If M is necessary, then the sender of M is waiting to learn whether M arrived. If M is lost, the sender acts differently than if M arrived. But the receiver cannot know which happened. So they cannot both be certain. The protocol fails.
+Suppose some protocol achieves common knowledge in a finite number of messages. That protocol has a last message, M. Either M is necessary or it is not. If not, remove it — the protocol still works and is now shorter, contradicting "last message." If M is necessary, its sender acts differently depending on whether M arrived — but the sender cannot know whether it did. So they cannot both be certain. The protocol fails. The argument applies to any finite message sequence, no matter how many rounds you add.
 
-This argument applies to any fixed finite message sequence. It does not matter how many rounds you add. The last message is always unknown to its sender.
-
-The practical consequence: a distributed commit — getting two separate systems to atomically agree that both sides either committed or both rolled back — is fundamentally hard because it is an instance of this problem. This is why two-phase commit has a "coordinator failure" failure mode, why three-phase commit does not fully solve it either, and why real systems reach for compensation and sagas rather than pretending they have achieved distributed atomicity.
+The practical consequence: distributed commit — getting two systems to atomically agree that both committed or both rolled back — is an instance of this problem. This is why two-phase commit has a coordinator-failure failure mode, why three-phase commit does not fully solve it either, and why real systems reach for compensation and sagas rather than pretending they have achieved distributed atomicity.
 
 ### The three honest delivery semantics
 
-Once you accept the impossibility, your job becomes choosing which approximation to provide and being honest about it. There are exactly three honest options.
+Once you accept the impossibility, your job is choosing an approximation and being honest about it. There are exactly three honest options.
 
-**At-most-once** means the system may lose a message but will never deliver it more than once. The sending side fires and forgets. If the message is lost in transit, no retry occurs, no delivery is attempted again. The user-visible consequence: some fraction of messages simply vanish. This sounds terrible, and for most flows it is. But for flows where a duplicate would be catastrophically worse than a loss — think "fire this missile" — at-most-once is the correct choice. Also, logging and metrics pipelines often choose at-most-once because the cost of deduplication exceeds the cost of occasional sample loss.
+**At-most-once**: the system may lose a message but never delivers it more than once. Fire and forget — no retry. Consequence: some fraction of messages vanish. For most flows this is unacceptable, but where a duplicate is catastrophically worse than a loss — "fire this missile" — it is the correct choice. Logging and metrics pipelines also often choose it, because dedup costs more than occasional sample loss.
 
-**At-least-once** means the system will never lose a message but may deliver it more than once. The sending side retries until it gets an acknowledgment. Because the sending side cannot know whether the acknowledgment was lost (not the message, but the acknowledgment), it retries. The receiver may see the same message multiple times. The user-visible consequence: duplicate processing. For idempotent operations this is fine. For non-idempotent operations — incrementing a counter, charging a credit card, sending an email — the consumer must handle duplicates explicitly. At-least-once is the honest default for any broker that advertises "reliable delivery." It is workable. It is not exactly-once.
+**At-least-once**: the system never loses a message but may deliver it more than once. The sender retries until acknowledged — and because it cannot know whether a lost response was the message or the acknowledgment, the receiver may see duplicates. Fine for idempotent operations; for non-idempotent ones — incrementing a counter, charging a card, sending an email — the consumer must handle duplicates explicitly. This is the honest default for any broker advertising "reliable delivery."
 
-**Exactly-once effect** is the achievable outcome. It is not a delivery guarantee at the transport layer. It is a system-level property built by composing at-least-once delivery with idempotent deduplication at the consumer. The message may arrive two, five, or twenty times. But because the consumer checks a deduplication key before acting, the underlying operation happens exactly once. This is what every honest "exactly-once" system actually means when it works correctly. The message broker delivers at-least-once. The consumer deduplicates. Together they produce exactly-once effect.
+**Exactly-once effect** is the achievable outcome. It is not a transport-layer delivery guarantee. It is a system-level property: at-least-once delivery composed with idempotent deduplication at the consumer. The message may arrive twenty times; because the consumer checks a dedup key before acting, the operation happens once.
 
-Some brokers advertise "exactly-once delivery" as a transport-layer guarantee. What they mean — when it actually holds — is that within their own cluster, across their own internal commit log, they have implemented something close to this: they deduplicate on your behalf, persisting state so that even if a message is retried it is applied once. This is a valuable abstraction. But it is still exactly-once effect, achieved by exactly the same mechanism. The label changes; the mechanism does not.
+> **Common misconception:** "Our broker provides exactly-once delivery, so we don't need consumer-side dedup." When a broker's "exactly-once" label actually holds, it means the broker deduplicates on your behalf within its own cluster and commit log — the same exactly-once-effect mechanism, moved inside the broker. The label changes; the mechanism does not. And it typically does not cover your consumer crashing after acting but before committing its offset.
 
 ### The crucial gap: delivered is not performed
 
-This distinction deserves a dedicated section because it trips up every engineer at least once.
+An acknowledgment tells you the message arrived at the broker, or the consumer's inbox, or some hop along the way. It does not tell you the downstream action was performed.
 
-An acknowledgment tells you that the message arrived at the broker, or at the consumer's inbox, or at some hop along the way. An acknowledgment does not tell you that the downstream action was performed.
+Imagine your payment service receives a "charge card" message, calls the payment processor, and the card is charged. Then your service crashes before writing "charged = true" and before acknowledging. The caller sees silence, retries, and the card is charged twice. This is not a broker failure or a network failure. It is the inherent gap between "message arrived" and "action performed."
 
-Imagine your payment service receives a "charge card" message and begins processing. It calls the payment processor. The payment processor charges the card. Then your service crashes before writing "charged = true" to its database and before sending an acknowledgment back to the caller. The caller sees no acknowledgment. The caller retries. The payment processor is called again. The card is charged twice.
+No broker can close this gap. It can tell you it received the message. It cannot tell you your database write committed or your third-party API call succeeded. Only the endpoints — the actual participants performing the action — can know that.
 
-The original caller's acknowledgment-wait told it nothing about whether the charge happened. The charge happened — before the crash — but the caller saw only silence. This is not a broker failure. This is not a network failure. This is the inherent gap between "message arrived" and "action performed."
+This is the end-to-end argument applied to delivery semantics: correctness properties must be enforced at the endpoints, not at intermediate hops.
 
-No broker can close this gap for you. The broker can tell you it received the message. It cannot tell you that your database write committed, that your third-party API call succeeded, that your downstream service's state was updated. Only the endpoints — the actual participants performing the action — can know that.
-
-This is the end-to-end argument applied to delivery semantics: correctness properties must be enforced at the endpoints, not at intermediate hops. A broker that says "I delivered it" is telling you something useful. It is not telling you the thing you actually need to know.
+> **Common misconception:** a broker acknowledgment means the action happened. It means the *message* reached some hop. "Delivered" and "performed" are separated by every crash window in your consumer.
 
 ### Bridging patterns: how to build exactly-once effect
 
-Given the impossibility, engineers have developed a small set of patterns that reliably produce exactly-once effect. They all share a common structure: absorb duplicates before acting, and verify outcomes at the endpoints.
+The patterns that reliably produce exactly-once effect share one structure: absorb duplicates before acting, and verify outcomes at the endpoints.
 
-**Acknowledgments.** The minimum viable pattern. The consumer processes the message and only acknowledges after the action is durably complete. If the consumer crashes mid-processing, the broker redelivers. This creates the possibility of duplicate delivery but ensures no message is lost unprocessed. Combined with idempotent operations, acknowledgments are sufficient. Without idempotency, they just move the problem.
+**Acknowledgments.** The minimum viable pattern. The consumer acknowledges only after the action is durably complete; if it crashes mid-processing, the broker redelivers. This ensures no message is lost unprocessed but creates duplicate deliveries. Combined with idempotent operations, sufficient. Without idempotency, it just moves the problem.
 
-**Deduplication keys.** Covered in rung 4, but worth restating here in context. Every message carries a unique identifier — the idempotency key — generated by the producer. The consumer maintains a seen-keys store. Before acting, the consumer checks: have I seen this key? If yes, skip and acknowledge. If no, act, store the key, acknowledge. The check-and-act must be atomic. A key stored before the action means replays act again. A key stored after the action but before a crash means the action happens again on retry. The atomic commit of "action + key recorded" is the invariant to protect.
+**Deduplication keys.** Covered in rung 4, restated in context: every message carries a producer-generated idempotency key. Before acting, the consumer checks its seen-keys store: seen → skip and ack; new → act, store the key, ack. The check-and-act must be atomic. A key stored before the action means replays act again if the action failed; a key stored after the action but before a crash means the action repeats on retry. The atomic commit of "action + key recorded" is the invariant to protect.
 
-**Inbox pattern.** The inbox is a consumer-side deduplication table. Before any processing begins, the consumer writes the message's unique identifier into the inbox table — in the same database, in the same transaction as the business action. Because the inbox write and the business action commit together atomically, you cannot have "action succeeded, key not recorded" or "key recorded, action not taken." On redelivery, the consumer checks the inbox first. If the key is present, the action already happened. Return the original result. This pattern works even if the message broker does not provide any deduplication itself.
+**Inbox pattern.** A consumer-side dedup table in the same database as the business data. The consumer writes the message ID into the inbox *in the same transaction* as the business action, so "action succeeded, key not recorded" and "key recorded, action not taken" are both impossible. On redelivery, check the inbox first; if present, return the original result. Works even if the broker provides no dedup at all.
 
-**Outbox pattern.** This addresses the producer side of the gap. Suppose a service needs to both update its own database and send a message to a downstream service. If it updates the database and then sends the message, a crash between those two steps means the message is never sent. If it sends the message and then updates the database, a crash between those two steps means the message was sent but the local state is inconsistent.
+**Outbox pattern.** The producer side of the gap. A service that must update its own database *and* send a message cannot do both reliably in sequence: crash after the DB write and the message is never sent; crash after the send and local state is inconsistent. The outbox writes the business change and the outgoing message intent in one transaction; a separate relay reads the outbox and delivers to the broker, retrying until acknowledged. The relay may deliver duplicates — the consumer must be idempotent (inbox pattern).
 
-The outbox solves this by writing both the business state change and the outgoing message intent as a single database transaction. The service commits one transaction that says: "Apply this business change AND record in the outbox table that I need to send this message." After the transaction commits, a separate relay process reads the outbox table and delivers the message to the broker. If the relay crashes, it retries — the outbox row is still there. If the message is delivered but the outbox row is not marked sent, the relay retries — the consumer must be idempotent (inbox pattern). The broker may deliver duplicates — the consumer must be idempotent.
-
-The outbox pattern walks through in concrete terms:
+Concretely:
 
 1. A "place order" request arrives.
 2. The service opens a database transaction.
-3. Within the transaction: insert the new order row. Insert a row into the `outbox` table with `(id=uuid, topic='order-placed', payload={...}, sent=false)`.
-4. Commit the transaction. Either both rows exist or neither does.
-5. A background relay (could be a separate process, a scheduled job, or a CDC listener on the outbox table) reads unsent outbox rows and publishes them to the message broker.
-6. On successful broker acknowledgment, the relay marks the outbox row `sent=true`.
-7. The downstream "payment" service receives the message. It checks its inbox table. If the message ID is new: process the payment, write the inbox record, acknowledge — all in one transaction. If the message ID is already present: acknowledge and return the stored result.
+3. Within it: insert the order row, and insert an `outbox` row `(id=uuid, topic='order-placed', payload={...}, sent=false)`.
+4. Commit. Either both rows exist or neither does.
+5. A background relay (separate process, scheduled job, or CDC listener) reads unsent outbox rows and publishes them to the broker.
+6. On broker acknowledgment, the relay marks the row `sent=true`.
+7. The payment service receives the message and checks its inbox table. New ID: process the payment, write the inbox record, acknowledge — one transaction. Already present: acknowledge and return the stored result.
 
-At no point does this system guarantee that the message was delivered exactly once at the transport layer. What it guarantees is that the payment action happened exactly once, regardless of how many times the message arrived. That is exactly-once effect.
+```mermaid
+sequenceDiagram
+    participant O as Order service
+    participant DB as Orders DB
+    participant R as Relay
+    participant BR as Broker
+    participant P as Payment service
+    O->>DB: TX: order row + outbox row (atomic)
+    R->>DB: read unsent outbox rows
+    R->>BR: publish (retries, may duplicate)
+    BR->>P: deliver (at-least-once)
+    P->>P: TX: check inbox → act once + record ID (atomic)
+    P->>BR: ack after durable commit
+```
 
-**End-to-end checks.** For flows where the consequence of duplicates or losses is severe — financial transactions, medical records, contractual events — the right final verification is not "did the broker acknowledge?" but "did the downstream system actually show the expected state?" The order service should verify that the payment service shows a completed charge for this order ID before calling the flow done. This verification can happen synchronously (call back and check) or asynchronously (subscribe to a confirmation event). Either way, the check lives at the endpoints — the only parties that can actually know whether the action was performed.
+**The transport stays at-least-once end to end; the two atomic transactions at the endpoints are what make the effect exactly-once.**
+
+At no point does this system guarantee exactly-once delivery at the transport layer. It guarantees the payment action happened exactly once regardless of how many times the message arrived. That is exactly-once effect.
+
+**End-to-end checks.** For flows where duplicates or losses are severe — financial transactions, medical records, contractual events — the final verification is not "did the broker acknowledge?" but "does the downstream system show the expected state?" The order service should verify the payment service shows a completed charge for this order ID, synchronously (call back and check) or asynchronously (subscribe to a confirmation event). Either way, the check lives at the endpoints — the only parties that can know whether the action was performed.
 
 ### Choosing the right semantic per flow
 
-Not every flow in your system requires exactly-once effect. Requiring it where you do not need it adds complexity and latency for no user-visible benefit. Choosing a semantic that is weaker than necessary causes user-visible harm. The discipline is matching the semantic to the actual requirement.
+Not every flow needs exactly-once effect. Requiring it where unneeded adds complexity and latency for no benefit; choosing weaker than necessary causes user-visible harm. Ask three questions per flow:
 
-Ask three questions for each flow:
+1. **What happens if the message is lost?** A notification never sent: mild annoyance. A charge never applied: lost revenue. A "cancel surgery" command lost: harm. Loss tolerance varies enormously.
 
-1. What happens if the message is lost? If a user notification is never sent: the user is mildly annoyed. If a charge is never applied: revenue is lost. If a "cancel surgery" command is lost: harm. Loss tolerance varies enormously.
+2. **What happens if it is processed twice?** A duplicate notification: mild annoyance. A duplicate charge: revenue fraud and customer fury. A duplicate "cancel surgery": probably a no-op. Duplicate tolerance varies just as much.
 
-2. What happens if the message is processed twice? If a notification is sent twice: the user is mildly annoyed. If a charge is applied twice: revenue fraud and customer fury. If a "cancel surgery" command fires twice: probably fine (second cancel of a cancelled surgery is a no-op). Duplicate tolerance also varies enormously.
+3. **Is the operation naturally idempotent?** Setting a status to "verified" is — the tenth application changes nothing. Incrementing a counter and charging a card are not. Naturally idempotent operations get exactly-once effect from at-least-once for free, with no dedup machinery.
 
-3. Is the operation naturally idempotent? Setting a user's status to "verified" is idempotent — the tenth application of that operation changes nothing. Incrementing a view counter is not. Charging a credit card is not. Operations that are naturally idempotent can use at-least-once without any dedup machinery and still produce exactly-once effect for free.
+Map the answers to the cheapest semantic that covers the requirement. At-most-once is cheapest to implement and most expensive to be wrong about. At-least-once is the workable default. Exactly-once effect requires inbox/outbox and atomic dedup, and is the right call for financial and contractual flows.
 
-Map these answers to the cheapest semantic that covers the requirement. At-most-once is cheapest to implement and most expensive to be wrong about. At-least-once is the workable default. Exactly-once effect requires inbox/outbox and atomic dedup but is the right call for financial and contractual flows.
+```mermaid
+flowchart TD
+    A[New message flow] --> B{Loss acceptable?}
+    B -- yes, and duplicates worse than loss --> C[At-most-once<br/>fire and forget]
+    B -- no --> D{Operation naturally idempotent<br/>or duplicates negligible?}
+    D -- yes --> E[At-least-once<br/>retry until ack]
+    D -- no: duplicates severe --> F[Exactly-once effect<br/>at-least-once + outbox/inbox dedup]
+```
+
+**Pick the cheapest semantic that covers the flow's real loss/duplicate consequences — pay the dedup complexity only where duplicates are severe.**
 
 ---
 
@@ -217,27 +250,27 @@ Adapt the number of flows to your system. The key discipline is the last field i
 
 **Pitfall 1: Trusting a broker's "exactly-once" label**
 The tell: your architecture document says "we use [broker] which provides exactly-once delivery" and stops there. No inbox. No dedup table. No idempotency key on the consumer.
-Fix: ask the broker's documentation what exactly-once means precisely. It almost always means "within our internal log, under normal operation, with this producer config enabled." It does not mean your consumer will not see duplicates after a consumer crash and reconnect. Add inbox dedup regardless of the label.
+Fix: ask the broker's documentation what exactly-once means precisely. It almost always means "within our internal log, under normal operation, with this producer config enabled." It does not mean your consumer will not see duplicates after a crash and reconnect. Add inbox dedup regardless of the label.
 
 **Pitfall 2: Confusing delivery with effect**
-The tell: your on-call runbook says "check that the broker shows the message as delivered" as the final step in verifying a critical flow. The runbook has no step that checks the downstream service's actual state.
+The tell: your on-call runbook says "check that the broker shows the message as delivered" as the final step in verifying a critical flow, with no step that checks the downstream service's actual state.
 Fix: add an end-to-end verification step. Broker acknowledgment is a signal, not a proof. The proof is querying the system that performed the action and confirming the outcome is present.
 
 **Pitfall 3: Outbox without dedup on the consumer**
-The tell: you implemented the outbox pattern on the producer, felt satisfied, and shipped without implementing the inbox on the consumer. You reasoned that the outbox already prevents loss, so you are done.
-Fix: the outbox prevents loss but does not prevent duplicates. The relay may publish a message, crash before marking it sent, and publish again. The consumer will see two identical messages. Without an inbox, both will be processed. Outbox and inbox are a pair. Implement both.
+The tell: you implemented the outbox on the producer and shipped without the inbox on the consumer, reasoning that the outbox already prevents loss.
+Fix: the outbox prevents loss, not duplicates. The relay may publish, crash before marking sent, and publish again — the consumer sees two identical messages and processes both. Outbox and inbox are a pair. Implement both.
 
 **Pitfall 4: Assuming ack means processed**
-The tell: your producer waits for a broker acknowledgment and logs "payment confirmed." The broker acknowledged receipt of the message. The payment service has not yet run.
-Fix: rename your log line. "Payment message delivered to broker" is accurate. "Payment confirmed" is not. Reserve confirmed for when you have end-to-end verification. This is a naming discipline, but naming disciplines prevent category errors in incident response.
+The tell: your producer waits for a broker acknowledgment and logs "payment confirmed." The broker acknowledged receipt; the payment service has not yet run.
+Fix: rename your log line. "Payment message delivered to broker" is accurate; "payment confirmed" is not. Reserve *confirmed* for end-to-end verification. Naming discipline prevents category errors in incident response.
 
 **Pitfall 5: Promising stronger guarantees than implemented**
-The tell: your API documentation says "charges are applied exactly once." Your implementation does at-least-once delivery and relies on your payment provider's idempotency key. You have not tested what happens when the provider's idempotency window expires (many providers expire keys after 24 hours).
-Fix: document what you actually implement, not what you aspire to. If you rely on a third-party idempotency key, document its expiry and define behavior after expiry. "Charges are applied exactly once for retries within 24 hours; after that window, duplicate charges may occur and will be refunded" is honest and operable.
+The tell: your API documentation says "charges are applied exactly once." Your implementation does at-least-once delivery and relies on your payment provider's idempotency key — and you have not tested what happens when the provider's idempotency window expires (many providers expire keys after roughly a day).
+Fix: document what you actually implement, not what you aspire to. If you rely on a third-party idempotency key, document its expiry and define behavior after expiry. "Charges are applied exactly once for retries within the provider's idempotency window; after that, duplicate charges may occur and will be refunded" is honest and operable.
 
 **Pitfall 6: Ignoring the severity gap between duplicate-email and duplicate-charge**
-The tell: your system uses a single delivery semantic across all flows because "consistent architecture is simpler." Your notification flow and your billing flow both use the same at-least-once-without-dedup pattern.
-Fix: the cost of a duplicate email is a mildly confused user. The cost of a duplicate charge is a customer dispute, a potential chargeback, and regulatory exposure. These flows do not have the same risk profile and should not have the same mechanism. Apply exactly-once effect selectively, where the duplicate consequence is severe. Pay the complexity cost only where the risk justifies it.
+The tell: your notification flow and your billing flow use the same at-least-once-without-dedup pattern because "consistent architecture is simpler."
+Fix: a duplicate email costs a mildly confused user. A duplicate charge costs a dispute, a potential chargeback, and regulatory exposure. These flows do not share a risk profile and should not share a mechanism. Apply exactly-once effect selectively — pay the complexity cost only where the duplicate consequence justifies it.
 
 ---
 
@@ -267,6 +300,26 @@ Fix: the cost of a duplicate email is a mildly confused user. The cost of a dupl
 
 ---
 
+## Check yourself
+
+1. Sketch the Two Generals impossibility proof: why can no finite protocol achieve common knowledge over a lossy channel?
+2. What are the three honest delivery semantics, and which one is impossible as a transport-layer guarantee?
+3. A payment service charges a card, then crashes before persisting "charged = true" or acknowledging. The caller retries. What went wrong, and which two patterns (one producer-side, one consumer-side) prevent the double charge?
+4. Why must the inbox write and the business action commit in the same database transaction?
+5. Your broker's docs advertise "exactly-once delivery." What should you ask, and what should you build anyway?
+
+<details><summary>Answers</summary>
+
+1. Assume a finite protocol exists; it has a last message M. If M is unnecessary, drop it — contradiction with "last." If necessary, its sender cannot know whether M arrived, so sender and receiver can end in different states. Either way no finite sequence yields mutual certainty.
+2. At-most-once (may lose, never duplicates), at-least-once (never loses, may duplicate), and exactly-once *effect* (at-least-once + consumer dedup). Exactly-once *delivery* at the transport layer is the impossible one.
+3. The gap between "delivered" and "performed": the action happened but the ack was never sent, so the retry re-performed it. Producer side: outbox pattern (business change + message intent in one transaction, relay retries). Consumer side: inbox pattern (dedup table checked and written atomically with the action).
+4. Atomicity rules out both bad states — "action done, key not recorded" (retry acts again) and "key recorded, action not done" (retry skips a never-performed action). Either alone breaks exactly-once effect.
+5. Ask precisely what the label covers (usually: within the broker's own log, under specific producer config, not across consumer crash-and-reconnect). Build consumer-side inbox dedup regardless.
+
+</details>
+
+---
+
 ## Going deeper
 
 **Read:**
@@ -275,8 +328,22 @@ Fix: the cost of a duplicate email is a mildly confused user. The cost of a dupl
 - Pat Helland's "Life Beyond Distributed Transactions" discusses how real large-scale systems sidestep distributed commit entirely, using compensation and messaging instead.
 
 **Practice:**
-- Implement the outbox pattern in a toy system: a single-table SQLite database, an orders table, an outbox table, and a background thread that acts as the relay. Intentionally crash the relay mid-delivery and verify the message is resent. Then implement the inbox on the consumer side and verify that the duplicate delivery does not cause a duplicate action.
+- Implement the outbox pattern in a toy system: a SQLite database with an orders table, an outbox table, and a background thread as the relay. Intentionally crash the relay mid-delivery and verify the message is resent. Then implement the inbox on the consumer side and verify the duplicate delivery does not cause a duplicate action.
 - Take any system you currently work on and fill out the guarantees statement template for its two most financially significant flows. The act of writing the "guarantee explicitly NOT made" field will surface at least one assumption your team has never articulated.
 
 **Bridge to rung 6:**
-You can now build systems that produce exactly-once effect even when messages duplicate and arrive in unpredictable order. But a new problem is hiding inside "unpredictable order": if two messages arrive in different orders at different replicas, and you resolve the conflict by trusting wall-clock timestamps, you will silently discard writes. Wall clocks drift. They can jump backward. Two events on different machines with timestamps one millisecond apart may have actually occurred in the opposite order than their clocks suggest — and you have no way to tell. Rung 6 is about this: once you accept that messages can duplicate and arrive out of sequence, you need a way to order events that does not rely on physical time. The happened-before relation, Lamport clocks, and vector clocks give you that ordering — causality you can reason about without trusting any machine's clock.
+You can now build systems that produce exactly-once effect even when messages duplicate and arrive in unpredictable order. But a new problem hides inside "unpredictable order": if two messages arrive in different orders at different replicas and you resolve the conflict by trusting wall-clock timestamps, you will silently discard writes. Wall clocks drift and can jump backward; two events on different machines with timestamps a millisecond apart may have occurred in the opposite order — and you have no way to tell. Rung 6 is about ordering events without physical time: the happened-before relation, Lamport clocks, and vector clocks give you causality you can reason about without trusting any machine's clock.
+
+---
+
+## TL;DR
+
+- The Two Generals Problem proves guaranteed common knowledge is impossible over a lossy channel — the last message's sender is always uncertain, no matter how many rounds you add.
+- Distributed atomic commit is an instance of this impossibility; hence 2PC's coordinator-failure mode, and why real systems use sagas and compensation.
+- Three honest semantics: **at-most-once** (may lose, never duplicates), **at-least-once** (never loses, may duplicate), **exactly-once effect** (at-least-once + idempotent dedup at the consumer).
+- "Exactly-once delivery" at the transport layer does not exist; every honest use of the label means exactly-once effect.
+- A broker ack means *delivered to a hop*, never *action performed* — the end-to-end argument says only the endpoints can verify effect.
+- Outbox (producer: business change + message intent in one transaction, relay retries) pairs with inbox (consumer: atomic dedup-check + action) — implement both or neither works.
+- Choose per flow by asking: cost of loss? cost of duplicate? naturally idempotent? Then pick the cheapest semantic that covers it.
+- Every guarantee statement must name what is explicitly NOT guaranteed — that field is what your team reads at 2 AM.
+- For severe/catastrophic flows, add an end-to-end check: query downstream state; never trust the ack as proof.

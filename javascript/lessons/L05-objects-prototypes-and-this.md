@@ -7,13 +7,13 @@
 
 ## Intuition
 
-Imagine a company with a shared employee handbook. Every desk in the building does not have its own printed copy — there is one canonical binder in the break room, and when someone needs to look up the vacation policy they walk down the hall and read it there. Their desk is not the *owner* of the policy; it is a *delegator* to the place where the policy actually lives.
+Imagine a company with one canonical employee handbook in the break room. Desks don't hold their own copies — when someone needs the vacation policy, they walk down the hall and read it there. The desk is not the *owner* of the policy; it is a *delegator* to the place where the policy lives.
 
-That is the JavaScript prototype chain. When you write `obj.greet()` and `obj` does not have a property called `greet`, the engine does not give up. It follows a hidden link (`[[Prototype]]`) to the next object up the chain and looks there. If it is not there, it follows another link. This continues until it either finds the property or reaches `null` (the end of the chain). Every object you have ever created already participates in this system — you just have not been looking at the links.
+That is the JavaScript prototype chain. When you write `obj.greet()` and `obj` has no property called `greet`, the engine follows a hidden link (`[[Prototype]]`) to the next object up the chain and looks there, repeating until it finds the property or reaches `null`. Every object you have ever created participates in this system.
 
-Now add a second twist. When `greet` is finally found and called, *which object is `this` inside that function?* The answer is not about where the function was defined. It is about how it was invoked. JavaScript decides `this` fresh at every call site by applying four rules in order of priority. Miss this mental model and `this` becomes an endless source of bugs. Own it and the language snaps into focus.
+Second twist: when `greet` is found and called, *which object is `this` inside it?* Not the object where the function was defined — the answer depends on how it was **invoked**. JavaScript decides `this` fresh at every call site by applying four rules in priority order. Miss this mental model and `this` is an endless source of bugs; own it and the language snaps into focus.
 
-Class syntax does not change any of this. `class` is a convenience layer that writes the prototype wiring for you. Knowing how to write the wiring by hand is the proof that you understand what the syntax is hiding.
+Class syntax changes none of this. `class` is a convenience layer that writes the prototype wiring for you. Being able to write the wiring by hand is the proof that you understand what the syntax hides.
 
 ---
 
@@ -21,7 +21,7 @@ Class syntax does not change any of this. `class` is a convenience layer that wr
 
 ### Property Descriptors: What a Property Really Is
 
-When you write `obj.x = 42`, you are not just storing a number. You are creating a **property descriptor** — a small record with up to four slots:
+When you write `obj.x = 42`, you create a **property descriptor** — a small record with up to four slots:
 
 | Slot | Meaning | Default when you assign literally |
 |---|---|---|
@@ -30,7 +30,7 @@ When you write `obj.x = 42`, you are not just storing a number. You are creating
 | `enumerable` | Does it show up in `for...in` / `Object.keys`? | `true` |
 | `configurable` | Can the descriptor itself be changed or the property deleted? | `true` |
 
-You can inspect any property's descriptor with `Object.getOwnPropertyDescriptor(obj, 'x')` and define one explicitly with `Object.defineProperty`:
+Inspect any property's descriptor with `Object.getOwnPropertyDescriptor(obj, 'x')`; define one explicitly with `Object.defineProperty`:
 
 ```js
 const config = {};
@@ -67,22 +67,22 @@ user.fullName = 'Grace Hopper';
 console.log(user._firstName);     // "Grace"
 ```
 
-Getters and setters have `get`/`set` slots instead of `value`/`writable`. They look like property accesses to callers but run code on every read or write. This is how Vue 2's reactivity system was built, and how many frameworks intercept mutations.
+Accessor descriptors have `get`/`set` slots instead of `value`/`writable`. They look like plain property accesses to callers but run code on every read or write — this is how Vue 2's reactivity system was built, and how many frameworks intercept mutations.
 
 ### The Prototype Chain
 
-Every object has an internal slot called `[[Prototype]]`. There are three ways to interact with it:
+Every object has an internal slot called `[[Prototype]]`. Three ways to interact with it:
 
 - `Object.getPrototypeOf(obj)` — the correct, spec-blessed read
-- `Object.setPrototypeOf(obj, proto)` — works but mutating the chain at runtime is slow; avoid in hot code
-- `obj.__proto__` — a legacy getter/setter property that still works but is not part of the core spec; use `getPrototypeOf` instead in production code
+- `Object.setPrototypeOf(obj, proto)` — works, but mutating the chain at runtime is slow; avoid in hot code
+- `obj.__proto__` — a legacy accessor kept in the spec only for web compatibility; use `getPrototypeOf` in production code
 
 When you access `obj.prop`:
 1. Does `obj` have an **own** property named `prop`? If yes, return it.
 2. Follow `[[Prototype]]` to the next object. Repeat step 1.
 3. If `[[Prototype]]` is `null`, return `undefined`.
 
-You can build the chain manually with `Object.create(proto)`, which creates a new object whose `[[Prototype]]` is set to `proto`:
+You can build the chain manually with `Object.create(proto)`, which creates a new object whose `[[Prototype]]` is `proto`:
 
 ```js
 const animal = {
@@ -97,9 +97,19 @@ console.log(dog.breathe()); // "Rex breathes" — found on animal via delegation
 console.log(Object.getPrototypeOf(dog) === animal); // true
 ```
 
+```mermaid
+graph TD
+    rex["rex (instance)<br/>name: 'Rex'"] -->|"[[Prototype]]"| dp["Dog.prototype<br/>bark()"]
+    dp -->|"[[Prototype]]"| ap["Animal.prototype<br/>breathe()"]
+    ap -->|"[[Prototype]]"| op["Object.prototype<br/>toString(), hasOwnProperty()..."]
+    op -->|"[[Prototype]]"| null["null (end of chain)"]
+```
+
+**Property lookup walks this exact chain of `[[Prototype]]` links, top to bottom, and stops at the first match or at `null`.**
+
 ### Constructor Functions and the `.prototype` Property
 
-Before `class` existed, the pattern for creating multiple objects of the same "shape" was a constructor function plus its `.prototype` object. This trips up newcomers because the naming is confusing:
+Before `class` existed, the pattern for creating multiple objects of the same "shape" was a constructor function plus its `.prototype` object. The naming trips up newcomers:
 
 - `Dog.prototype` is **not** the prototype of `Dog` (the function).
 - `Dog.prototype` **is** the object that becomes `[[Prototype]]` of any object created with `new Dog()`.
@@ -127,6 +137,8 @@ The `new` keyword does four things:
 ### class Is Sugar
 
 Every `class` declaration desugars into the constructor-function + prototype pattern above. There is no new runtime mechanism — only nicer syntax and a few guardrails (classes are always strict, you cannot call them without `new`, `super` wiring is handled for you).
+
+> **Common misconception:** `class` gave JavaScript "real" class-based inheritance like Java or C#. It did not — instances still delegate to shared prototype objects through the same `[[Prototype]]` chain, and everything `class` does can be written by hand with constructor functions and `Object.create`.
 
 ```js
 class Animal {
@@ -156,7 +168,22 @@ So `dog.breathe()` walks: instance → `Dog.prototype` (not found) → `Animal.p
 
 ### The Four this-Binding Rules
 
-`this` inside a regular function is not captured at definition time. It is resolved at **call time** by exactly one of four rules, applied in priority order from highest to lowest:
+`this` inside a regular function is not captured at definition time. It is resolved at **call time** by exactly one of four rules, applied in priority order:
+
+> **Common misconception:** `this` refers to the object a function "belongs to" or the scope where it was written. For regular functions, `this` is determined entirely by the call site — the same function can get a different `this` on every invocation.
+
+```mermaid
+flowchart TD
+    A["How is the function called?"] --> B{"Called with new?"}
+    B -->|yes| C["this = the freshly created object"]
+    B -->|no| D{"Called via call / apply,<br/>or is it bind-produced?"}
+    D -->|yes| E["this = the supplied ctx"]
+    D -->|no| F{"Called as obj.fn()?"}
+    F -->|yes| G["this = obj (left of the dot)"]
+    F -->|no| H["Default: undefined (strict)<br/>globalThis (sloppy)"]
+```
+
+**To resolve `this`, ask these questions about the call site in this exact order — the first "yes" wins. (Arrow functions skip all of it; see below.)**
 
 #### Rule 1 — new binding (highest priority)
 When a function is called with `new`, `this` is the freshly created object.
@@ -185,7 +212,7 @@ const boundGreet = greet.bind(ada);
 console.log(boundGreet('Hey'));         // "Hey, Ada"
 ```
 
-`bind` returns a **new function** permanently wired to that `this`. Even `new` cannot override a `bind`-produced function's `this` — except `new` actually can override `bind` in one edge case (the spec grants `new` priority over `bind` when constructing), but this is rare enough that you almost never encounter it.
+`bind` returns a **new function** permanently wired to that `this` — later `call`/`apply` cannot change it. The one exception is `new`: calling a bound function as a constructor lets the new binding win, and `this` becomes the fresh object (the bound arguments still apply). This edge case is rare in practice.
 
 #### Rule 3 — Implicit binding
 When a function is called as a method of an object (`obj.fn()`), `this` is `obj`.
@@ -210,7 +237,7 @@ inc();  // this = undefined (strict) or globalThis (sloppy)
 ```
 
 #### Rule 4 — Default binding (lowest priority)
-If none of the above rules apply, `this` defaults to `globalThis` in sloppy mode and `undefined` in strict mode. In a browser that is `window`; in Node.js it is the `global` object. This is the rule that causes so many accidental global mutations.
+If no other rule applies, `this` is `globalThis` in sloppy mode and `undefined` in strict mode. In a browser `globalThis` is `window`; in Node.js it is the `global` object. This is the rule behind accidental global mutations.
 
 ```js
 function whoAmI() {
@@ -221,7 +248,7 @@ whoAmI(); // globalThis in sloppy, undefined in strict
 
 ### Arrow Functions: Opting Out
 
-Arrow functions do not have their own `this` binding at all. When an arrow function references `this`, it looks up the enclosing **lexical** scope at the time the arrow was *defined* — like a closure captures variables.
+Arrow functions have no `this` binding of their own. When an arrow function references `this`, it uses the `this` of the enclosing **lexical** scope where the arrow was *defined* — the same way a closure captures variables.
 
 ```js
 class Timer {
@@ -238,27 +265,27 @@ class Timer {
 }
 ```
 
-If `start` used a regular function instead of an arrow, `this` inside `setInterval`'s callback would be `undefined` (strict) because `setInterval` calls the callback without an object context — rule 4 applies.
+If `start` used a regular function instead of an arrow, `this` inside `setInterval`'s callback would be `undefined` (strict), because `setInterval` invokes the callback without an object context — rule 4 applies.
 
-**Arrow functions cannot be used as constructors.** `new (() => {})` throws. They also cannot have their `this` overridden by `call`, `apply`, or `bind` — those calls work but simply ignore the supplied `this`.
+**Arrow functions cannot be used as constructors.** `new (() => {})` throws. And `call`/`apply`/`bind` cannot override their `this` — those calls work but silently ignore the supplied `this`.
 
 ---
 
 ## The Workflow (Copy This)
 
-Here is the procedure for building confidence with prototypes and `this`. Work through it in a fresh file.
+Work through this procedure in a fresh file.
 
 **Step 1 — Build the class version first.**
 
-Write a small, two-level hierarchy using `class`. Keep it simple: an `Animal` base class with a `name` and a `speak()` method, a `Dog` subclass that overrides `speak()` and adds `fetch()`.
+Write a small two-level hierarchy using `class`: an `Animal` base class with a `name` and a `speak()` method, a `Dog` subclass that overrides `speak()` and adds `fetch()`.
 
 **Step 2 — Reproduce it with raw prototypes.**
 
-Create `AnimalProto` and `DogProto` plain objects. Set `Object.getPrototypeOf(DogProto)` equal to `AnimalProto` using `Object.create`. Write a factory function (or constructor function) for each that initializes own properties. Verify that `Object.getPrototypeOf(dogInstance)` chains correctly.
+Create `AnimalProto` and `DogProto` plain objects, wiring `DogProto`'s `[[Prototype]]` to `AnimalProto` via `Object.create`. Write a factory (or constructor function) for each that initializes own properties. Verify `Object.getPrototypeOf(dogInstance)` chains correctly.
 
 **Step 3 — Prove behavioral identity.**
 
-Run the same method calls against both the class-based instance and the prototype-based instance. They should produce identical output.
+Run the same method calls against both the class-based and prototype-based instances. Output should be identical.
 
 **Step 4 — Write a four-binding test harness.**
 
@@ -268,15 +295,15 @@ Write a single function `describe()` that logs `this.label`. Call it four ways:
 - With `.call({ label: 'explicit' })` (explicit binding)
 - With `new` after adding `this.label = 'constructed'` to the function body (new binding)
 
-Log the result of each and write a comment predicting it before you run it.
+Write a comment predicting each result before you run it.
 
 **Step 5 — Add an arrow function trap.**
 
-Add a method to your class that stores an arrow function in a variable and calls it later (via `setTimeout` or a plain delayed call). Confirm that `this` inside the arrow still refers to the instance. Then try the same with a regular function and observe the difference.
+Add a method that stores an arrow function in a variable and calls it later (via `setTimeout` or a plain delayed call). Confirm `this` inside the arrow still refers to the instance. Then try the same with a regular function and observe the difference.
 
 **Step 6 — Inspect a descriptor.**
 
-Use `Object.getOwnPropertyDescriptor` on at least one property you defined. Then use `Object.defineProperty` to make a property non-writable and confirm that re-assigning it fails silently (sloppy) or throws (strict).
+Use `Object.getOwnPropertyDescriptor` on a property you defined. Then use `Object.defineProperty` to make a property non-writable and confirm that re-assigning it fails silently (sloppy) or throws (strict).
 
 ---
 
@@ -468,11 +495,11 @@ const c = new Counter();
 c.increment(); // does not increment c.value
 ```
 
-Arrow functions should never be placed on prototypes or as object method values if they need to refer to the instance. Use regular functions for methods; use arrows for callbacks inside methods.
+Never place arrow functions on prototypes or as object method values if they need the instance. Use regular functions for methods; use arrows for callbacks inside methods.
 
 ### 3. Confusing `Dog.prototype` with "the prototype of Dog"
 
-`Dog.prototype` is the object that instances inherit from. The prototype of `Dog` itself (as a function object) is `Function.prototype`. Running `Object.getPrototypeOf(Dog)` gives `Function.prototype`, not `Dog.prototype`. The naming is genuinely confusing — accept it as a historical quirk.
+`Dog.prototype` is the object that instances inherit from. The prototype of `Dog` itself (as a function object) is `Function.prototype` — that is what `Object.getPrototypeOf(Dog)` returns. The naming is genuinely confusing; accept it as a historical quirk.
 
 ### 4. Mutating a shared prototype property
 
@@ -487,6 +514,8 @@ alice.hobbies.push('chess'); // mutates the shared array
 console.log(bob.hobbies);    // ['chess'] — oops
 ```
 
+> **Common misconception:** "assignment and mutation behave the same through the prototype chain." Assigning `alice.hobbies = [...]` would create an *own* property on `alice` and leave the prototype alone — but *mutating* (`push`) walks the chain, finds the shared array, and changes it for every instance.
+
 **Fix:** Initialize mutable own-properties inside the constructor, not on the prototype.
 
 ```js
@@ -498,11 +527,11 @@ function Person(name) {
 
 ### 5. Forgetting that class bodies are always strict
 
-Even if the surrounding file is sloppy, code inside a `class` body runs in strict mode. This means default binding inside class methods gives `this === undefined`, not `globalThis`. This is usually correct behavior, but it surprises developers debugging standalone method calls.
+Even if the surrounding file is sloppy, code inside a `class` body runs in strict mode. So default binding inside class methods gives `this === undefined`, not `globalThis`. Usually correct behavior, but it surprises developers debugging detached method calls.
 
 ### 6. Chaining Object.create(null) and then calling methods
 
-`Object.create(null)` creates an object with no prototype at all — not even `Object.prototype`. This means built-in methods like `.toString()`, `.hasOwnProperty()`, and `.valueOf()` are not available. It is useful for true hash maps, but you cannot call standard methods on such objects.
+`Object.create(null)` creates an object with no prototype at all — not even `Object.prototype`. Built-ins like `.toString()`, `.hasOwnProperty()`, and `.valueOf()` are unavailable. Useful for true hash maps, but you cannot call standard methods on such objects.
 
 ```js
 const map = Object.create(null);
@@ -512,7 +541,7 @@ console.log(map.toString()); // TypeError: map.toString is not a function
 
 ### 7. Assuming instanceof checks the prototype chain correctly after reassignment
 
-`instanceof` checks whether `Constructor.prototype` appears anywhere in the object's prototype chain. If you ever replace `Constructor.prototype` with a new object after instances have been created, those older instances will fail `instanceof` checks.
+`instanceof` checks whether `Constructor.prototype` appears anywhere in the object's prototype chain. If you replace `Constructor.prototype` with a new object after instances exist, those older instances fail `instanceof` checks.
 
 ```js
 function Foo() {}
@@ -559,9 +588,9 @@ console.log(f instanceof Foo); // false — the chain link is broken
 
 ## Going Deeper
 
-**Extend the hierarchy.** Add a third level — a `ServiceDog` that extends `Dog` — first with `class`, then with raw prototypes. Notice that the raw-prototype version requires you to chain `Object.create(DogProto)` again, not just `Object.create(AnimalProto)`. This makes the chain structure viscerally clear.
+**Extend the hierarchy.** Add a third level — a `ServiceDog` that extends `Dog` — first with `class`, then with raw prototypes. The raw version requires chaining `Object.create(DogProto)`, which makes the chain structure viscerally clear.
 
-**Inspect the class-generated chain.** After defining your `class Dog extends Animal {}`, run:
+**Inspect the class-generated chain.** After defining `class Dog extends Animal {}`, run:
 
 ```js
 console.log(Object.getPrototypeOf(Dog.prototype) === Animal.prototype); // true
@@ -570,6 +599,41 @@ console.log(Object.getPrototypeOf(Dog) === Animal);                     // true
 
 The second line surprises most people: `extends` also wires up the constructor functions themselves so that static methods are inherited. The class machinery sets up two parallel chains — one for instances, one for the constructors.
 
-**Study Reflect and Proxy.** Now that you understand property descriptors and the prototype chain, the `Proxy` object becomes approachable. `Proxy` lets you intercept and customize any of the fundamental object operations — property get, set, delete, `has`, `defineProperty`, `getPrototypeOf`, and more — using a set of trap functions. It is the mechanism behind Vue 3's reactivity system, and understanding descriptors is the prerequisite.
+**Study Reflect and Proxy.** With descriptors and the prototype chain understood, `Proxy` becomes approachable: it intercepts fundamental object operations — property get, set, delete, `has`, `defineProperty`, `getPrototypeOf`, and more — via trap functions. It is the mechanism behind Vue 3's reactivity system.
 
-**Next rung — L06: Core Collections and Iteration Protocols.** You now understand how objects and arrays are structured internally. The next lesson maps JavaScript's purpose-built collection types (`Map`, `Set`, `WeakMap`, `WeakSet`) to the jobs they are actually suited for, and then exposes the iteration protocol — the `Symbol.iterator` contract — that unifies all of them. You will make a custom object iterable by hand, which is the same mechanism that makes `for...of` and spread work on generators, strings, DOM NodeLists, and anything else you design.
+**Next rung — L06: Core Collections and Iteration Protocols.** The next lesson maps JavaScript's purpose-built collection types (`Map`, `Set`, `WeakMap`, `WeakSet`) to the jobs they suit, then exposes the iteration protocol — the `Symbol.iterator` contract — that unifies them. You will make a custom object iterable by hand, the same mechanism behind `for...of` and spread on generators, strings, and DOM NodeLists.
+
+---
+
+## Check yourself
+
+1. When you access `obj.prop` and `obj` has no own property named `prop`, what does the engine do, step by step, and when does it stop?
+2. List the four `this`-binding rules in priority order and give a one-line call-site example of each.
+3. `Dog.prototype` and `Object.getPrototypeOf(Dog)` are different objects. What is each one, and what role does each play?
+4. Why does storing an arrow function on `Counter.prototype` break `this.value++`, while an arrow inside a method's `setInterval` callback works correctly?
+5. `Person.prototype.hobbies = []` — why does `alice.hobbies.push('chess')` leak into `bob.hobbies`, but `alice.hobbies = ['chess']` would not?
+
+<details><summary>Answers</summary>
+
+1. It follows the object's `[[Prototype]]` link and checks for an own property there, repeating up the chain. It stops when it finds the property (returns it) or reaches `null` (returns `undefined`).
+2. (1) **new**: `new Fn()` → `this` is the fresh object. (2) **Explicit**: `fn.call(ctx)` / `fn.apply(ctx)` / `fn.bind(ctx)()` → `this` is `ctx`. (3) **Implicit**: `obj.fn()` → `this` is `obj`. (4) **Default**: `fn()` → `undefined` in strict mode, `globalThis` in sloppy.
+3. `Dog.prototype` is the object that becomes the `[[Prototype]]` of every instance made with `new Dog()`. `Object.getPrototypeOf(Dog)` is the prototype of the `Dog` function object itself — `Function.prototype` normally, or the parent class if `Dog extends Animal`.
+4. An arrow has no own `this`; it captures the `this` of the scope where it is *defined*. A prototype-level arrow is defined in module/global scope, so `this` is never the instance. An arrow defined inside a method captures that method's `this`, which is the instance at call time.
+5. `push` is a *mutation*: property lookup walks the chain, finds the single shared array on the prototype, and mutates it for everyone. Assignment (`alice.hobbies = [...]`) creates a new *own* property on `alice`, shadowing the prototype's array without touching it.
+
+</details>
+
+---
+
+## TL;DR
+
+- A property is a **descriptor**: `value`/`writable`/`enumerable`/`configurable`, or `get`/`set` for accessor properties. Inspect with `Object.getOwnPropertyDescriptor`, define with `Object.defineProperty`.
+- Property lookup walks the `[[Prototype]]` chain — own property first, then each linked object, until found or `null`.
+- `Object.create(proto)` makes an object whose `[[Prototype]]` is `proto`; `Object.getPrototypeOf` reads the link.
+- `Ctor.prototype` is what instances of `new Ctor()` delegate to — it is *not* the prototype of the constructor function itself.
+- `new` does: create object → link to `Ctor.prototype` → call with `this` = new object → return it (unless the constructor returns another object).
+- `class` is sugar over constructors + prototypes: same mechanism, plus strict mode, mandatory `new`, and `super` wiring. `extends` links both `prototype` objects and the constructors (for statics).
+- `this` in regular functions is resolved at the **call site**, priority order: `new` > explicit (`call`/`apply`/`bind`) > implicit (`obj.fn()`) > default (`undefined` strict / `globalThis` sloppy).
+- Detaching a method (`const f = obj.fn`) loses implicit binding — fix with `bind` or an arrow wrapper.
+- Arrow functions have no own `this`: they capture the enclosing scope's `this` at definition, ignore `call`/`apply`/`bind`, and cannot be `new`-ed. Use them for callbacks, never as prototype/object methods.
+- Put mutable state (arrays, objects) on instances in the constructor, never on the prototype — prototype state is shared by every instance.

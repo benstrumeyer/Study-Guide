@@ -42,7 +42,7 @@ sequenceDiagram
 
     Note over DB: 14:00 — Incident strikes (bad deploy corrupts table)
 
-    DB->>DB: 14:00–14:45 — Corruption undetected; bad data accumulates
+    DB->>DB: 14:00–14:45 — Corruption undetected, bad data accumulates
 
     DB->>OPS: 14:45 — Research team detects wrong data, escalates
 

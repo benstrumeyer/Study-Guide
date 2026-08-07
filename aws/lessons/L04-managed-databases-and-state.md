@@ -22,6 +22,17 @@ AWS gives you several vaults to choose from:
 
 Each vault has a different lock, a different backup process, and a different fire-rating. This lesson is about learning to read the label before you choose.
 
+```mermaid
+flowchart TD
+    A[Need durable state?] -->|No, just speed up reads| CACHE[ElastiCache in front of DB]
+    A -->|Yes| B{SQL / relational<br/>access patterns?}
+    B -->|No — key lookup,<br/>flexible schema, huge scale| DDB[DynamoDB]
+    B -->|Yes| C{Need >5 read replicas,<br/>near-zero storage ops,<br/>or sub-10ms replica lag?}
+    C -->|Yes, and engine is<br/>MySQL/PostgreSQL-compatible| AUR[Aurora]
+    C -->|No — vanilla engine,<br/>or need Oracle/SQL Server| RDS[Standard RDS]
+```
+**Takeaway: engine choice is a decision tree driven by access pattern and scale needs, not preference — DynamoDB for key-based scale, Aurora for HA-and-read-heavy relational, RDS for everything else (including Oracle/SQL Server).**
+
 ---
 
 ## What's Actually Happening
@@ -41,6 +52,33 @@ When you launch an RDS instance, AWS provisions an EC2-like host, installs the d
 Aurora looks like MySQL or PostgreSQL to your application — the wire protocol is identical — but the internals are entirely different.
 
 **The distributed storage layer** is the key innovation. Aurora does not write to an EBS volume on a single instance. Instead, it writes across six storage nodes spread across three Availability Zones simultaneously. A write is acknowledged once four of the six nodes confirm it (a quorum). This means Aurora can tolerate losing an entire AZ, plus one additional node, without data loss. The storage layer self-heals: if a node fails, the quorum promotes a replacement automatically.
+
+```mermaid
+flowchart TD
+    W[Writer instance] -->|write| AZ1
+    W -->|write| AZ2
+    W -->|write| AZ3
+    subgraph AZ1[Availability Zone 1]
+        N1[Storage node 1]
+        N2[Storage node 2]
+    end
+    subgraph AZ2[Availability Zone 2]
+        N3[Storage node 3]
+        N4[Storage node 4]
+    end
+    subgraph AZ3[Availability Zone 3]
+        N5[Storage node 5]
+        N6[Storage node 6]
+    end
+    N1 -.-> Q[4-of-6 quorum ack'd]
+    N2 -.-> Q
+    N3 -.-> Q
+    N4 -.-> Q
+    N5 -.-> Q
+    N6 -.-> Q
+    Q --> ACK[Write acknowledged to app]
+```
+**Takeaway: Aurora survives losing a whole AZ plus one more node because every write needs only 4 of 6 cross-AZ copies to commit.**
 
 The practical consequences:
 - **Replication lag for Aurora read replicas is typically under 10 milliseconds**, compared to seconds on RDS because replicas share the same underlying storage layer — they don't ship binlogs across the network, they just replay storage operations from the shared log.
@@ -92,6 +130,30 @@ Multi-AZ is an RDS feature (not to be confused with Aurora's built-in multi-AZ s
 2. RDS promotes the standby to primary.
 3. RDS updates the **CNAME record** of the DB instance's DNS endpoint to point at the new primary. The TTL on this record is set to 5 seconds to allow fast propagation.
 4. Your application — which has always connected to the DNS endpoint, never a hard-coded IP — re-resolves the name and connects to the new primary.
+
+```mermaid
+sequenceDiagram
+    participant App as Application
+    participant DNS as RDS Endpoint (CNAME)
+    participant Primary as Primary (AZ-a)
+    participant Standby as Standby (AZ-b)
+
+    App->>DNS: resolve myapp-postgres...rds.amazonaws.com
+    DNS-->>App: IP of Primary
+    App->>Primary: connect + queries
+    Primary->>Standby: synchronous replication (every write)
+
+    Note over Primary: Primary becomes unhealthy
+    Primary--xApp: connection lost
+
+    Standby->>Standby: RDS promotes standby to primary
+    DNS->>DNS: CNAME repointed (TTL 5s)
+
+    App->>DNS: re-resolve endpoint
+    DNS-->>App: IP of new Primary (was Standby)
+    App->>Standby: reconnect + queries resume
+```
+**Takeaway: the app never changes its connection string — RDS swings the DNS CNAME to the promoted standby, so failover is transparent as long as the app re-resolves DNS instead of caching an IP.**
 
 **Total failover time** is typically 60–120 seconds for a Multi-AZ DB instance and around 35 seconds for a Multi-AZ DB cluster (a newer option with two readable standby instances). The ~35 second figure for the cluster variant comes from the fact that one of the standbys is already in the same AZ as a replica, reducing promotion latency.
 

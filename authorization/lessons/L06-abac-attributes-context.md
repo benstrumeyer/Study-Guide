@@ -40,6 +40,17 @@ Resource attributes are the thing RBAC completely lacks. RBAC asks "does this us
 
 **Environment attributes** describe context outside the subject and the resource: the current time, the day of the week, the geographic location inferred from the request IP, whether the IP belongs to the corporate VPN range, the overall alert or incident status, and so on. Environment attributes are what make ABAC feel almost alive compared to RBAC — the same user making the same request on the same resource can get a different answer at 2 AM on a Sunday versus 10 AM on a Tuesday, and that's intentional.
 
+```mermaid
+graph TD
+    S["Subject attributes<br/>department, clearance, approval limit"] --> DEC{Policy decision}
+    R["Resource attributes<br/>owner, classification, amount, status"] --> DEC
+    A["Action attributes<br/>verb, scope, record count"] --> DEC
+    E["Environment attributes<br/>time, IP/VPN, alert level"] --> DEC
+    DEC -->|conditions satisfied| Allow[Allow]
+    DEC -->|conditions unmet| Deny[Deny]
+```
+**Every ABAC decision is one computation over four independent attribute namespaces, not a lookup in a role table.**
+
 ### Why RBAC strains at contextual rules
 
 Consider a common finance-system requirement: a manager may approve expense reports submitted by people in their own department, but only if the total is within their personal approval limit, and only during business hours. Approvals above their limit must escalate.
@@ -71,6 +82,14 @@ In the middle: most capability is encoded in roles (RBAC handles coarse-grained 
 At the full ABAC end: roles themselves become just one attribute of the subject. The decision engine evaluates all attributes together without any structural privilege to roles. This is the most expressive model but also the hardest to audit, test, and reason about. It's appropriate for complex systems — government security clearance systems, multi-domain healthcare records — where the contextual conditions genuinely cannot be pre-enumerated.
 
 Choosing where to sit on that spectrum is a design decision. Don't drift to full ABAC out of cleverness. The expressiveness has a real cost.
+
+| Position on spectrum | Auditability | Expressiveness | Typical use |
+|---|---|---|---|
+| Pure RBAC | High — list everyone in a role | Low — static, no context | Small role sets, coarse access |
+| Hybrid (role + attribute guards) | Medium — role narrows the list, attributes gate it | Medium-high | Most production systems |
+| Full ABAC | Low — no list, must evaluate attributes | Highest — arbitrary contextual rules | Gov't clearance, multi-domain healthcare |
+
+**More expressiveness always costs auditability — pick the point on the spectrum deliberately, not by default.**
 
 ### The cost: auditability and testability
 
@@ -111,6 +130,24 @@ The most dangerous source of attributes is the one that seems obvious but is cat
 ### The decision engine pattern
 
 As ABAC rules accumulate, it becomes untenable to evaluate them inline in application code. A natural evolution is to push all policy evaluation into a dedicated component: the Policy Decision Point (PDP). Application code acts as a Policy Enforcement Point (PEP): it collects the attribute values, serializes them into a decision request, sends that request to the PDP, and enforces the binary response (allow/deny). The PDP owns the policy text and evaluates it.
+
+```mermaid
+sequenceDiagram
+    participant Client
+    participant PEP as Application (PEP)
+    participant PDP as Policy Decision Point
+    Client->>PEP: Request (action on resource)
+    PEP->>PEP: Collect subject/resource/action/environment attributes
+    PEP->>PDP: Decision request (attributes)
+    PDP->>PDP: Evaluate policy rules
+    PDP-->>PEP: Allow / Deny
+    alt Allow
+        PEP-->>Client: Perform action, return result
+    else Deny
+        PEP-->>Client: Reject request
+    end
+```
+**The PEP never decides — it only collects attributes, asks the PDP, and enforces the answer.**
 
 This split is foundational to the Policy-as-Code pattern explored in Rung 9. For now, the key insight is that ABAC's complexity is a strong forcing function toward that architecture: when policy rules are numerous, contextual, and need to be tested and versioned, keeping them inside business logic becomes unmanageable. The decision/enforcement split is ABAC's natural home.
 

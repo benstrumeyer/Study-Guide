@@ -1,3 +1,4 @@
+
 # L10 — Choosing the Right Tools and Getting a Game Out the Door
 
 > **The last mile is the longest**: picking the right engine and loop architecture early saves you from rewrites; knowing when to cut saves you from never shipping.
@@ -62,6 +63,15 @@ This approach teaches you the most. It is also the slowest path to a shippable g
 
 **Best fit:** Technical learning, deeply constrained targets, games so simple that engine overhead would be larger than the game itself.
 
+| Engine | License / Cost | Best fit | Biggest cost |
+|---|---|---|---|
+| Unity 2D | Free tier + per-install runtime fee above revenue threshold; read EULA | Asset Store ecosystem, mobile/console-serious teams, existing Unity expertise | Heavyweight editor, component indirection, licensing terms can shift |
+| Godot 4 | MIT — free forever, no revenue share | Solo/indie teams, 2D-first projects, MIT licensing matters strategically | Smaller ecosystem, indirect console support |
+| Phaser 3 | Free, open-source | Browser games, jams, teams already in JS/TS | Single-threaded, no native desktop/mobile/console path without wrappers |
+| Custom (raylib/SFML/SDL2/Love2D/MonoGame) | Free, open-source | Technical learning, deeply constrained targets, minimal-overhead games | Slowest path to shippable — you build everything yourself |
+
+**Every row is a bet on what you value most: ecosystem breadth, licensing freedom, deployment reach, or raw control — pick the axis that matches your project, not the most popular engine.**
+
 ---
 
 ### Retained vs Immediate Mode Rendering
@@ -122,6 +132,22 @@ loop:
 ```
 
 What happens here: simulation always steps in multiples of exactly `FIXED_DT`. If the real frame takes 25 ms and `FIXED_DT` is 16.67 ms, you run one physics step. If the real frame takes 50 ms, you run three. Rendering uses a linearly interpolated snapshot between the previous and current physics states, weighted by how much time is left in the current accumulator. The result: the simulation is identical regardless of frame rate, and the rendering is smooth even at high refresh rates because positions are interpolated rather than snapped.
+
+```mermaid
+flowchart TD
+    A["Measure realDelta"] --> B["accumulator += realDelta"]
+    B --> C{"accumulator >= FIXED_DT?"}
+    C -->|yes| D["previousState = copyState(currentState)"]
+    D --> E["simulateOneStep(FIXED_DT)"]
+    E --> F["accumulator -= FIXED_DT"]
+    F --> C
+    C -->|no| G["alpha = accumulator / FIXED_DT"]
+    G --> H["renderState = interpolate(previousState, currentState, alpha)"]
+    H --> I["render(renderState)"]
+    I --> A
+```
+
+**Simulation always advances in fixed FIXED_DT chunks no matter the frame rate; rendering fills the leftover gap by interpolating, so the game looks smooth without the physics ever depending on wall-clock jitter.**
 
 #### Determinism
 

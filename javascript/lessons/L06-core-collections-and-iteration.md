@@ -9,14 +9,31 @@
 
 Picture a busy kitchen with four types of storage:
 
-- A **drawer** (plain Object): great for named slots — "spatula goes in the utensil drawer, ketchup in the condiment drawer." The names are strings and you know them ahead of time.
-- A **whiteboard** (Map): you write any label you want — including a sticky note, a number, even another object — and look things up by that exact label. Order is preserved; nothing gets lost behind a divider.
-- A **basket of unique items** (Set): you throw ingredients in and duplicates simply don't stick. You care about membership, not position.
-- A **ghost shelf** (WeakMap/WeakSet): items you put there disappear automatically when nothing else in the kitchen cares about them anymore. You never clean it yourself; the kitchen does.
+- A **drawer** (plain Object): named slots — "spatula goes in the utensil drawer." The names are strings and you know them ahead of time.
+- A **whiteboard** (Map): you write any label you want — a sticky note, a number, even another object — and look things up by that exact label. Order is preserved.
+- A **basket of unique items** (Set): duplicates simply don't stick. You care about membership, not position.
+- A **ghost shelf** (WeakMap/WeakSet): items disappear automatically when nothing else in the kitchen cares about them. You never clean it yourself.
 
-Most JavaScript code reaches for the drawer by reflex, even when a whiteboard or basket would serve far better. This lesson makes the choice deliberate.
+Most JavaScript code reaches for the drawer by reflex, even when a whiteboard or basket would serve better. This lesson makes the choice deliberate.
 
-The thread connecting all four is the **iteration protocol**: a standard contract any value can implement so that `for...of`, spread (`...`), destructuring, and `Array.from` all work on it without knowing what the value actually is. Arrays speak this protocol natively. Maps and Sets speak it natively. A plain object does not — but you can teach it to.
+The thread connecting all four is the **iteration protocol**: a standard contract any value can implement so that `for...of`, spread (`...`), destructuring, and `Array.from` all work on it without knowing what the value actually is. Arrays, Maps, and Sets speak this protocol natively. A plain object does not — but you can teach it to.
+
+```mermaid
+flowchart TD
+    A[Need a collection] --> B{Keys or just values?}
+    B -->|"Key → value pairs"| C{Keys known fixed strings?}
+    B -->|Just values| D{Ordered list with duplicates?}
+    C -->|Yes| E[Plain Object]
+    C -->|"No — any key type, need .size,<br/>ordered iteration"| F{Should entries vanish when<br/>the key object is GC'd?}
+    F -->|No| G[Map]
+    F -->|Yes| H[WeakMap]
+    D -->|Yes| I[Array]
+    D -->|"No — unique values,<br/>fast membership"| J{Should members vanish<br/>when GC'd?}
+    J -->|No| K[Set]
+    J -->|Yes| L[WeakSet]
+```
+
+**The whole lesson in one decision tree: pick by key type, iteration needs, and whether entries should outlive their objects.**
 
 ---
 
@@ -24,9 +41,7 @@ The thread connecting all four is the **iteration protocol**: a standard contrac
 
 ### Arrays are specialized objects
 
-An array is an object whose keys happen to be non-negative integers, with a `length` property kept in sync automatically and a large set of methods inherited from `Array.prototype`. Under the hood `[1, 2, 3]` is not a contiguous block of memory the way C arrays are — it is an object with properties `"0"`, `"1"`, `"2"`, and `"length"`. Engines optimize dense integer-keyed arrays aggressively, but the model is still objects.
-
-This matters because:
+An array is an object whose keys happen to be non-negative integers, with a `length` property kept in sync automatically and methods inherited from `Array.prototype`. Under the hood `[1, 2, 3]` is not a contiguous block of memory the way C arrays are — it is an object with properties `"0"`, `"1"`, `"2"`, and `"length"`. Engines optimize dense integer-keyed arrays aggressively, but the model is still objects.
 
 ```js
 const a = [10, 20, 30];
@@ -73,7 +88,7 @@ The safe habit: prefer non-mutating forms in shared state. If you must mutate, b
 A plain object `{}` is fine as a bag of named properties when:
 
 - All keys are known strings (or symbols) at write time.
-- You don't need to know insertion order of keys reliably (objects do preserve insertion order for string keys in modern engines, but that behavior has caveats around integer-like keys).
+- You don't need reliable insertion order (objects do preserve insertion order for string keys in modern engines, but integer-like keys get sorted numerically first).
 - You don't need the key count, because `Object.keys(obj).length` is an O(n) scan.
 - You don't need a key that is not a string or symbol.
 
@@ -133,7 +148,9 @@ for (const [key, value] of m) {
 const entries = [...m]; // [[keyObj, "found..."], [42, "number key"], ["name", "string key too"]]
 ```
 
-Map is iterable out of the box. `m[Symbol.iterator]` is the same as `m.entries`.
+> **Common misconception:** `m.get({ id: 1 })` should find the entry set with a different `{ id: 1 }` object. It won't — Map compares object keys by reference (SameValueZero), never by shape or contents. Two structurally identical objects are two different keys.
+
+Map is iterable out of the box. `m[Symbol.iterator]` is the same function as `m.entries`.
 
 Converting between Map and Object:
 
@@ -150,7 +167,7 @@ const back = Object.fromEntries(map);
 
 ### Set: membership and deduplication
 
-`Set` stores unique values in insertion order. Equality is determined by the SameValueZero algorithm — same as `===` except that `NaN === NaN` is true for Set purposes.
+`Set` stores unique values in insertion order. Equality is determined by the SameValueZero algorithm — same as `===` except that `NaN` equals `NaN` for Set purposes.
 
 ```js
 const s = new Set([1, 2, 2, 3, NaN, NaN]);
@@ -168,7 +185,7 @@ const unique = [...new Set(someArray)];
 for (const val of s) { /* ... */ }
 ```
 
-Set does not have indexed access (`s[0]` is `undefined`). If you need to get "the third element," convert to array first. Set is optimized for fast `has` checks — faster than `Array.prototype.includes` on large collections because engines can use a hash table internally.
+Set has no indexed access (`s[0]` is `undefined`). If you need "the third element," convert to an array first. Set is optimized for fast `has` checks — faster than `Array.prototype.includes` on large collections because engines can use a hash table internally.
 
 ---
 
@@ -177,7 +194,7 @@ Set does not have indexed access (`s[0]` is `undefined`). If you need to get "th
 The "Weak" prefix means the collection holds its keys **weakly** — the garbage collector can reclaim the key object if no other strong reference exists, and the entry silently disappears.
 
 **WeakMap** rules:
-- Keys must be objects (or non-registered symbols in modern engines — verify current docs).
+- Keys must be objects (since ES2023, non-registered symbols are also allowed).
 - Not iterable. No `.size`. No `.forEach`.
 - Use it to associate private data with an object without preventing that object from being collected.
 
@@ -211,13 +228,24 @@ JavaScript defines two related protocols:
 
 **Iterator protocol**: an iterator is an object with a `next()` method that returns `{ value: <anything>, done: <boolean> }`. When `done` is `true`, iteration ends. The `value` at that point is typically `undefined` or an optional "return value" (generators use this).
 
-```
-iterable
-  └── [Symbol.iterator]()   → iterator
-                                  └── next()  → { value, done }
+```mermaid
+sequenceDiagram
+    participant L as for...of loop
+    participant I as iterable
+    participant IT as iterator
+    L->>I: [Symbol.iterator]()
+    I-->>L: iterator object
+    loop until done: true
+        L->>IT: next()
+        IT-->>L: { value, done: false }
+    end
+    L->>IT: next()
+    IT-->>L: { value: undefined, done: true }
 ```
 
-Every built-in collection implements both protocols on itself — they are both iterable (you can start a `for...of` loop) and iterators (they track position internally).
+**Every iteration consumer is just this handshake: get an iterator once, then call `next()` until `done` is true.**
+
+Built-in collections (Array, Map, Set) are **iterables**: their `[Symbol.iterator]()` returns a separate iterator object (an "Array Iterator," "Map Iterator," etc.) that tracks position. Those iterator objects are themselves also iterable — they return themselves — which is why `for...of` works on `m.entries()` directly.
 
 **What consumes iterables:**
 
@@ -241,11 +269,13 @@ Every built-in collection implements both protocols on itself — they are both 
 | Works with async | yes (with `for await...of`) | no | no |
 | Use for | collections, generators | rarely — object key enumeration | quick callbacks, no early exit needed |
 
+> **Common misconception:** `for...of` and `for...in` are interchangeable. They are opposites in practice: `for...of` consumes the iteration protocol and yields **values**; `for...in` enumerates **string keys**, including inherited ones, and is almost never what you want on an array.
+
 ---
 
 ### Implementing Symbol.iterator
 
-Here is the contract spelled out in full, then applied:
+The contract spelled out in full, then applied:
 
 ```js
 const range = {
@@ -273,7 +303,7 @@ for (const n of range) {
 const [first, second] = range; // first=1, second=2
 ```
 
-The object returned by `[Symbol.iterator]()` (the iterator) is separate from the iterable here. That separation matters: you can start multiple independent `for...of` loops over `range` and they each get their own iterator with their own `current`. If the iterable returned `this` as the iterator (making it a combined iterable-iterator), it would be single-use — a common gotcha with generators.
+The iterator returned by `[Symbol.iterator]()` is separate from the iterable here. That separation matters: multiple independent `for...of` loops over `range` each get their own iterator with their own `current`. If the iterable returned `this` as the iterator (a combined iterable-iterator), it would be single-use — a common gotcha with generators.
 
 ---
 
@@ -281,9 +311,9 @@ The object returned by `[Symbol.iterator]()` (the iterator) is separate from the
 
 Follow these steps in order when learning this rung:
 
-1. **Audit your reflex.** Look at code you've written in the past month. Every time you used a plain object, ask: did it need non-string keys? Did you need `.size`? Did you need guaranteed iteration order without prototype concern? If yes to any, that should have been a Map.
+1. **Audit your reflex.** Look at code you've written recently. Every time you used a plain object, ask: did it need non-string keys? `.size`? Guaranteed iteration order without prototype concern? If yes to any, that should have been a Map.
 
-2. **Build the Array method instinct.** For each array operation, ask before writing: "does this need to mutate, or can I return a new value?" Default to non-mutating. Reach for `map`/`filter`/`reduce` before `push`/`splice`.
+2. **Build the Array method instinct.** Before writing any array operation, ask: "does this need to mutate, or can I return a new value?" Default to non-mutating. Reach for `map`/`filter`/`reduce` before `push`/`splice`.
 
 3. **Implement `Symbol.iterator` from scratch.** Do not reach for a generator yet (that is rung 8). Write the long form: an object literal with `[Symbol.iterator]()` returning another object literal with `next()`. This is the mechanical foundation generators abstract over.
 
@@ -655,7 +685,7 @@ copy[0].x = 99;
 console.log(original[0].x); // 99 — same object reference inside!
 ```
 
-Spread (and `Array.from`, and `slice`) gives you a new array, but the elements are the same references. For deep independence, you need a deep clone.
+> **Common misconception:** `[...arr]` "copies the array," so the copy is fully independent. Spread (and `Array.from`, and `slice`) gives you a new array, but the elements are the same references. For deep independence, you need a deep clone.
 
 ---
 
@@ -711,10 +741,37 @@ Modifying array length during `for...of` produces surprising results because the
 
 ## Going deeper
 
-The iteration protocol is not just a consumer feature — you can also **produce** values lazily through it. The next rung (L07) covers the event loop and async; but the rung after that (L08) extends the iterator protocol with **generator functions** (`function*`), which let you pause execution mid-function and resume it, and with **async generators** (`async function*`) which combine lazy production with awaitable values. Understanding the raw `{ value, done }` contract you implemented here is exactly the prerequisite for generators to make sense — a generator is nothing more than a function that automatically manages the state machine you wrote by hand in the `paginated` example above.
+The iteration protocol is not just a consumer feature — you can also **produce** values lazily through it. The next rung (L07) covers the event loop and async; the rung after that (L08) extends the iterator protocol with **generator functions** (`function*`), which let you pause execution mid-function and resume it, and **async generators** (`async function*`), which combine lazy production with awaitable values. A generator is nothing more than a function that automatically manages the state machine you wrote by hand in the `paginated` example above — the raw `{ value, done }` contract is exactly the prerequisite for generators to make sense.
 
-Before moving on, make sure you can answer these without looking:
-- Why does a regular Map cause a memory leak when keyed by DOM nodes, but a WeakMap does not?
-- What does `[Symbol.iterator]()` need to return, and what method must that return value have?
-- Name one consumer of the iterable protocol other than `for...of`.
-- When should you reach for a plain object over a Map?
+---
+
+## Check yourself
+
+1. Why does a regular Map cause a memory leak when keyed by DOM nodes, but a WeakMap does not?
+2. What does `[Symbol.iterator]()` need to return, and what method must that return value have?
+3. Name two consumers of the iterable protocol other than `for...of`.
+4. When should you reach for a plain object over a Map?
+5. Why does `[...counter]` return `[]` the second time when the iterable returns `this` as its iterator?
+
+<details><summary>Answers</summary>
+
+1. A Map holds strong references to its keys, so even after the DOM node is removed from the page, the Map keeps it (and its entry) alive. A WeakMap holds keys weakly: once no other strong reference to the node exists, the GC can reclaim it and the entry disappears automatically.
+2. It must return an **iterator**: an object with a `next()` method that returns `{ value, done }` objects, with `done: true` signaling the end.
+3. Any two of: spread `[...x]`, array destructuring `const [a, b] = x`, `Array.from(x)`, `new Map(x)` / `new Set(x)`, `Promise.all(x)` / `Promise.race(x)`, `yield*`.
+4. When all keys are known strings (or symbols) at write time, you access them by name rather than iterating, and you don't need `.size` or non-string keys — e.g., a fixed configuration shape.
+5. Because the iterable and the iterator are the same object, iteration state (`count`) lives on it and is never reset. The first spread exhausts it; the second spread gets `done: true` immediately. Returning a fresh iterator object from `[Symbol.iterator]()` fixes this.
+
+</details>
+
+---
+
+## TL;DR
+
+- Arrays are objects with integer-string keys and a synced `length`; know which methods mutate (`push`, `sort`, `splice`) vs return new values (`map`, `filter`, `slice`) — default to non-mutating.
+- Plain Object: fixed, known string keys accessed by name. Map: any key type, guaranteed insertion order, O(1) `.size`, no prototype baggage.
+- Set: unique values via SameValueZero (reference identity for objects, `NaN` equals `NaN`); dedupe with `[...new Set(arr)]`.
+- WeakMap/WeakSet: object keys held weakly — entries vanish with GC; not iterable, no `.size`. Use for caches and tags keyed by objects (e.g., DOM nodes).
+- Iterable protocol: `[Symbol.iterator]()` returns an iterator; iterator protocol: `next()` returns `{ value, done }`.
+- Consumers of iterables: `for...of`, spread, destructuring, `Array.from`, `new Map/Set`, `Promise.all`, `yield*`.
+- Return a **fresh** iterator from `[Symbol.iterator]()` — returning `this` makes the iterable single-use.
+- Never `for...in` on arrays; `sort()` without a comparator sorts lexicographically; spread copies are shallow; don't mutate an array mid-`for...of`.

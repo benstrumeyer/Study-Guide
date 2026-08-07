@@ -32,6 +32,17 @@ The expert's first reflex is a two-gate test before touching anything.
 
 Code that is proven-slow but cold is a cosmetic problem. Code that is hot but not proven-slow is a false alarm. Only code that is both proven-slow AND hot is worth your time. This sounds obvious written down. In practice, the pull toward interesting-looking code is strong, and the discipline to wait for the two-gate test before writing a single line of optimization is one of the things that separates expert judgment from enthusiastic refactoring.
 
+```mermaid
+flowchart TD
+    A[Candidate code] --> B{Proven slow by<br/>profiler/trace?}
+    B -- No --> X[Not a target —<br/>go instrument more]
+    B -- Yes --> C{Hot: frequent AND<br/>on critical path?}
+    C -- No, cold or<br/>off critical path --> Y[Cosmetic problem or<br/>false alarm — skip]
+    C -- Yes --> D[Legitimate optimization<br/>target]
+```
+
+**Only code that passes both the proven and hot gates earns engineering time — everything else is a cosmetic problem or a false alarm.**
+
 ### The Lever Hierarchy
 
 Not all optimizations are equal. When you have found a legitimate target, there is an order of operations that matters enormously.
@@ -141,6 +152,19 @@ Record the relevant percentile before and after the change, with enough samples 
 
 **Step 8: Explicitly decide what NOT to optimize.**
 Look at the remaining phases in the latency budget. Identify at least one that is within budget and that you could theoretically optimize. Write down why you are choosing not to. "Auth at 18ms is under its allocation. An optimization here would save at most 10ms. The SLO is comfortably met without it. Not doing this work." This step is not bureaucratic — it is the act of closing the loop on scope. It prevents the "one more thing" instinct from turning a surgical optimization into a refactoring expedition.
+
+```mermaid
+flowchart TD
+    S1[1. Confirm proven and hot] --> S2[2. Write the latency budget]
+    S2 --> S3[3. Ask the algorithmic<br/>question first]
+    S3 --> S4[4. Ask the work-reduction<br/>question]
+    S4 --> S5[5. Consider caching only<br/>after 3 and 4]
+    S5 --> S6[6. Change exactly one thing]
+    S6 --> S7[7. Measure against the right<br/>percentile, before and after]
+    S7 --> S8[8. Explicitly decide what<br/>NOT to optimize]
+```
+
+**The order is the discipline: algorithm before work-reduction before caching, one change per measurement, and a written decision about what stays untouched.**
 
 ---
 

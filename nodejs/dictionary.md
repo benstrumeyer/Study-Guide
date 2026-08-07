@@ -18,8 +18,6 @@
 
 **AsyncResource** — A class in `async_hooks` used to manually associate a callback with an existing async context, so that context propagation works correctly for callbacks scheduled outside normal async flows (e.g., in C++ add-ons or third-party event emitters). Call `asyncResource.runInAsyncScope(fn)` to execute `fn` in the resource's context.
 
-**exponential backoff** — A retry strategy where the wait time between successive attempts grows exponentially (e.g., 1 s, 2 s, 4 s, 8 s) to reduce pressure on a failing downstream service. Adding random jitter (a small random offset) prevents multiple clients from thundering-herding at the same instant. Always cap the maximum delay and total retry count.
-
 ---
 
 ## B
@@ -56,9 +54,9 @@
 
 **drain event** — Emitted by a `Writable` stream when its internal buffer has been flushed and it is safe to resume writing after a `write()` call returned `false`. Listening for `'drain'` is the correct way to implement backpressure-aware producers.
 
-**dynamic import** — The `import()` expression (as opposed to static `import` declarations) that loads an ES module at runtime and returns a Promise resolving to the module namespace. Works in both ESM and CJS files, making it the only way to load an ESM module from a CJS file. Useful for code-splitting and conditional loading.
-
 **Duplex** — A stream that is both `Readable` and `Writable` simultaneously, where the two sides are independent. A TCP socket is a classic example: you can read data coming in while simultaneously writing data going out. Compare with `Transform`, where output is derived from input.
+
+**dynamic import** — The `import()` expression (as opposed to static `import` declarations) that loads an ES module at runtime and returns a Promise resolving to the module namespace. Works in both ESM and CJS files, making it the only way to load an ESM module from a CJS file. Useful for code-splitting and conditional loading.
 
 ---
 
@@ -73,6 +71,8 @@
 **event loop lag** — The delay between when a callback is scheduled and when it actually executes, caused by other synchronous work occupying the thread. High lag (measured with `perf_hooks` or a metrics library) indicates CPU-bound work, large synchronous loops, or excessive GC pressure that is degrading response times.
 
 **EventEmitter** — The core Node.js class (from the `events` module) that implements the observer pattern: objects extend `EventEmitter`, emit named events with `.emit(name, ...args)`, and register listeners with `.on(name, handler)`. Most of Node's built-in objects (streams, HTTP server, child processes) are `EventEmitter`s. Use `.once()` for one-shot listeners and always handle the `'error'` event or the process will crash.
+
+**exponential backoff** — A retry strategy where the wait time between successive attempts grows exponentially (e.g., 1 s, 2 s, 4 s, 8 s) to reduce pressure on a failing downstream service. Adding random jitter (a small random offset) prevents multiple clients from thundering-herding at the same instant. Always cap the maximum delay and total retry count.
 
 ---
 
@@ -101,6 +101,10 @@
 **heap snapshot** — A serialized snapshot of V8's heap at a point in time, used to diagnose memory leaks. Generated via `v8.writeHeapSnapshot()`, the `--heapsnapshot-signal` flag, or the Chrome DevTools protocol on an `--inspect` session. Open in Chrome DevTools or the VS Code memory profiler to find objects that have accumulated unexpectedly.
 
 **high-water mark** — The threshold (in bytes for binary streams, or object count for object-mode streams) at which a stream's internal buffer is considered full. When a `Writable`'s buffer exceeds this mark, `write()` returns `false` to signal backpressure. You set it when constructing a stream: `new Readable({ highWaterMark: 64 * 1024 })`.
+
+---
+
+## I
 
 **--inspect** — A Node.js CLI flag that activates the V8 Inspector Protocol, exposing a WebSocket endpoint that Chrome DevTools, VS Code, or any compatible debugger can attach to. Use `--inspect-brk` to pause execution before the first line so you can set breakpoints before anything runs. Essential for profiling CPU and memory in running processes.
 
@@ -156,7 +160,7 @@
 
 **process.env** — A plain object populated at startup with the process's environment variables. Conventionally used to pass configuration (database URLs, API keys, feature flags) into a Node.js application without hardcoding values. Values are always strings; parse numbers and booleans explicitly. Never commit sensitive values to source control.
 
-**process.nextTick** — Schedules a callback to run after the current synchronous operation completes but before the event loop advances to its next phase, and before any Promise microtasks in older Node.js versions. In current Node.js, `nextTick` callbacks actually drain before Promise microtasks. Use sparingly; overuse can starve I/O. Prefer `queueMicrotask()` or `Promise.resolve().then()` for most deferred work.
+**process.nextTick** — Schedules a callback to run after the current synchronous operation completes but before the event loop advances to its next phase. The `nextTick` queue is fully drained before the Promise microtask queue. Use sparingly; overuse can starve I/O. Prefer `queueMicrotask()` or `Promise.resolve().then()` for most deferred work.
 
 **Promise** — An object representing the eventual completion or failure of an asynchronous operation, with a `.then(onFulfilled, onRejected)` interface for chaining. Promises are eagerly executed (the executor runs immediately), but callbacks passed to `.then` are always invoked asynchronously as microtasks. Promises replaced callbacks as the dominant async abstraction before async/await made them ergonomic.
 
@@ -216,7 +220,7 @@
 
 ## W
 
-**worker_threads** — A core module that runs JavaScript in parallel OS threads within the same process, sharing memory via `SharedArrayBuffer` and communicating via `MessageChannel`. Unlike `child_process.fork()`, worker threads do not have separate V8 heaps by default, making them more efficient for compute-heavy tasks. Best suited for CPU-bound work (image processing, cryptography, ML inference) that would otherwise block the event loop.
+**worker_threads** — A core module that runs JavaScript in parallel threads within the same process. Each worker has its own V8 isolate and event loop, but workers can share memory via `SharedArrayBuffer` and communicate via `MessageChannel` — making them lighter than `child_process.fork()`, which pays full process overhead. Best suited for CPU-bound work (image processing, cryptography, ML inference) that would otherwise block the event loop.
 
 **Writable** — A stream to which data can be written. Consumers call `.write(chunk)` (which returns a boolean indicating whether the buffer has room) and `.end()` to signal that no more data will be written. The stream emits `'drain'` when space is available again and `'finish'` when all data has been flushed.
 

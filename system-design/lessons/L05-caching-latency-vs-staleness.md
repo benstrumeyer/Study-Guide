@@ -8,11 +8,11 @@
 
 ## Intuition
 
-Picture a kitchen with two storage options: a basement pantry that holds everything, and a small countertop spice rack right next to the stove. The pantry is the source of truth — every spice you own lives there, organized perfectly. But every time you reach for cumin while cooking, you don't want to jog downstairs, find it on a shelf, and jog back. That round trip takes ten seconds instead of one. So you keep the twelve spices you use every single day on the counter. Reaching for them takes one second flat.
+Picture a kitchen with a basement pantry that holds everything and a small spice rack next to the stove. The pantry is the source of truth, but jogging downstairs for cumin mid-recipe takes ten seconds instead of one — so the twelve spices you use daily live on the counter.
 
-The counter copy can go stale. You refill the cumin jar from the bag in the pantry, but if you forget to update it when you buy a different brand, the label on the counter says "cumin" but the jar now holds something else. The counter can also run out of space — twelve spices fit comfortably, but if you start keeping thirty things on the counter, it becomes a cluttered mess and you can't find anything. And if five people are cooking the same dish simultaneously, they might all notice the cumin jar is empty at exactly the same moment and all sprint to the pantry at once, creating a stampede in the stairwell.
+The counter copy can go stale: refill the jar with a different brand and forget to relabel it, and the counter lies. The counter can also run out of space — thirty jars and it's clutter. And if five cooks all find the cumin jar empty at the same moment, they all sprint to the pantry at once and stampede the stairwell.
 
-That is caching in a single paragraph. The pantry is your database. The counter is your cache. The spices you use every day are your hot keys. The stale label is a TTL or invalidation failure. The clutter problem is eviction. The stampede is — well — a cache stampede. Every concept in this lesson lives inside that kitchen analogy. Keep it in mind.
+That is caching in a paragraph. Pantry = database. Counter = cache. Daily spices = hot keys. Wrong label = TTL or invalidation failure. Clutter = eviction. Stairwell pile-up = cache stampede. Every concept in this lesson lives in that kitchen.
 
 ---
 
@@ -20,33 +20,51 @@ That is caching in a single paragraph. The pantry is your database. The counter 
 
 ### Why a cache exists — the hot-key skew
 
-If every row in your database were read with equal frequency, a cache wouldn't help much. You'd need to keep almost the entire dataset in memory to get any benefit at all. But that is not how real systems behave.
+If every row were read with equal frequency, a cache wouldn't help much — you'd need nearly the whole dataset in memory to see any benefit. Real traffic doesn't behave that way. It follows roughly a power law: a tiny fraction of keys — the hot keys — absorb the vast majority of reads. In a URL shortener, today's ten viral links account for half the redirect traffic. In a social network, a handful of celebrity profiles are fetched millions of times per hour while most profiles are barely touched.
 
-Real traffic follows a distribution that looks roughly like a power law. A tiny fraction of the keys — the hot keys — absorb the vast majority of the reads. In a URL shortener, the ten links that went viral today will between them account for half your total redirect traffic. In a social network, a handful of celebrities' profiles will be fetched millions of times per hour while most user profiles are barely touched. In an e-commerce site, a dozen featured products will be in every other session while thousands of product pages are visited once a month.
+This skew is what makes caching powerful. If five percent of your keys take eighty percent of your traffic, caching that five percent absorbs eighty percent of your database reads. You don't need infinite memory — just enough for the hot fraction of the working set, which is by definition small.
 
-This skew is what makes caching so powerful. If five percent of your keys take eighty percent of your traffic, you only need to cache that five percent to absorb eighty percent of your database reads. You do not need infinite memory. You need a cache that is large enough to hold the hot fraction of your working set — and the hot fraction is, by definition, small.
+The latency numbers explain the payoff. An in-process cache hit takes microseconds. A networked in-memory store like Redis takes roughly a single-digit-millisecond round trip. A database read from a warm buffer pool might take five to twenty milliseconds; a cold read that hits disk can take tens to hundreds. The cache wins by keeping the answer somewhere physically closer and faster — RAM instead of disk, often on the same machine or rack.
 
-The numbers matter here. A typical in-process cache hit takes microseconds. A networked in-memory store like Redis takes roughly a single-digit millisecond round trip. A database read from a warm buffer pool might take five to twenty milliseconds. A cold database read that triggers disk I/O might take tens to hundreds of milliseconds. The cache delivers that latency reduction by keeping the answer in a place that is physically closer and faster to read — RAM instead of disk, and often on the same machine or the same datacenter rack instead of across the network to a database cluster.
-
-The flip side is that memory is expensive and finite. You cannot cache everything. You must pick what deserves a spot on the counter.
+The flip side: memory is expensive and finite. You must pick what deserves a spot on the counter.
 
 ---
 
 ### The placement patterns and their personalities
 
-There are four main patterns for putting a cache in front of a store. They differ in who is responsible for reading from and writing to the cache, and in what promises they make about consistency.
+Four main patterns put a cache in front of a store. They differ in who reads/writes the cache and what they promise about consistency.
 
-**Cache-aside (also called lazy loading)** is the default pattern and the one you should reach for unless you have a specific reason to choose something else. The application code is in charge. On a read: check the cache first. If the key is there (a cache hit), return it immediately and skip the database entirely. If it is not there (a cache miss), read from the database, store the result in the cache under that key with a TTL, and return it to the caller. On a write: update the database, then invalidate — or optionally update — the cache entry for that key.
+**Cache-aside (also called lazy loading)** is the default — reach for it unless you have a specific reason not to. The application is in charge. On a read: check the cache; on a hit, return immediately; on a miss, read the database, store the result under that key with a TTL, and return it. On a write: update the database, then invalidate (or optionally update) the cache entry.
 
-The personality of cache-aside is pragmatic and explicit. You only cache what actually gets read. Cold data never takes up memory. The downside is that the first request after a cache miss (or after a deployment that wiped the cache) pays the full database cost, and if the database is under heavy load, many simultaneous first-reads can overwhelm it — this is the stampede problem, discussed below.
+```mermaid
+sequenceDiagram
+    participant App
+    participant Cache
+    participant DB
+    Note over App,DB: Read (cache-aside)
+    App->>Cache: GET key
+    alt hit
+        Cache-->>App: value
+    else miss
+        Cache-->>App: (not found)
+        App->>DB: SELECT key
+        DB-->>App: value
+        App->>Cache: SET key (with TTL)
+    end
+    Note over App,DB: Write (cache-aside)
+    App->>DB: UPDATE key
+    App->>Cache: DELETE key
+```
 
-**Read-through** moves the cache-population responsibility from the application into the cache layer itself (a smart cache client or a caching proxy). When the application asks for a key and the cache misses, the cache layer fetches the value from the database on the application's behalf, stores it, and returns it. The application code is simpler — it always talks to the cache and never directly to the database for reads. Read-through is conceptually tidier but requires a cache library or proxy that supports it, and you lose some visibility into what is happening at the cache boundary.
+**The cache-aside contract: the app owns both the miss-fill on reads and the delete on writes — forget either half and you get staleness.**
 
-**Write-through** pairs naturally with read-through. On every write, the application writes to the cache first (or through the cache layer), and the cache layer synchronously writes to the database before acknowledging the write. Every write is durably committed to the database and simultaneously refreshes the cache entry. The advantage: the cache is always fresh for the keys you have written recently. The cost: every write now pays double — a cache write plus a database write — and your write latency goes up accordingly. Write-through makes the most sense when reads are very frequent on recently-written keys and you cannot tolerate even the brief staleness of a cache-aside miss.
+Cache-aside is pragmatic and explicit: you only cache what actually gets read, so cold data never occupies memory. The downside is that the first request after a miss (or after a deploy that wiped the cache) pays full database cost — and many simultaneous first-reads can overwhelm the database. That's the stampede problem, covered below.
 
-**Write-behind (also called write-back)** is the most aggressive pattern. On a write, the application acknowledges the operation as soon as the cache is updated, and the cache layer flushes the write to the database asynchronously, in the background, potentially batching many writes together. Write-behind can dramatically reduce write latency and database write load because the database sees far fewer, larger writes. The cost is serious: if the cache node crashes before flushing, writes are lost. You have traded durability for throughput. Write-behind is appropriate for use cases where losing a few seconds of data is tolerable — think real-time analytics counters, gaming leaderboards, view counts on videos — and completely inappropriate for anything with financial or safety implications.
+**Read-through** moves cache population from the application into the cache layer itself (a smart client or caching proxy). On a miss, the cache layer fetches from the database on the app's behalf, stores it, and returns it. Application code is simpler — it only ever talks to the cache for reads — but you need a library or proxy that supports it, and you lose some visibility at the cache boundary.
 
-A table to make the personalities concrete:
+**Write-through** pairs naturally with read-through. Every write goes to the cache layer, which synchronously writes the database before acknowledging. The cache is always fresh for recently written keys; the cost is that every write pays double and write latency rises. It makes sense when reads on recently-written keys are frequent and even brief staleness is unacceptable.
+
+**Write-behind (also called write-back)** is the most aggressive: the write is acknowledged as soon as the cache is updated, and the cache layer flushes to the database asynchronously, often batching. Write latency and database write load drop dramatically. The cost is serious: if the cache node crashes before flushing, writes are lost. You traded durability for throughput. Appropriate where losing a few seconds of data is tolerable — analytics counters, gaming leaderboards, view counts — and completely inappropriate for anything financial or safety-critical.
 
 | Pattern | Who reads from DB | Who writes to DB | Freshness | Write cost | Risk |
 |---|---|---|---|---|---|
@@ -55,71 +73,84 @@ A table to make the personalities concrete:
 | Write-through | Cache layer (on miss) | Cache layer (sync) | High; refreshed on write | Double | Write latency |
 | Write-behind | Cache layer (on miss) | Cache layer (async) | High in cache; DB lags | Reduced | Data loss on crash |
 
-For the URL shortener — which has a heavily read-skewed access pattern, where each short code is written once and then read potentially millions of times — cache-aside is the natural fit. Writes are rare. There is no reason to pay the write overhead of write-through. The slight staleness between a write and a cache population is acceptable because URL mappings are immutable: once a short code points to a destination, it never changes.
+For the URL shortener — each short code written once, then read potentially millions of times — cache-aside is the natural fit. Writes are rare, so write-through overhead buys nothing, and because mappings are immutable, a cached value is never wrong.
 
 ---
 
 ### What to cache and what not to cache
 
-Not everything belongs on the counter. The decision of what to cache should be driven by three questions:
+Three questions drive the decision:
 
-**Is this key read frequently?** Hot keys are the primary candidates. If a key is read once a week, caching it wastes memory and adds complexity for no benefit.
+**Is this key read frequently?** Hot keys are the primary candidates. A key read once a week wastes memory and adds complexity for no benefit.
 
-**Is the value expensive to compute or retrieve?** Some values are cheap to recompute from scratch. Others require a slow database join, a network call to a third-party service, or a complex aggregation over millions of rows. The expensive ones earn their place in cache more than cheap ones.
+**Is the value expensive to compute or retrieve?** A slow join, a third-party network call, or an aggregation over millions of rows earns its cache slot far more than a cheap point read.
 
-**Is the read-to-write ratio high?** A key that is written to every five seconds and read once a minute does not benefit from caching: the invalidation or TTL churn will keep evicting it before anyone reads the stale version, so the hit rate will be close to zero.
+**Is the read-to-write ratio high?** A key written every five seconds and read once a minute gains nothing: invalidation or TTL churn evicts it before anyone reads it, so the hit rate stays near zero.
 
-Good cache candidates in a URL shortener: the mapping from short code to long URL (written once, read potentially millions of times, trivially small value). Good cache candidates in a social network: a user's profile (changes infrequently, read thousands of times per day). Good cache candidates in e-commerce: product catalog pages, featured items, category listings.
+```mermaid
+flowchart TD
+    A[Candidate data] --> B{Read frequently?}
+    B -- no --> X[Don't cache]
+    B -- yes --> C{High read:write ratio?}
+    C -- no --> X
+    C -- yes --> D{Staleness tolerable<br/>for this product use?}
+    D -- no --> X2[Don't cache — or display-only,<br/>very short TTL, never for write decisions]
+    D -- yes --> E[Cache it — pick TTL,<br/>granularity, invalidation]
+```
 
-Bad cache candidates: user account balances (writes are frequent and correctness is critical — staleness is unacceptable). Bad cache candidates: shopping cart contents (write-heavy, user-specific, and small in total volume — there is no hot-key skew to exploit). Bad cache candidates: audit logs and event streams (write-only or write-heavy, never read back from the cache path). Bad cache candidates: any data that changes faster than your TTL, because you will get a cache full of entries that are almost always stale.
+**All three gates must pass — frequency, read-skew, and product-level staleness tolerance — before anything earns a cache slot.**
 
-There is a subtler anti-pattern: caching at the wrong granularity. Caching a full rendered HTML page is very coarse-grained — one write to any field of any record on that page invalidates the whole cached page. Caching individual records is fine-grained — each write invalidates exactly one entry. Choosing the right granularity is part of the design.
+Good candidates: the short-code → long-URL mapping (written once, read millions of times, tiny value); a social profile (changes rarely, read thousands of times a day); product catalog and category pages. Bad candidates: account balances (write-frequent and correctness-critical — staleness is unacceptable); shopping carts (write-heavy, user-specific, no hot-key skew to exploit); audit logs and event streams (never read back through the cache path); anything that changes faster than your TTL.
+
+There is a subtler anti-pattern: caching at the wrong granularity. A full rendered HTML page is very coarse — one write to any field on that page invalidates the whole entry. Individual records are fine-grained — each write invalidates exactly one entry. Choosing the granularity is part of the design.
 
 ---
 
 ### The hardest problem: invalidation
 
-Phil Karlton's famous quip — that there are only two hard things in computer science, cache invalidation and naming things — survives because it is true. Invalidation is genuinely hard because it sits at the intersection of concurrency, consistency, and operational complexity.
+Phil Karlton's famous quip — that there are only two hard things in computer science, cache invalidation and naming things — survives because it is true. Invalidation sits at the intersection of concurrency, consistency, and operational complexity.
 
-There are three main invalidation strategies, each with its own personality.
+**TTL (time to live)** is the simplest strategy: every entry carries an expiry, after which it is evicted or overwritten on the next read. No coordination between writer and cache is needed. The price is staleness for up to the TTL: with a sixty-second TTL, users may see data sixty seconds out of date. For a URL shortener where links rarely change, an hour is fine; for a bank balance, any TTL is too long. TTL alone is sufficient when the staleness window is acceptable to the product.
 
-**TTL (time to live)** is the simplest: every cache entry has an expiry time. After the TTL elapses, the entry is considered stale and will be evicted or overwritten on the next read. TTL is easy to implement and requires no coordination between the writer and the cache. The downside is that you accept staleness for up to the length of the TTL. If your TTL is sixty seconds, a user might see data that is up to sixty seconds out of date. For a URL shortener where links rarely or never change, a TTL of an hour is fine. For a bank balance, any TTL is too long. TTL alone is sufficient when the staleness window is acceptable to the product.
+**Explicit invalidation on write** is the precise approach: every write also deletes or updates the affected cache entries. In cache-aside, the standard idiom is to *delete* on write rather than update, so the next read repopulates fresh from the database. Deleting avoids a race: if you update the cache with new value V while another thread that read V−1 is about to write it back, you can end up with a stale entry that no TTL will rescue promptly.
 
-**Explicit invalidation on write** is the precise approach: whenever a write happens, the writer also deletes or updates the affected cache entries. In cache-aside, the standard idiom is to delete the cache entry on write (rather than update it), so the next read will repopulate it fresh from the database. Deleting on write is safer than updating on write because it avoids a race condition: if you update the cache with new value V at the same moment another thread is reading value V-minus-one and about to overwrite the cache with the old value, you can end up with a stale entry that has no TTL to rescue you. Deleting forces the next reader to go to the database and get the authoritative value.
+> **Common misconception:** "On a write, update the cache with the new value — it's fresher than deleting." Updating opens the race above; a concurrent reader can clobber your update with the old value. Delete-on-write forces the next reader to fetch the authoritative value. Delete, don't update, unless you've specifically engineered around the race.
 
-The challenge with explicit invalidation at scale is that the writer must know which cache keys to invalidate, and in a complex system, a single write might affect multiple denormalized cache entries. A profile update might invalidate the profile cache entry, every cached search result that included that profile, and every cached feed item that displayed it. Keeping this fan-out under control is one of the central complexity costs of caching.
+The challenge at scale is fan-out: the writer must know every cache key a write affects. A profile update might invalidate the profile entry, every cached search result containing it, and every cached feed item displaying it. Keeping that fan-out under control is one of the central complexity costs of caching.
 
-**The cache stampede** (also called dog-pile effect or thundering herd) is the failure mode where a popular cache entry expires and dozens or hundreds of simultaneous requests all miss the cache at the same moment, all race to the database to recompute the value, and all try to write it back to the cache simultaneously. The database goes from zero load (cache absorbing everything) to massive load (everyone hitting it at once) in an instant.
+**The cache stampede** (also called dog-pile effect or thundering herd) is the failure mode where a popular entry expires and dozens or hundreds of simultaneous requests all miss at once, all race to the database to recompute the value, and all write it back simultaneously. The database goes from near-zero load to massive load in an instant.
 
-There are a few mitigations. The simplest is to set TTLs with a small random jitter: instead of every entry expiring after exactly 3600 seconds, expire them between 3540 and 3660 seconds. This spreads expirations out so they don't all happen at the same moment. A more robust approach is probabilistic early reactivation: when a request finds a cache entry that is close to its expiration, it probabilistically decides to refresh it early (with some small probability), so the cache is refreshed in the background before it actually expires. The most robust approach for very hot keys is a lock on cache population: the first request to miss the cache acquires a distributed lock, populates the cache, and releases the lock, while all other simultaneous misses wait briefly and then read the freshly populated entry. This adds complexity but prevents the stampede entirely.
+Mitigations, in order of robustness: **TTL jitter** — expire entries between, say, 3540 and 3660 seconds instead of exactly 3600, so mass expiries don't align. **Probabilistic early refresh** — a request that finds an entry near expiry refreshes it early with small probability, so the cache is renewed before it actually expires. **A lock on population** — the first miss acquires a distributed lock, repopulates, and releases; other concurrent misses wait briefly and read the fresh entry. Most complex, but eliminates the stampede for very hot keys.
 
 ---
 
 ### Eviction policies
 
-Memory is finite. When the cache is full and a new entry needs to be added, the cache must evict something. The eviction policy determines which entry gets removed.
+When the cache is full, something must go. The eviction policy decides what.
 
-**LRU (Least Recently Used)** evicts the entry that was read or written least recently. The intuition is that if you haven't touched something in a long time, you probably won't touch it soon, so it is the safest thing to discard. LRU works well for the typical hot-key distribution where a small number of popular keys are read repeatedly and a long tail of cold keys sits mostly idle. LRU will naturally keep the hot keys in memory and evict the cold ones.
+**LRU (Least Recently Used)** evicts the entry touched least recently — if you haven't used it in a while, you probably won't soon. LRU fits the typical hot-key distribution: popular keys stay resident, the cold long tail gets evicted.
 
-**LFU (Least Frequently Used)** evicts the entry that has been accessed the fewest total times. LFU rewards consistently popular keys and is better than LRU in some workloads — a key that was read a million times but not in the last five minutes should probably stay in cache longer than a key that was read twice five minutes ago. The downside is that LFU requires tracking access counts, which adds overhead, and it can be slow to adapt when traffic patterns shift (a previously hot key that suddenly goes cold will have a very high count and won't be evicted for a long time).
+**LFU (Least Frequently Used)** evicts the entry with the fewest total accesses. It rewards consistently popular keys — a key read a million times but quiet for five minutes probably deserves its slot more than one read twice five minutes ago. Costs: tracking counts adds overhead, and LFU adapts slowly when traffic shifts (a formerly hot key keeps its high count and lingers).
 
-**FIFO (First In, First Out)** evicts the oldest entry by insertion time. Simple to implement, but ignores access patterns entirely. Rarely the right choice for a production cache.
+**FIFO (First In, First Out)** evicts the oldest entry by insertion time. Simple, but ignores access patterns; rarely right for production.
 
-**Random eviction** picks a random entry to evict. Surprisingly, random eviction performs comparably to LRU in many workloads because the hot-key skew means that randomly chosen victims are statistically more likely to be cold than hot. It is simpler than LRU and avoids the bookkeeping overhead.
+**Random eviction** picks a victim at random. Surprisingly competitive with LRU in many workloads: under hot-key skew, a random victim is statistically likely to be cold. Simpler than LRU, no bookkeeping.
 
-For a URL shortener's read cache, LRU is the sensible default. The hottest short codes — those that went viral today — will be read constantly and will always stay near the front of the LRU order. Old codes that haven't been accessed in days will drift to the back and be evicted first, freeing memory for the new hot keys.
+For a URL shortener's read cache, LRU is the sensible default: today's viral codes stay near the front of the LRU order; codes untouched for days drift back and get evicted first.
 
 ---
 
 ### The spine: staleness is the price of the ticket
 
-Every caching decision is ultimately a purchase. You are buying latency and throughput by surrendering freshness. The question is never "should I use a cache?" but "how stale can I afford to be, and does the purchase price make sense for this data?"
+Every caching decision is a purchase: you buy latency and throughput by surrendering freshness. The question is never "should I use a cache?" but "how stale can I afford to be, and is the price right for this data?"
 
-For a URL shortener, the URL-to-destination mapping is immutable in most designs: once you create a short link, the destination is fixed. Staleness is essentially free — a cached mapping is as good as the database's copy because the database's copy never changes. You could set a TTL of a day, a week, or even longer, and users would never notice.
+For a URL shortener, mappings are immutable in most designs — staleness is essentially free, because the database copy never changes. A TTL of a day or a week would go unnoticed.
 
-For an account balance, even one second of staleness is dangerous. A user checks their balance, sees enough funds, clicks purchase, and the purchase goes through — but in that one second, another device also spent money and the balance was already insufficient. Caching balances is a path to financial inconsistency. The right answer is to not cache balances at all, or to cache them only for display purposes with a very short TTL and never use the cached value for write decisions.
+For an account balance, one second of staleness is dangerous: a user sees sufficient funds, clicks purchase — but another device already spent the money. The right answer is not to cache balances at all, or to cache them only for display with a very short TTL and never use the cached value for write decisions.
 
-This is the fundamental principle: how stale is tolerable depends entirely on the product, not on the technology. The cache doesn't decide. The product requirements decide. Your job as the designer is to make that decision explicit and document it so that anyone reading your design can audit the tradeoff.
+The fundamental principle: how stale is tolerable depends on the product, not the technology. The cache doesn't decide; the product requirements decide. Your job is to make that decision explicit so anyone reading the design can audit the tradeoff.
+
+> **Common misconception:** "A cache makes the system faster, so adding one is always a safe improvement." A cache adds a second copy of truth that can disagree with the first. If you can't state the staleness window and the invalidation contract, you haven't added speed — you've added an unversioned consistency bug waiting for traffic.
 
 ---
 
@@ -128,22 +159,22 @@ This is the fundamental principle: how stale is tolerable depends entirely on th
 Use this six-step sequence every time you add a cache to a design.
 
 **Step 1: Confirm read-heaviness and hot-key skew.**
-Before touching anything, verify that your read:write ratio is high enough to make caching worthwhile. A system that is 95% reads and 5% writes is an excellent cache candidate. A system that is 50/50 is a marginal candidate and you should think carefully. Also look for hot-key skew: are a small fraction of keys taking a large fraction of traffic? If traffic is flat across all keys, your cache hit rate will be low and the complexity cost may not be worth it.
+Verify the read:write ratio makes caching worthwhile — 95% reads is an excellent candidate; 50/50 is marginal. Then look for skew: if a small fraction of keys takes a large fraction of traffic, a small cache absorbs most reads. If traffic is flat across keys, hit rate will be low and the complexity may not pay.
 
 **Step 2: Pick the pattern from the read/write mix.**
-For a read-heavy, write-infrequent system (URL shortener, social profiles, product catalog): cache-aside. For a read-heavy system where freshness on recently-written records is important: write-through. For a write-heavy system where you need to absorb burst writes: write-behind (and accept the durability risk). Read-through is a variant of cache-aside that can simplify application code if your caching library supports it well.
+Read-heavy, write-infrequent (URL shortener, profiles, catalog): cache-aside. Read-heavy where freshness on recently-written records matters: write-through. Write-heavy needing burst absorption: write-behind (accepting the durability risk). Read-through is a cache-aside variant that simplifies app code if your library supports it.
 
 **Step 3: Choose what to cache.**
-Make a short explicit list: "We cache X, Y, and Z. We deliberately do not cache A, B, and C." State the reason for each inclusion and exclusion. Hot, expensive, read-heavy data goes in. Write-heavy, consistency-critical, rarely-read data stays out.
+Make a short explicit list: "We cache X, Y, Z. We deliberately do not cache A, B, C" — with a reason for each. Hot, expensive, read-heavy data goes in. Write-heavy, consistency-critical, rarely-read data stays out.
 
 **Step 4: Set the TTL and eviction policy.**
-Pick a TTL that is long enough to absorb traffic but short enough that staleness is acceptable. For immutable or rarely-changing data, the TTL can be very long (hours to days). For frequently-changing data, the TTL must be short (seconds to minutes), and you should question whether caching is worthwhile at all. Choose LRU eviction unless you have a specific reason to use something else. Size the cache based on your hot working set: estimate how many distinct hot keys exist, how large each cached value is, and multiply.
+Long TTL (hours to days) for immutable or rarely-changing data; short TTL (seconds to minutes) for frequently-changing data — and question whether caching that is worthwhile at all. Choose LRU unless you have a specific reason otherwise. Size the cache from the hot working set: distinct hot keys × value size.
 
 **Step 5: Define invalidation on writes.**
-Write down, explicitly, what happens to the cache when a write occurs. If you are using TTL alone: state the maximum staleness window and confirm that the product can tolerate it. If you are using explicit invalidation: name every cache key that must be deleted or updated on each type of write. Make sure the code path that writes to the database also invalidates the cache — these operations should be coupled, not optional.
+Write down, explicitly, what happens to the cache on each write. TTL-only: state the maximum staleness window and confirm the product tolerates it. Explicit invalidation: name every cache key deleted or updated per write type, and couple the invalidation to the database write path — not optional, not an afterthought.
 
 **Step 6: State the staleness you accept.**
-Write one sentence that names the tradeoff. "We accept up to sixty seconds of staleness on URL mappings in exchange for near-zero database read load on hot links." This sentence forces you to make the decision explicit, and it gives future readers a clear understanding of the design choice.
+One sentence naming the trade: "We accept up to sixty seconds of staleness on URL mappings in exchange for near-zero database read load on hot links." This forces the decision into the open for future readers.
 
 ---
 
@@ -197,60 +228,60 @@ STALENESS ACCEPTED
 ## Pitfalls
 
 **Pitfall 1: Caching write-heavy data.**
-The tell: your invalidation logic runs more often than your cache is actually read. You are expending effort to keep a cache entry fresh, but nobody reads it before the next write arrives. Metrics will show a hit rate near zero for the entries you thought were worth caching.
-Fix: Before caching anything, estimate the read:write ratio for that specific key type. If writes outpace reads, don't cache it. Move on.
+The tell: invalidation logic runs more often than the cache is read; hit rate near zero for the entries you thought were worth caching.
+Fix: Estimate the read:write ratio per key type before caching. If writes outpace reads, don't cache it.
 
 **Pitfall 2: Ignoring invalidation until users complain.**
-The tell: users are reporting that they see old data — a profile still shows a deleted photo, a price still shows yesterday's number after a promotion ended. This almost always means invalidation logic was added as an afterthought or not added at all.
-Fix: Invalidation must be designed at the same time as the cache, not afterward. Write down the invalidation contract in step 5 before you write any code. Test it: write a value, update the backing store, and verify that the next read returns the new value, not the old one.
+The tell: users report old data — a deleted photo still showing, yesterday's price after a promotion ended. Invalidation was an afterthought or absent.
+Fix: Design invalidation with the cache, not after it. Write the invalidation contract in step 5 before code. Test it: write a value, update the backing store, verify the next read returns the new value.
 
 **Pitfall 3: No eviction policy, or a cache that grows without bound.**
-The tell: memory usage on the cache node climbs steadily over days. Either the process eventually crashes, or the operating system starts swapping, and performance collapses.
-Fix: Always configure a maximum memory limit and an eviction policy. In Redis, `maxmemory` and `maxmemory-policy` are the relevant settings. In an in-process cache, most libraries accept a maximum entry count or maximum byte size at construction. Size the cache based on your hot working set estimate, set the limit slightly above that, and let LRU evict cold entries naturally.
+The tell: cache-node memory climbs for days until the process crashes or the OS swaps and performance collapses.
+Fix: Always configure a memory limit and eviction policy. In Redis, `maxmemory` and `maxmemory-policy`; in-process libraries accept a max entry count or byte size at construction. Size from the hot working set, set the limit slightly above, let LRU do the rest.
 
 **Pitfall 4: Cache stampede on popular key expiry.**
-The tell: your monitoring shows periodic spikes in database query latency — everything is smooth, then suddenly there is a sharp burst of DB load, then it settles back down. The spikes correlate with the TTL of your hottest cache entries.
-Fix: Add TTL jitter to spread expirations. For your single most trafficked key (a viral URL, a pinned tweet, a featured product), consider a background refresh job that repopulates the cache proactively before the TTL expires, so the cache is never cold for that key.
+The tell: periodic sharp bursts of DB load that correlate with the TTL of your hottest entries, then settle.
+Fix: TTL jitter to spread expirations. For your single most trafficked key (viral URL, pinned tweet, featured product), consider a background refresh job that repopulates before expiry so that key is never cold.
 
 **Pitfall 5: Treating the cache as a source of truth.**
-The tell: the application reads from the cache without a fallback to the database, and when the cache is flushed (deployment, memory pressure, planned maintenance), the application returns empty results or errors rather than falling back to the slower but authoritative store.
-Fix: The cache is always a best-effort read acceleration layer. The database is the source of truth. Every cache read must have a fallback path: on a miss, go to the database. Never design a system that is broken when the cache is empty — that makes cache evictions a production incident.
+The tell: reads have no database fallback, so a cache flush (deploy, memory pressure, maintenance) produces empty results or errors.
+Fix: The cache is a best-effort read accelerator; the database is the source of truth. Every cache read needs a miss path to the database. A system that breaks when the cache is empty turns every eviction into an incident.
 
 **Pitfall 6: Wrong granularity of caching.**
-The tell: a single field update on a record causes a large cached object to be invalidated and expensively recomputed on the next read. Alternatively, you are caching at such fine granularity that the number of cache entries is enormous and memory savings are minimal.
-Fix: Think about what the downstream consumer actually reads in one request. Cache at the granularity of a natural read unit — a profile page, a product listing, a short code mapping — not at the granularity of individual database fields, and not at the granularity of entire multi-record pages unless those pages rarely change.
+The tell: a single field update invalidates a large cached object that is expensively recomputed — or entries are so fine-grained that their count explodes and memory savings vanish.
+Fix: Cache at the granularity of a natural read unit — a profile page, a product listing, a short-code mapping — not individual database fields, and not entire multi-record pages unless those pages rarely change.
 
 ---
 
 ## Terms used
 
-- **Cache**: A small, fast storage layer that holds copies of frequently accessed data so that reads can be served without going to the slower primary store.
+- **Cache**: A small, fast storage layer holding copies of frequently accessed data so reads can be served without hitting the slower primary store.
 
-- **Cache hit**: A read request that finds the key it needs already present in the cache. No trip to the database is required.
+- **Cache hit**: A read that finds its key already in the cache; no database trip needed.
 
-- **Cache miss**: A read request that does not find the key in the cache. The application must fall back to the database, return the result to the caller, and usually store it in the cache for next time.
+- **Cache miss**: A read that does not find its key in the cache; the application falls back to the database and usually stores the result for next time.
 
-- **Cache-aside**: A caching pattern in which the application code is responsible for checking the cache on reads, populating it on misses, and invalidating entries on writes. Also called lazy loading.
+- **Cache-aside**: A pattern in which the application checks the cache on reads, populates it on misses, and invalidates entries on writes. Also called lazy loading.
 
-- **Read-through**: A caching pattern in which the cache layer itself is responsible for fetching from the database on a miss and returning the result. The application code only ever talks to the cache.
+- **Read-through**: A pattern in which the cache layer itself fetches from the database on a miss; the application only ever talks to the cache.
 
-- **Write-through**: A caching pattern in which every write goes through the cache layer, which synchronously writes to both the cache and the database before acknowledging the write. Keeps the cache fresh at the cost of higher write latency.
+- **Write-through**: A pattern in which every write goes through the cache layer, which synchronously writes both cache and database before acknowledging. Fresh cache, higher write latency.
 
-- **Write-behind**: A caching pattern in which writes are acknowledged as soon as the cache is updated, and the cache layer flushes writes to the database asynchronously in the background. Reduces write latency and database write load at the risk of data loss if the cache crashes before flushing.
+- **Write-behind**: A pattern in which writes are acknowledged once the cache is updated and flushed to the database asynchronously. Lower write latency and DB load, at the risk of data loss if the cache crashes before flushing.
 
-- **TTL (time to live)**: The duration after which a cache entry is considered stale and should be evicted or refreshed. After the TTL elapses, the next read will be a cache miss.
+- **TTL (time to live)**: The duration after which a cache entry is considered stale; the next read after expiry is a miss.
 
-- **Eviction**: The process of removing an entry from the cache to make room for a new one, when the cache has reached its memory or entry-count limit.
+- **Eviction**: Removing an entry to make room when the cache hits its memory or entry-count limit.
 
-- **LRU (Least Recently Used)**: An eviction policy that removes the entry that was accessed (read or written) least recently. Keeps frequently-accessed hot keys in memory and evicts cold ones.
+- **LRU (Least Recently Used)**: An eviction policy removing the least recently accessed entry; keeps hot keys resident, evicts cold ones.
 
-- **Invalidation**: The act of removing or updating a cache entry when the underlying data changes, so that future reads do not return stale values.
+- **Invalidation**: Removing or updating a cache entry when the underlying data changes, so future reads don't return stale values.
 
-- **Staleness**: The condition of a cache entry holding a value that no longer matches the authoritative value in the database. Staleness is bounded by the TTL in a TTL-only scheme, or by the correctness of explicit invalidation logic.
+- **Staleness**: A cache entry holding a value that no longer matches the authoritative database value. Bounded by the TTL in a TTL-only scheme, or by the correctness of explicit invalidation.
 
-- **Cache stampede**: The failure mode where a popular cache entry expires and many simultaneous requests all miss the cache at the same moment, all race to the database, and overwhelm it with concurrent reads. Also called dog-pile effect or thundering herd.
+- **Cache stampede**: Many simultaneous requests missing an expired popular entry at once and overwhelming the database with concurrent reads. Also called dog-pile effect or thundering herd.
 
-- **Hot key**: A cache key (or database key) that receives a disproportionately large share of total traffic. The top few hot keys often account for the majority of total reads in a skewed workload.
+- **Hot key**: A key receiving a disproportionately large share of traffic; the top few hot keys often account for the majority of reads in a skewed workload.
 
 ---
 
@@ -262,9 +293,42 @@ Fix: Think about what the downstream consumer actually reads in one request. Cac
 - Read about probabilistic cache expiry (also called XFetch) as a concrete algorithmic approach to preventing stampedes without locks.
 
 **Practice:**
-- Take the URL shortener from Lesson 4. Add an explicit cache plan: write out the six-step workflow for it. Vary the assumptions — what changes in your plan if short codes are mutable (a premium feature lets users retarget their link)? Now invalidation matters and your earlier "immutable = no invalidation needed" reasoning breaks down.
-- Design a cache plan for a social network's user profile page. The profile changes a few times per week at most, but is read thousands of times per day per active user. What pattern do you choose? What is your TTL? What do you invalidate on a profile update?
-- Think through a cache plan for a flash-sale e-commerce site. Prices and inventory change rapidly during a sale, but product descriptions change rarely. Which fields do you cache? With what TTL? What happens if your cache serves a price of $50 but the database already has $40 because a flash discount just activated?
+- Take the URL shortener from Lesson 4. Add an explicit cache plan: write out the six-step workflow for it. Vary the assumptions — what changes if short codes are mutable (a premium feature lets users retarget their link)? Now invalidation matters and the "immutable = no invalidation needed" reasoning breaks down.
+- Design a cache plan for a social network's user profile page. The profile changes a few times per week at most but is read thousands of times per day per active user. Pattern? TTL? What do you invalidate on a profile update?
+- Think through a cache plan for a flash-sale e-commerce site. Prices and inventory change rapidly during a sale; product descriptions change rarely. Which fields do you cache, with what TTL? What happens if the cache serves $50 but the database already says $40 because a flash discount just activated?
 
 **Bridge to Rung 6:**
-Caching gives you enormous read throughput from a single database, but it does not solve the problem of what happens when that database goes down. Your cache is a read accelerator; the database is still the single node that accepts writes and holds authoritative state. One hardware failure, one maintenance window, one botched deployment — and your entire write path goes dark. The answer is replication: give the database one or more followers that hold a copy of the data, so reads can continue from a follower even when the leader is unavailable, and a follower can be promoted to leader when the original leader fails. Rung 6 adds replicas to the architecture, forces you to think about replication lag (which creates its own form of staleness, distinct from cache staleness), and makes you place your system on the strong-to-eventual consistency spectrum. Everything you learned about staleness in this lesson will carry forward — a replica experiencing replication lag is, in a precise sense, a cache with an unpredictable TTL.
+Caching gives you enormous read throughput from a single database, but it doesn't solve what happens when that database goes down. The cache is a read accelerator; the database is still the single node accepting writes and holding authoritative state — one hardware failure or botched deployment and the write path goes dark. The answer is replication: followers that hold a copy of the data, so reads continue from a follower when the leader is down and a follower can be promoted when the leader fails. Rung 6 adds replicas, forces you to reason about replication lag (its own form of staleness, distinct from cache staleness), and places your system on the strong-to-eventual consistency spectrum. Everything you learned about staleness carries forward — a replica experiencing replication lag is, in a precise sense, a cache with an unpredictable TTL.
+
+---
+
+## Check yourself
+
+1. Why does hot-key skew make caching effective even with a cache far smaller than the dataset?
+2. In cache-aside, why is delete-on-write safer than update-on-write?
+3. A teammate proposes caching shopping cart contents "because carts are read on every page." What two questions expose why this is a bad candidate?
+4. What is a cache stampede, and what are three mitigations in order of increasing robustness?
+5. Write the one-sentence staleness tradeoff for the URL shortener's cache plan.
+
+<details><summary>Answers</summary>
+
+1. Traffic follows roughly a power law: a small fraction of keys absorbs most reads. Caching just that hot fraction (e.g. 5% of keys taking 80% of traffic) absorbs most database reads, so the cache only needs to hold the hot working set.
+2. Update-on-write races with concurrent readers: a reader holding the old value can write it back after your update, leaving a stale entry with no TTL rescue coming soon. Delete forces the next reader to fetch the authoritative value from the database.
+3. "Is the read-to-write ratio high?" (carts are write-heavy, so invalidation churn kills the hit rate) and "is there hot-key skew?" (carts are per-user with no shared hot keys, so there is no skew to exploit).
+4. A popular entry expires and many simultaneous requests all miss at once, racing to the database and overwhelming it. Mitigations: TTL jitter (spread expirations), probabilistic early refresh (renew before expiry), and a lock on population (only the first miss recomputes; the rest wait).
+5. Something like: "We accept up to 1 hour of staleness on URL mappings in exchange for absorbing ~95% of redirect reads in cache — and since mappings are immutable, a cached value is always correct."
+
+</details>
+
+---
+
+## TL;DR
+
+- Caching buys latency and throughput by accepting staleness — always name the staleness you accepted.
+- It works because of hot-key skew: a small fraction of keys takes most traffic, so a small cache absorbs most reads.
+- Patterns: **cache-aside** (default; app fills on miss, deletes on write), **read-through** (cache layer fills), **write-through** (sync double-write, fresh but slower writes), **write-behind** (async flush, fast but can lose data on crash).
+- Cache only what passes three gates: read frequently, high read:write ratio, staleness tolerable for the product.
+- Invalidation: TTL when the staleness window is acceptable; delete-on-write (not update) for precision; jitter/early-refresh/population-lock against stampedes.
+- Eviction: LRU is the sensible default; configure a memory limit or the cache grows until something breaks.
+- The cache is never the source of truth — every read needs a database fallback on miss.
+- URL shortener answer: cache-aside, LRU, long TTL with jitter, no invalidation needed because mappings are immutable.

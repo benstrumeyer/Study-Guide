@@ -29,6 +29,24 @@ AWS services are not monolithic. Each service is itself a distributed system wit
 
 **The October 2025 DynamoDB-DNS cascade.** The most instructive recent example: in October 2025, AWS experienced a 14+ hour degradation in us-east-1. The root cause was a subtle DNS race condition in DynamoDB's internal management system. DynamoDB is not just a customer-facing database — it is also a foundational internal service that dozens of AWS services use for their own control-plane state. When the DNS management layer misbehaved, it caused a cascade: services that needed to resolve internal DynamoDB endpoints for their own bookkeeping began failing. This spread to EC2, Lambda, ECS/EKS, NLB, and over 140 downstream services. The outage affected an estimated 30–40% of global AWS workloads, not because those workloads used DynamoDB directly, but because the services they did use depended on it internally. The lesson: AWS's own internal service dependencies are invisible to you, but they determine your blast radius.
 
+```mermaid
+flowchart TD
+    A[DNS race condition in DynamoDB's internal management system] --> B[Internal DynamoDB endpoints unresolvable]
+    B --> C[Services that use DynamoDB for their own control-plane state fail]
+    C --> D[EC2]
+    C --> E[Lambda]
+    C --> F[ECS / EKS]
+    C --> G[NLB]
+    D --> H[140+ downstream services degraded]
+    E --> H
+    F --> H
+    G --> H
+    H --> I[eu-west-1 customers can't assume IAM roles]
+    H --> J[CloudFront can't update origin mappings]
+    H --> K[~30-40% of global AWS workloads affected]
+```
+**A single internal DNS race in one region's DynamoDB control plane cascaded through hidden service-to-service dependencies to degrade 140+ services worldwide — none of it visible from outside AWS.**
+
 **Hidden cross-service dependency chains.** Every managed AWS service has a control plane that depends on other AWS services internally. Lambda's scaling machinery calls internal services to place function containers. RDS failover calls Route 53 to flip the CNAME on your endpoint. EKS calls EC2 APIs to provision and register nodes. You cannot enumerate all of these dependencies from the outside — AWS does not publish them in full detail. What you can do is classify your own architecture's external-facing dependencies into the two categories that matter: control-plane-only (you need this to make configuration changes) and data-plane (you need this for live traffic). Then design so that live traffic never depends on control-plane availability at runtime.
 
 ### The Control Plane / Data Plane Split in Practice
@@ -116,6 +134,23 @@ CloudTrail records every API call made against an AWS service in your account (a
 From this single record you can answer: an IAM user named `alice` in account `123456789012`, using long-term access key `AKIA...`, from IP `203.0.113.44` (not using MFA), assumed a cross-account role granting `CrossAccountAdmin` privileges in account `987654321098` at 14:32 UTC. The temporary credentials she received expire at 20:32. Everything that happens in account `987654321098` under session name `alice-session` in that window is attributable to this one event.
 
 **The role chain.** When a human assumes Role A, and Role A's code then assumes Role B, and Role B calls EC2 to delete an instance, CloudTrail records three events — the two `AssumeRole` calls and the `TerminateInstances` call. The third event's `userIdentity` field contains a `sessionContext.sessionIssuer` pointing back to Role B, and if you query the `accessKeyId` in that event you can trace it back through the chain. This is the "API-call lineage" the lesson handle refers to: reconstructing the full causal chain from a final action back to the original human identity.
+
+```mermaid
+sequenceDiagram
+    actor alice as alice (IAMUser)
+    participant STS
+    participant RoleA as Role A session
+    participant RoleB as Role B session
+    participant EC2
+
+    alice->>STS: AssumeRole(Role A)
+    STS-->>alice: temp creds AKID-A
+    RoleA->>STS: AssumeRole(Role B)<br/>sessionIssuer = Role A
+    STS-->>RoleA: temp creds AKID-B
+    RoleB->>EC2: TerminateInstances<br/>sessionIssuer = Role B
+    Note over alice,EC2: CloudTrail logs all 3 calls,<br/>each sessionIssuer links back one hop
+```
+**Three separate CloudTrail events, chained by `sessionIssuer`, let you walk backward from the final destructive call to the original human identity.**
 
 **Querying CloudTrail with Athena.** The standard pattern for forensic investigation:
 

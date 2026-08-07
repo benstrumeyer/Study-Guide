@@ -54,6 +54,21 @@ After signature verification, the service must check:
 
 Only after all three pass is it reasonable to read the claims inside and act on them. This order matters: skipping signature verification and going straight to the payload is one of the most consequential mistakes in access-control implementation. Never read claims from an unverified token.
 
+```mermaid
+flowchart TD
+    A[Token received] --> B{Signature valid?}
+    B -- No --> R1[Reject: forged or tampered]
+    B -- Yes --> C{Issuer trusted?}
+    C -- No --> R2[Reject: untrusted issuer]
+    C -- Yes --> D{Audience matches this service?}
+    D -- No --> R3[Reject: wrong audience]
+    D -- Yes --> E{Not expired?}
+    E -- No --> R4[Reject: expired]
+    E -- Yes --> F[Read and trust claims]
+```
+
+**Every check must pass, in order, before a single claim is trusted — skipping any step reopens the door to forged, misdirected, or expired tokens.**
+
 > **Note:** The specifics of token validation — which libraries to use, how public keys are fetched or cached, how clock skew is handled — vary by ecosystem and change over time. Always check the current documentation for the JWT library you are using. The logical steps above (verify signature, check issuer, check audience, check expiry) are stable; the implementation details are not.
 
 ### Scopes and permissions are not the same thing
@@ -89,6 +104,25 @@ Scenarios that produce stale claims:
 - **Organization changes:** A user moves from team A to team B. The `team_id` claim in their token still says team A.
 - **Permission model changes:** Your system adds a new sensitive permission to a role that was previously harmless. Every existing token carrying that role was issued before the change.
 - **Data sensitivity reclassification:** A resource that was broadly readable is reclassified as restricted. Tokens issued before the reclassification still imply broad access.
+
+```mermaid
+sequenceDiagram
+    participant U as User
+    participant Auth as Auth Service
+    participant DB as Roles DB
+    participant API as Resource Service
+
+    U->>Auth: Log in
+    Auth->>DB: Look up roles
+    DB-->>Auth: roles: [admin]
+    Auth-->>U: Token (roles: [admin], exp: +1h)
+    Note over DB: Admin role revoked
+    U->>API: Request with token (roles: [admin])
+    API->>API: Verify signature, iss, aud, exp — all pass
+    API-->>U: Admin action allowed (stale!)
+```
+
+**The token still says "admin" for up to an hour after the database says otherwise — embedded claims trust the snapshot, not the present.**
 
 The snapshot problem does not mean you should never embed claims. It means you need to be deliberate about *which* claims you embed and *how long* tokens live.
 

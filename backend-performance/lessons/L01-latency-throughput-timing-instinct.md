@@ -46,6 +46,23 @@ It helps to think in four combinations:
 
 **High latency, low throughput.** The bad place. Requests are slow *and* the system can't handle many of them. An under-resourced service with expensive blocking calls and no concurrency. This is where performance work starts.
 
+```mermaid
+quadrantChart
+    title Latency vs. Throughput
+    x-axis Low Throughput --> High Throughput
+    y-axis Low Latency --> High Latency
+    quadrant-1 High latency, high throughput
+    quadrant-2 "High latency, low throughput (bad place)"
+    quadrant-3 Low latency, low throughput
+    quadrant-4 "Low latency, high throughput (happy place)"
+    In-memory cache: [0.85, 0.15]
+    Single-threaded server: [0.15, 0.15]
+    Data warehouse cluster: [0.85, 0.85]
+    Under-resourced service: [0.15, 0.85]
+```
+
+**Latency and throughput are independent axes — knowing one tells you nothing about the other, so diagnose which quadrant you're actually in before you optimize.**
+
 When you sit down to diagnose a performance problem, one of the first useful questions is: which quadrant am I in, and which quadrant does my user actually need me to be in?
 
 ### Little's Law: the qualitative relationship
@@ -95,6 +112,17 @@ There is one additional subtlety: **the timer itself has overhead**. Reading a c
 ## The Workflow (copy this)
 
 This is the repeatable sequence for any "this is slow" investigation at its earliest stage.
+
+```mermaid
+flowchart TD
+    A["Step 1: Reproduce the slow path reliably"] --> B["Step 2: Wrap a monotonic timer around the unit of work"]
+    B --> C["Step 3: Decide — latency or throughput?"]
+    C --> D["Step 4: Run with warmup, then measure"]
+    D --> E["Step 5: Report the spread, not just the mean"]
+    E --> F["Step 6: State observation and implication"]
+```
+
+**Each step depends on the one before it — skipping the reproduction or warmup steps invalidates every measurement that follows.**
 
 **Step 1 — Reproduce the slow path reliably.**
 Write or find a script, test, or curl command that exercises exactly the code path the complaint is about. Run it manually and confirm it is slow. If you cannot make it slow on demand, you cannot measure it. A flaky reproduction means you are not yet testing the right path or the right conditions (data set, concurrency level, cache state). Do not proceed until this step is solid.

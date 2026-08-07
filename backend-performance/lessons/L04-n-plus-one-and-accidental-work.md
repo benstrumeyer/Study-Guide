@@ -42,6 +42,20 @@ One query to get the posts. One hundred queries to get the author for each post.
 
 Notice that user id 12 appears three times. The application is not even deduplicating. It fetches the same row over and over. This is not unusual — it is what unsophisticated lazy loading does by default.
 
+```mermaid
+sequenceDiagram
+    participant App
+    participant DB
+    App->>DB: SELECT * FROM posts LIMIT 100
+    DB-->>App: 100 post rows
+    loop for each post (N times)
+        App->>DB: SELECT * FROM users WHERE id = ?
+        DB-->>App: 1 user row
+    end
+```
+
+**One query to fetch the list becomes N more, one per row, because the loop pays a fresh round trip on every iteration.**
+
 ### Why each round trip is cheap but the total is brutal
 
 A single query against a well-indexed table with a primary-key lookup is fast. On a database running on the same network segment as your application, a round trip might be one millisecond, maybe two. That feels negligible.
@@ -123,6 +137,16 @@ Make exactly one request to the endpoint you suspect is slow. Do not look at the
 Add more rows to your development database — roughly double the page size or list size your endpoint returns. Hit the endpoint again. Count the queries again.
 
 If the query count doubled when the dataset doubled, you have an N+1. The count is scaling with the data. If the query count stayed the same (or increased by a small constant), this is not an N+1 and you should move on to profiling (Rung 5).
+
+```mermaid
+flowchart TD
+    A[Hit endpoint once, note query count] --> B[Double the dataset size, hit endpoint again]
+    B --> C{Did query count double too?}
+    C -->|Yes| D[N+1 confirmed: locate the loop, Step 4]
+    C -->|No, stayed roughly constant| E[Not an N+1: move on to profiling, Rung 5]
+```
+
+**The count-doubling test is the decision rule: only a query count that scales with the data confirms an N+1.**
 
 **Step 4 — Locate the loop.**
 Now look at the code. Search for the loop that processes the list of items, and inside it find the data access that is generating the repeated queries. In an ORM codebase, this is usually a relationship access (`.author`, `.category`, `.tags`) inside a loop or a map/each block. In raw SQL code, it is usually a query inside a for-loop.

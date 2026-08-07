@@ -54,6 +54,33 @@ The difference between those two outcomes is not luck. It is a choice to instrum
 
 A dashboard without an alert is a passive instrument. It detects regressions only when someone is looking at it. An alert without a dashboard makes problems visible but hard to diagnose. A CI performance gate is the most powerful layer: it stops a regression before it ships, when the fix is cheapest. These three instruments work together.
 
+```mermaid
+sequenceDiagram
+    participant Dev as Engineer
+    participant CI as CI Gate
+    participant Prod as Production
+    participant User as User
+    participant Support as Support Queue
+
+    rect rgb(90, 40, 40)
+    Note over Dev,Support: Discover (reactive)
+    Dev->>Prod: Merge migration (missing index)
+    Prod->>Prod: Full table scan on every checkout, silently, for days
+    User->>Support: Files ticket: "checkout is slow"
+    Support->>Dev: Ticket triaged after 2-day queue
+    Dev->>Prod: Reproduce, dig through git log, find migration
+    end
+
+    rect rgb(30, 70, 45)
+    Note over Dev,Prod: Detect (proactive)
+    Dev->>CI: Merge migration (missing index)
+    CI->>CI: Replay benchmark vs baseline
+    CI-->>Dev: Fails check: 40% p99 regression
+    Dev->>Dev: Fix before it ever reaches production
+    end
+```
+**Detection catches the regression before deploy; discovery catches it days later, after the error budget is already gone.**
+
 ### Designing against the future bottleneck
 
 Every optimization on this ladder follows the same pattern: you identify the bottleneck, you fix it, and the fix works. What the early rungs do not dwell on is what happens next. When you fix the current bottleneck, the system does not achieve infinite performance. It promotes the next-worst thing. The bottleneck moves.
@@ -84,6 +111,20 @@ Neither scaling axis is obviously correct. The choice depends on where the knee 
 
 This is why load-testing with realistic shape matters. You need to know which resource saturates first. You cannot make a scaling decision without that knowledge. "We're getting slow, let's add machines" is as likely to be the wrong answer as the right one.
 
+```mermaid
+flowchart TD
+    A["Load test finds the knee"] --> B{"Which resource saturates first?"}
+    B -->|"Application CPU"| C["Horizontal scaling:\nmore machines = more cores"]
+    B -->|"Shared database /\nconnection pool"| D["Adding app servers just adds\nconnections faster — knee moves\nto the DB sooner, not later"]
+    B -->|"Singleton component\n(lock, single-threaded queue)"| E["Scaling everything else\ndoes not help at all"]
+    D --> F["Fix the DB itself:\npool sizing, query tuning,\nread replicas"]
+    E --> G["Remove or shard\nthe singleton"]
+    C --> H["Re-run load test,\nconfirm knee moved"]
+    F --> H
+    G --> H
+```
+**The right scaling axis depends entirely on which resource saturates at the knee — guessing "just add machines" is a coin flip.**
+
 ### The synthesis: nine rungs, one loop
 
 Every rung below this one is a facet of a single discipline.
@@ -101,6 +142,17 @@ Rung 10 — this rung — wraps all of those into a lifecycle. The lifecycle has
 **Every system has exactly one bottleneck at a time. Measurement finds the real one. You fix it and remeasure. The moment you fix it, the bottleneck moves, and the loop begins again.**
 
 That sentence is not pessimistic. It is orienting. It means you are never done, but you always know what to do next: measure, find the one real bottleneck, fix it, measure again. The SLO tells you when you are passing. The instrumentation tells you when you have stopped passing. The load test shows you where the ceiling is. The find-fix-remeasure loop keeps the ceiling rising.
+
+```mermaid
+stateDiagram-v2
+    [*] --> Measure
+    Measure --> FindBottleneck: instrumentation + load test reveal the knee
+    FindBottleneck --> Fix: apply the lever that targets THAT bottleneck
+    Fix --> Remeasure: re-run load test / check dashboards
+    Remeasure --> Measure: bottleneck has moved elsewhere
+    Remeasure --> [*]: SLO met at target capacity (until next growth)
+```
+**The loop never terminates — fixing one bottleneck only promotes the next one into first place.**
 
 ---
 

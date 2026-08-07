@@ -1,3 +1,4 @@
+
 # Scaling Out: Load Balancers, Auto Scaling, and the Edge
 
 > **Elastic self-healing capacity**: teach AWS how big your fleet should be, and it will grow, shrink, and repair itself — without dropping a single in-flight request.
@@ -95,6 +96,21 @@ When the ASG decides to terminate an instance — either from a scale-in event o
 2. The ALB enters a **deregistration delay** (default 300 seconds, configurable from 0 to 3600). During this window, the instance receives no new connections but existing in-flight requests are allowed to complete.
 3. After the delay expires, the ALB considers the target fully drained.
 4. The ASG proceeds to terminate the EC2 instance.
+
+```mermaid
+sequenceDiagram
+    participant ASG
+    participant ALB
+    participant Instance
+
+    ASG->>ALB: Deregister instance from target group
+    Note over ALB,Instance: Deregistration delay (default 300s)<br/>no new connections, in-flight requests finish
+    ALB->>Instance: (existing requests complete)
+    ALB-->>ASG: Target fully drained
+    ASG->>Instance: Terminate EC2 instance
+```
+
+**The ALB finishes draining in-flight requests before the ASG kills the instance — that's why a healthy scale-in is invisible to users.**
 
 This is connection draining (or "deregistration delay" in ALB terminology). It is the reason a healthy scale-in event appears seamless to users. Tune the deregistration delay to match your longest expected request duration — 30–60 seconds for typical APIs, longer for applications with slow streaming responses or large file uploads.
 
@@ -314,6 +330,23 @@ watch -n 5 'aws autoscaling describe-auto-scaling-groups \
 ```
 
 Observe the sequence: the terminated instance transitions to `Terminating`, the ASG launches a new one (state `Pending`), then `Pending:Wait`, then `InService`. Meanwhile, the ALB has already stopped sending traffic to the dying instance as its health checks fail.
+
+```mermaid
+stateDiagram-v2
+    [*] --> Pending: ASG launches replacement
+    Pending --> PendingWait: health check grace period
+    PendingWait --> InService: passes ELB health check
+    InService --> Terminating: scale-in or health failure
+    Terminating --> TerminatingWait: lifecycle hook (optional, up to 2h)
+    TerminatingWait --> Terminated
+    Terminating --> Terminated
+    Terminated --> [*]
+
+    state PendingWait: Pending:Wait
+    state TerminatingWait: Terminating:Wait
+```
+
+**Every instance passes through explicit, observable lifecycle states — that's what lets you watch a replacement happen instead of just trusting it did.**
 
 **While this is happening, keep the load test running.** Check the ALB's `RequestCount` metric — you should see no gap in successful responses. This is the core proof: the system absorbed an instance loss without dropping user traffic.
 

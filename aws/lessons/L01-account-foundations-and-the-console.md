@@ -14,6 +14,27 @@ AWS is the same arrangement, scaled to planetary size and automated. The "fence"
 
 Here is the second core mental model: the AWS Console, the AWS CLI, and the AWS SDKs are not different systems. They are three different keyboards attached to the same piano. Every click you make in the Console's EC2 panel, every `aws ec2 describe-instances` you type in the terminal, every `boto3.client('ec2').describe_instances()` call in your Python script — each one is serialized into an HTTPS request, signed with your credentials, and dispatched to the same regional API endpoint. The Console just generates those calls on your behalf and renders the JSON response as a web page. Understanding this collapses a lot of perceived complexity: there are no "Console-only" features or "CLI-only" behaviors. There is only the API.
 
+```mermaid
+sequenceDiagram
+    participant You
+    participant Console as Management Console (browser)
+    participant CLI as AWS CLI
+    participant SDK as SDK (boto3, etc.)
+    participant API as ec2.us-east-1.amazonaws.com
+
+    You->>Console: click "Regions and Zones"
+    Console->>API: POST / DescribeRegions (SigV4-signed)
+    You->>CLI: aws ec2 describe-regions
+    CLI->>API: POST / DescribeRegions (SigV4-signed)
+    You->>SDK: ec2.describe_regions()
+    SDK->>API: POST / DescribeRegions (SigV4-signed)
+    API-->>Console: same JSON response
+    API-->>CLI: same JSON response
+    API-->>SDK: same JSON response
+```
+
+**Console, CLI, and SDK are three keyboards on one piano — they all end up signing and sending the identical API call.**
+
 The third mental model for this rung: AWS is organized geographically, not as one global monolith. Every API call you make is scoped to a **Region** — a named geographic cluster like `us-east-1` (Northern Virginia) or `eu-west-1` (Ireland). Resources you create in one Region generally stay there and are invisible from others. This matters immediately for security (billing alarms live in `us-east-1`), for latency (pick the Region closest to your users), and for compliance (some regulations require data to stay in a specific country).
 
 ---
@@ -36,6 +57,14 @@ AWS publishes a diagram that splits responsibility along a service-type axis. Th
 - **Container services (RDS, Elastic Beanstalk):** AWS takes the OS and database engine patching. You manage network access, encryption at rest and in transit, database user permissions, and backup configuration.
 - **Abstracted services (S3, DynamoDB, Lambda):** AWS manages almost everything underneath. You manage data classification, IAM policies, bucket/function permissions, and encryption settings.
 
+| Service type | Example | AWS manages | You manage |
+|---|---|---|---|
+| Infrastructure | EC2 | Physical host, hypervisor, network fabric | Guest OS, patches, security groups, app, data |
+| Container | RDS, Elastic Beanstalk | OS and database engine patching | Network access, encryption, DB user permissions, backups |
+| Abstracted | S3, DynamoDB, Lambda | Almost everything underneath | Data classification, IAM policies, resource permissions, encryption settings |
+
+**The more managed the service, the less OS work you do — but your IAM and data responsibilities never shrink to zero.**
+
 The key insight: the more managed the service, the less OS-level work you do, but your IAM and data configuration responsibilities stay constant or grow. A misconfigured S3 bucket policy can expose everything even though AWS has perfect uptime. The security line does not disappear as services become more managed — it shifts.
 
 ### The root user vs. IAM identities
@@ -48,6 +77,18 @@ An IAM identity can be one of three things:
 1. **IAM user** — a long-lived identity with permanent credentials (username/password and/or access keys). Still exists and works, but AWS's current best-practice guidance discourages creating IAM users for human access. Use roles and federation instead.
 2. **IAM role** — an identity with no permanent credentials. A principal (a person, another AWS service, a CI system) *assumes* the role and receives temporary credentials good for 15 minutes to 12 hours. This is the correct model.
 3. **IAM Identity Center (formerly AWS SSO)** — the recommended approach for new accounts. You create users in Identity Center, federate with your corporate IdP (Entra ID, Okta, Google Workspace), and assign permission sets that map to roles in target accounts. Humans never hold long-term AWS access keys.
+
+```mermaid
+flowchart TD
+    A[Every AWS account] --> B[Root user\nomnipotent, MFA mandatory]
+    B -->|break-glass tasks only| C[~6 root-only tasks:\nclose account, change email,\nrestore locked-out access, etc.]
+    A --> D[IAM identity\nfor everyday work]
+    D --> E[IAM user\nlong-lived credentials\ndiscouraged for humans]
+    D --> F[IAM role\nno permanent creds\nassumed, temporary — correct model]
+    D --> G[IAM Identity Center\nfederated SSO\nrecommended for new accounts]
+```
+
+**Root is for break-glass only; daily work always goes through an IAM identity — ideally a role or Identity Center, not a long-lived IAM user.**
 
 For a brand-new solo account without a corporate IdP, the pragmatic setup is: lock root behind hardware MFA, create a single IAM user or Identity Center user with AdministratorAccess for daily work, and never let access keys for that user leave your machine unencrypted.
 

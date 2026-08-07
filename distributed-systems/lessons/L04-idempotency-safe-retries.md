@@ -8,17 +8,17 @@
 
 ## Intuition
 
-Picture a hotel elevator bank at checkout time. You press the up button. Nothing happens. You press it again. Still nothing. You press it four more times in rapid succession, jabbing with increasing conviction. When the elevator finally arrives, one elevator arrives — not six. It doesn't matter how many times you pressed the button; the system was designed so that each additional press does exactly nothing new. The button call is idempotent.
+Picture a hotel elevator bank. You press the up button. Nothing happens. You press it four more times with increasing conviction. When the elevator finally arrives, one elevator arrives — not six. Each additional press does exactly nothing new. The button call is idempotent.
 
-Now imagine a different machine: a vending machine that charges your card each time you press the button. You press once and the item doesn't drop (jammed). You press again, thinking it didn't register. The machine charges you twice. You press a third time. Three charges. Same intent — "give me one candy bar" — but the machine has no memory of having been asked before, so it executes the request fresh every time.
+Now imagine a vending machine that charges your card each time you press the button. You press once and the item jams. You press again, thinking it didn't register — two charges. A third press, three charges. Same intent — "give me one candy bar" — but the machine has no memory of having been asked before, so it executes every request fresh.
 
-The vending machine is the model of almost every payment, notification, or state-mutating API that was never designed for retries. It faithfully executes the letter of each request with no awareness that this is the same logical operation being repeated. The result is a customer charged three times for one candy bar, three confirmation emails in their inbox, and a support ticket waiting to happen.
+The vending machine is the model of almost every payment, notification, or state-mutating API that was never designed for retries: it faithfully executes the letter of each request with no awareness that the same logical operation is being repeated. The result is a customer charged three times for one candy bar and a support ticket waiting to happen.
 
-The lesson of rung 3 was: every call needs a timeout, and timeouts mean retries, and retries use exponential backoff with jitter. But the lesson rung 3 quietly deferred was: retrying is only safe if the operation can handle being run more than once. That deferral ends here.
+Rung 3 established that every call needs a timeout, timeouts mean retries, and retries use exponential backoff with jitter. The lesson it quietly deferred: retrying is only safe if the operation can handle being run more than once. That deferral ends here.
 
-The concrete pattern is called **idempotency key**. The client decides — before the first attempt — that "this payment to Acme Corp for $49 on behalf of user 9127" is a single logical operation. It generates a stable, unique identifier for that operation and sends it along with every attempt. The server sees the identifier, checks whether it has already executed this operation, and if it has, returns the stored result without doing anything new. If the identifier is fresh, it executes and stores. Either way, the caller gets back a result. Either way, the effect happens exactly once.
+The concrete pattern is the **idempotency key**. The client decides — before the first attempt — that "this payment to Acme Corp for $49 on behalf of user 9127" is a single logical operation, generates a stable unique identifier for it, and sends that identifier with every attempt. The server checks whether it has already executed this operation; if so, it returns the stored result without doing anything new. If the identifier is fresh, it executes and stores. Either way the caller gets a result, and the effect happens exactly once.
 
-That is the entire pattern, in full. The rest of this lesson is the engineering precision needed to implement it without any of the several subtle traps that eat teams alive.
+That is the entire pattern. The rest of this lesson is the engineering precision needed to implement it without the subtle traps.
 
 ---
 
@@ -26,95 +26,116 @@ That is the entire pattern, in full. The rest of this lesson is the engineering 
 
 ### Defining idempotency precisely
 
-An operation is **idempotent** if applying it once produces the same state as applying it any number of times. The formal framing: `f(f(x)) = f(x)` for all valid inputs. Notice this is a statement about *state*, not about the number of network round trips or the number of times a function was called. The outcome is indistinguishable whether you ran it once or a hundred times.
+An operation is **idempotent** if applying it once produces the same state as applying it any number of times: `f(f(x)) = f(x)`. This is a statement about *state*, not about how many times a function was called — the outcome is indistinguishable whether you ran it once or a hundred times.
 
-This is not the same as "side-effect free." A DELETE request has a side effect — it removes a record — but deleting the same record twice produces the same final state (the record is absent). The second call might return a 404 instead of a 204, but the world is in the same shape. That makes DELETE-by-id idempotent by this definition.
+This is not the same as "side-effect free." A DELETE has a side effect — it removes a record — but deleting the same record twice produces the same final state (the record is absent). The second call might return 404 instead of 204, but the world is in the same shape. DELETE-by-id is idempotent.
 
-It is also not the same as "safe." HTTP GET is considered safe (no intended side effect) and is idempotent. But those are two separate properties. An operation can be idempotent with side effects (DELETE, PUT) and an operation can be neither safe nor idempotent (POST that appends).
+It is also not the same as "safe." HTTP GET is safe (no intended side effect) and idempotent, but those are separate properties: an operation can be idempotent with side effects (DELETE, PUT), or neither safe nor idempotent (POST that appends).
+
+> **Common misconception:** "Idempotent means no side effects." No — idempotent means *repeating* it adds no new effect. DELETE and PUT both mutate state and both are idempotent.
 
 ### Classifying operations: naturally idempotent vs dangerous-on-replay
 
 Before reaching for an idempotency key, ask whether the operation needs one at all.
 
-**Naturally idempotent operations** achieve the same final state no matter how many times they run:
+**Naturally idempotent operations** reach the same final state no matter how many times they run:
 
-- **Set to a value**: "Set user 99's email to alice@example.com." Running it ten times still leaves the email as alice@example.com. This is a PUT-style overwrite, and it is idempotent as long as you're setting to an absolute value (not incrementing or appending).
-- **Delete by id**: "Delete order 8812." The first execution removes it; subsequent executions find nothing to delete. The state is the same.
-- **Upsert**: "Create-or-update this record with these fields on this key." The semantics explicitly handle both the new-and-existing cases. By construction, running it twice lands on the same record with the same fields.
-- **Fetch (GET)**: Reads do not mutate state (under normal conditions). Retrying a read is almost always safe. The caveat is reads that have side effects — a "mark as read" flag, an audit log entry, a rate-limit counter — which makes them behave more like the dangerous category.
+- **Set to a value**: "Set user 99's email to alice@example.com." Ten runs still leave that email. Idempotent as long as you set an absolute value (not incrementing or appending).
+- **Delete by id**: "Delete order 8812." The first execution removes it; later ones find nothing to delete.
+- **Upsert**: "Create-or-update this record with these fields on this key." By construction, running it twice lands on the same record.
+- **Fetch (GET)**: Reads normally don't mutate state, so retrying is safe. The caveat is reads with side effects — a "mark as read" flag, an audit entry, a rate-limit counter — which behave like the dangerous category.
 
 **Dangerous-on-replay operations** mutate state in a way that accumulates:
 
-- **Charge a card**: Each execution contacts the payment processor and initiates a new transaction. Two executions mean two charges. The customer is billed twice.
-- **Increment a counter**: "Add 1 to this user's message count." Two executions add 2. The counter drifts away from truth.
-- **Append to a log or list**: "Record that user 9127 viewed this page." Two executions record two views. Analytics are corrupted.
-- **Send a transactional email or SMS**: "Email the user their receipt." Two executions send two emails. The user gets duplicate receipts and starts reporting your domain as spam.
+- **Charge a card**: Two executions mean two charges at the payment processor.
+- **Increment a counter**: Two executions add 2; the counter drifts from truth.
+- **Append to a log or list**: Two executions record two views; analytics are corrupted.
+- **Send a transactional email or SMS**: The user gets duplicate receipts and starts reporting your domain as spam.
 - **Transfer funds**: Same as charge, but more obviously catastrophic.
 - **Trigger an external webhook or third-party API call**: You have no control over what they do when called twice.
 
-Any time you have a dangerous-on-replay operation, you need to bring idempotency to it deliberately. It will not happen by accident.
+Any dangerous-on-replay operation needs idempotency brought to it deliberately. It will not happen by accident.
 
 ### Why at-least-once makes this non-optional
 
-Rung 3 made the case for retries. This rung makes the case that retries without idempotency are a bug waiting to manifest.
+The honest delivery semantic for any reliable messaging system is **at-least-once**: messages will not be permanently lost, but they may be delivered more than once. This is not a bug — it is a direct consequence of the two-army problem (proven in rung 5). To confirm receipt, the sender needs an acknowledgment. If the acknowledgment is lost, the sender must retry — and now the receiver has the message twice. There is no way to avoid this while also promising not to lose messages.
 
-The honest delivery semantic for any reliable messaging system is **at-least-once**: messages will not be permanently lost, but they may be delivered more than once. This is not a bug in the messaging system — it is a direct consequence of the two-army problem (previewed here, proven in rung 5). To confirm a message was received, the sender needs an acknowledgment. But what if the acknowledgment is lost? The sender must retry. Now the receiver has the message twice. There is no way to avoid this while also promising not to lose messages, without coordination that costs more than most systems want to pay.
+So duplicates are routine, not exceptional. They happen when:
 
-So duplicates are not exceptional. They are routine. They happen when:
-
-- A network request times out after the server finished but before the response arrived.
+- A request times out after the server finished but before the response arrived.
 - A client crashes after sending but before receiving the acknowledgment.
-- A load balancer retries a request to a second instance before the first instance responded.
-- A message queue delivers a message, the consumer processes it, but acknowledgment of the consumer's side commit fails, so the broker re-delivers.
+- A load balancer retries a request to a second instance before the first responded.
+- A message queue re-delivers because the consumer processed the message but its acknowledgment failed.
 - A scheduled job runs concurrently on two workers due to clock skew.
 - A human clicks "submit" twice before the browser disables the button.
 
-Each of these is a normal, non-pathological event in a production system. At-least-once delivery means your business logic will see these duplicate events. The question is only whether your business logic was designed for it.
+Each is a normal event in production. At-least-once delivery means your business logic *will* see duplicates; the only question is whether it was designed for them.
 
 ### The idempotency-key pattern
 
-The idempotency-key pattern is the standard answer. Here is the full protocol:
+The full protocol:
 
 **Client side:**
 
-1. Before the first attempt of a logical operation, generate a key that uniquely identifies this operation. The key must be stable across retries — the same key for the same logical intent. A UUID4 generated fresh for each logical operation is the common choice.
-2. Send the key with every attempt, typically in a request header (`Idempotency-Key: <value>`) or as a top-level field in the request body.
-3. On retry (after timeout, error, or network failure), send the exact same key. Do not generate a new one; generating a new key means the server treats it as a fresh operation.
-4. Accept the server's response whether it is the live result or the replayed stored result — they should be identical from the caller's perspective.
+1. Before the first attempt of a logical operation, generate a key that uniquely identifies it. The key must be stable across retries — same key for the same logical intent. A UUID4 generated fresh per logical operation is the common choice.
+2. Send the key with every attempt, typically in a request header (`Idempotency-Key: <value>`) or a top-level field in the body.
+3. On retry, send the exact same key. A new key means the server treats it as a fresh operation.
+4. Accept the server's response whether it is the live result or the replayed stored result — they should be indistinguishable.
 
 **Server side:**
 
-1. On receiving a request, extract the idempotency key.
+1. Extract the idempotency key from the request.
 2. Look it up in a durable deduplication store.
-3. **If found**: return the stored result immediately. Do not re-execute any logic. Do not charge the card, send the email, or touch the database row again.
+3. **If found**: return the stored result immediately. Do not re-execute anything.
 4. **If not found**: execute the operation, store the result under the key, return the result.
 
-That is the happy path. The engineering is in making steps 2 through 4 correct under concurrent load and partial failure.
+```mermaid
+sequenceDiagram
+    participant C as Client
+    participant S as Server
+    participant D as Dedup store
+
+    C->>C: Generate key K (once, before first attempt)
+    C->>S: POST /charge, Idempotency-Key: K
+    S->>D: INSERT key K (atomic claim)
+    D-->>S: insert OK — fresh operation
+    S->>S: Execute charge, store result under K
+    S--xC: 200 OK (response lost in transit)
+    Note over C: Timeout — did it work?
+    C->>S: Retry: POST /charge, Idempotency-Key: K
+    S->>D: INSERT key K
+    D-->>S: unique violation — already executed
+    S->>D: Read stored result for K
+    S-->>C: 200 OK (identical stored response)
+    Note over C,S: One charge, despite two requests
+```
+
+**The key protocol in one picture: the retry after a lost response replays the stored result instead of re-executing the charge.**
+
+That is the happy path. The engineering is in making the server side correct under concurrent load and partial failure.
 
 ### Where the dedup record must live
 
 A critical and commonly misunderstood constraint: the deduplication record must be **at least as durable as the effect it guards**.
 
-If the effect is a row written to a Postgres database, the dedup record should be written in the same transaction as that row. They commit together or neither commits. If the effect commits but the dedup record is lost (say, stored in an in-memory cache that crashed), then the next retry will find no dedup record, conclude it is a fresh operation, and execute again — a double charge.
+If the effect is a row in a Postgres database, the dedup record should be written in the same transaction as that row — they commit together or neither commits. If the effect commits but the dedup record is lost (say, it lived in an in-memory cache that crashed), the next retry finds no record, concludes the operation is fresh, and executes again — a double charge.
 
-If the effect is in a payment processor's system (external, not in your database), the dedup record must be written to your own durable storage before or atomically with confirming success to the caller. Because the payment processor is external, you can't include them in your transaction; the best you can do is record the idempotency key and the processor's transaction ID durably in your own database, then check for this record before making any call to the processor.
+If the effect lives in an external payment processor's system, you can't include it in your transaction. The best you can do is durably record the idempotency key and the processor's transaction ID in your own database before or atomically with confirming success, and check for that record before every call to the processor.
 
-The general rule: **the dedup store must survive any failure scenario that could cause a retry**. If your service crashes and restarts, will the dedup record still be there? If the answer is "it was in memory and is now gone," you have a durability gap. Fill it.
+The general rule: **the dedup store must survive any failure scenario that could cause a retry**. If your service crashes and restarts, will the dedup record still be there? If it was in memory and is now gone, you have a durability gap. Fill it.
 
 ### The retention window
 
-You cannot keep dedup records forever. Storage has cost. The question is how long to keep them.
-
-The answer is: **long enough to outlive any retry the client could send**. If your retry budget is 3 attempts over 30 seconds, you need the dedup record to survive at least 30 seconds after the first attempt. In practice, production systems keep idempotency records for longer — hours to days — to handle:
+You cannot keep dedup records forever; storage has cost. Keep them **long enough to outlive any retry the client could send**. If your retry budget is 3 attempts over 30 seconds, the record must survive at least 30 seconds after the first attempt. In practice, production systems keep records much longer — hours to days — to handle:
 
 - Slow human-initiated retries (someone refreshes the page 10 minutes later)
 - Delayed delivery from a message queue with a long visibility timeout
 - Retry storms that take longer than expected to resolve
-- Operations handed off to an async job queue where the queue's retry window is hours
+- Operations handed to an async job queue whose retry window is hours
 
-The tradeoff is storage cost versus safety. A payment system might keep idempotency keys for 24 hours. A real-time messaging system might keep them for 10 minutes. The rule of thumb: be generous enough that no legitimate retry could arrive after the record expires. When a key expires and a late retry arrives, the server has no choice but to treat it as a fresh operation — which may charge the user again.
+The tradeoff is storage cost versus safety. A payment system might keep keys for 24 hours; a real-time messaging system might keep them for 10 minutes. Be generous enough that no legitimate retry could arrive after the record expires — because when one does, the server has no choice but to treat it as fresh, which may charge the user again.
 
-This is also the motivation for making the key semantically meaningful. If a key is "user:9127:order:8812:payment:v1", a late-arriving duplicate after the key expires will attempt a new charge, and the server can see from the semantic content that this user and order have already been charged, even without the dedup record. Pure UUID keys lose this fallback, but are simpler to generate without race conditions.
+This is also the motivation for semantically meaningful keys. If a key is "user:9127:order:8812:payment:v1", a late-arriving duplicate after expiry can still be caught, because the server can see from the semantic content that this user and order were already charged. Pure UUID keys lose this fallback but are simpler to generate without race conditions.
 
 ### The atomic check-then-act: the most important implementation detail
 
@@ -127,33 +148,37 @@ Thread A: Execute operation → write key X with result
 Thread B: Execute operation → write key X with result (overwrite or conflict)
 ```
 
-Two concurrent requests with the same idempotency key both checked "is this key present?" and both found it absent. Both proceeded to execute. The check-then-act was not atomic, so the race condition allowed two executions through.
+Two concurrent requests with the same key both found it absent and both executed. The check-then-act was not atomic, so the race let two executions through.
 
-This is why the check and the write must be an **atomic check-and-act**. The storage layer must enforce that only one writer can claim a given key. The two standard mechanisms:
+The check and the write must be an **atomic check-and-act**: the storage layer must enforce that only one writer can claim a given key. Two standard mechanisms:
 
-**Unique constraint on the key column (relational databases):** Insert a row with the idempotency key as a unique-constrained column. The first insertion succeeds; the second gets a unique constraint violation. The second thread sees the violation, does not execute the operation, and instead reads back the result stored by the first thread. The database engine makes the atomicity guarantee.
+**Unique constraint on the key column (relational databases):** Insert a row with the idempotency key as a unique-constrained column. The first insert succeeds; the second gets a unique constraint violation, does not execute the operation, and instead reads back the stored result. The database engine makes the atomicity guarantee.
 
-**Conditional write (NoSQL / distributed stores):** Write to the dedup store with a condition like "only write if this key does not already exist." Many distributed stores support this natively (compare-and-swap, conditional put, `IF NOT EXISTS`). The first write succeeds; the second fails the condition and is rejected. The second thread reads the existing result.
+**Conditional write (NoSQL / distributed stores):** Write with a condition like "only if this key does not already exist" (compare-and-swap, conditional put, `IF NOT EXISTS`). The first write succeeds; the second fails the condition and reads the existing result.
 
-In both cases, the storage engine is the enforcer of atomicity, not application code. Application code cannot safely implement a "check if absent, then write" sequence without this primitive, because any gap between the check and the write is a race window. The idiomatic phrase for this in database contexts is that the insert is **atomic with respect to the key**: the key either exists or it doesn't, and the transition from not-existing to existing is a single indivisible step.
+In both cases, the storage engine enforces atomicity, not application code. Any application-level gap between check and write is a race window. The insert is **atomic with respect to the key**: the transition from not-existing to existing is a single indivisible step.
+
+> **Common misconception:** "I check for the key before executing, so I'm safe." A SELECT-then-INSERT is exactly the race above. Only an atomic primitive — unique constraint or conditional write — closes the window between checking and claiming.
 
 ### Exactly-once effect vs exactly-once delivery
 
 At-least-once delivery plus idempotent dedup gives you **exactly-once effect**: the business action happens exactly once, even though the delivery machinery may have carried the message several times.
 
-This is a different thing from **exactly-once delivery**, which would mean the message itself is carried exactly once and only once. That guarantee requires coordinated acknowledgment from both parties simultaneously — and rung 5 (The Two Generals Problem) will prove rigorously that no amount of acknowledgment achieves this over an unreliable channel. Two parties cannot simultaneously confirm shared knowledge over a lossy network. It is a mathematical impossibility.
+This differs from **exactly-once delivery** — the message itself being carried exactly once — which would require coordinated acknowledgment from both parties simultaneously. Rung 5 (The Two Generals Problem) proves rigorously that no amount of acknowledgment achieves this over an unreliable channel. It is a mathematical impossibility, not an engineering gap.
 
-So when you see a system advertised as offering "exactly-once semantics," read carefully. If it is a messaging system, it almost certainly means exactly-once effect (via at-least-once delivery + dedup at the consumer), not exactly-once delivery. The distinction matters when you're choosing where to place your dedup logic and what failure modes you're actually protected from.
+So when a system advertises "exactly-once semantics," read carefully. A messaging system almost certainly means exactly-once effect (at-least-once delivery + dedup at the consumer), not exactly-once delivery. The distinction matters for where you place dedup logic and which failure modes you're actually protected from.
 
-The design goal is not to prevent duplicate messages from being sent. You cannot prevent that. The design goal is to ensure that duplicate messages do not cause duplicate effects. That is a property you can achieve, and it lives entirely on the server side in the form of an atomic check-then-act.
+The design goal is not to prevent duplicate messages — you cannot. It is to ensure duplicate messages do not cause duplicate effects. That property is achievable, and it lives entirely on the server side as an atomic check-then-act.
+
+> **Common misconception:** "Our message broker gives us exactly-once, so we don't need idempotency." The broker gives at-least-once delivery plus, at best, its own dedup within its own boundaries. Any effect outside those boundaries — your database, an email, a payment — still needs your own dedup keyed to that effect.
 
 ### The response side
 
-There is one more dimension that practitioners often overlook. When the server detects a duplicate key and returns the stored result, what should the response look like?
+When the server detects a duplicate key, what should the response look like?
 
-The answer is: **the same response the original execution returned**, or something indistinguishable from it. The client retried because it didn't know whether the first attempt succeeded. The server returning "I already did this, here's the result" should look to the client like a successful response — the same HTTP status code, the same body shape, the same data. The client should be able to process it identically to a fresh success.
+**The same response the original execution returned**, or something indistinguishable from it: same HTTP status code, same body shape, same data. The client retried because it didn't know whether the first attempt succeeded; "I already did this, here's the result" should look like a successful response the client can process identically to a fresh success.
 
-If the server returns a "you already did this" error code, the client has to write special-case logic to handle it. Worse, if the client doesn't handle it and treats it as an error, it might retry again — with the same key — and get the same "already done" response, potentially in a loop. Returning the stored result as a success response sidesteps all of this. The client gets its answer; it moves on.
+If the server instead returns a "you already did this" error code, the client needs special-case logic — and if it lacks it, it may treat the response as a failure and retry again with the same key, in a loop. Returning the stored result as a success sidesteps all of this.
 
 ---
 
@@ -161,32 +186,48 @@ If the server returns a "you already did this" error code, the client has to wri
 
 Use this decision tree for every write operation you design or review:
 
+```mermaid
+flowchart TD
+    A[Write operation to design or review] --> B{Does a second execution<br/>cause harm?}
+    B -- No: set / upsert / delete-by-id --> C[Naturally idempotent<br/>retry freely]
+    B -- Yes: charge / increment / append / send --> D[Client generates key<br/>UUID4, once per logical op]
+    D --> E[Attach key to every attempt<br/>Idempotency-Key header or dedup_id field]
+    E --> F[Server: atomic check-then-act<br/>unique constraint or conditional write]
+    F --> G[Pick retention window<br/>comfortably exceeds max retry window]
+    G --> H[Duplicate returns stored result<br/>same status, same body]
+    H --> I{Can dedup record be lost<br/>while effect survives?}
+    I -- Yes --> J[Durability gap — commit dedup<br/>record with the effect]
+    I -- No --> K[Scheme complete]
+    J --> K
+```
+
+**Every dangerous-on-replay operation walks this path; the two failure gates are atomicity and durability alignment.**
+
 **Step 1: Classify the operation.**
-Ask: "If this operation executes twice, does the second execution cause harm?" If no — it's naturally idempotent (a set, upsert, or delete-by-id) — proceed. If yes — it's dangerous-on-replay — continue to step 2.
+Ask: "If this executes twice, does the second execution cause harm?" If no — naturally idempotent (set, upsert, delete-by-id) — proceed. If yes, continue.
 
 **Step 2: Choose a key generation strategy.**
 The client generates a UUID or similarly unique value before the first attempt. The key must:
-- Be unique per logical operation (not per attempt; all retries of the same operation share one key)
-- Be stable across retries of that operation (generate once, store it, reuse it)
-- Be long enough to be globally unique (UUID4 is 122 bits of randomness; collision probability is negligible at any practical scale)
+- Be unique per logical operation (not per attempt; all retries share one key)
+- Be stable across retries (generate once, store it, reuse it)
+- Be long enough to be globally unique (UUID4 has 122 bits of randomness; collision probability is negligible at any practical scale)
 
 **Step 3: Attach the key to every request.**
-Send it in the same request body or header field each time. Document the field name — for HTTP APIs, `Idempotency-Key` is the widely-used convention. For message queues, a `message_id` or `dedup_id` field in the message envelope is common.
+Same field each time. For HTTP APIs, the `Idempotency-Key` header is the widely-used convention; for message queues, a `message_id` or `dedup_id` field in the envelope is common.
 
 **Step 4: On the server, implement atomic check-then-act.**
-Use a unique constraint in your database or a conditional write in your store. The sequence:
 1. Attempt to insert the key into the dedup table (or perform a conditional put).
-2. If the insert fails with a unique violation (or the conditional put fails), the operation was already executed. Read and return the stored result.
-3. If the insert succeeds, execute the operation, write its result to the dedup record, commit both atomically (same transaction or same write batch), and return the result.
+2. On unique violation (or failed condition): the operation already ran. Read and return the stored result.
+3. On success: execute the operation, write its result to the dedup record, commit both atomically, return the result.
 
 **Step 5: Decide on a retention window.**
-Pick a window that comfortably exceeds your retry timeout and the maximum observable latency in your retry logic. For most systems, 24 hours is conservative and safe. For high-throughput systems where storage is a concern, tune downward based on your actual retry budget.
+Pick a window that comfortably exceeds your retry timeout and worst-case retry latency. For most systems, 24 hours is conservative and safe; tune downward for high-throughput systems where storage is a concern.
 
 **Step 6: Define what a duplicate response looks like.**
-Document that the server returns the stored result — same shape, same status code — on a duplicate. Ensure calling code handles this response identically to a fresh success.
+Document that the server returns the stored result — same shape, same status code. Ensure calling code handles it identically to a fresh success.
 
 **Step 7: Verify durability alignment.**
-Confirm: can the dedup record be lost while the effect survives? If yes, you have a durability gap. The dedup record must commit at the same time as the effect it guards.
+Can the dedup record be lost while the effect survives? If yes, you have a durability gap. The dedup record must commit at the same time as the effect it guards.
 
 ---
 
@@ -249,7 +290,7 @@ FAILURE MODES NOT GUARDED AGAINST
   - Dedup store is less durable than the effect store (misconfiguration)
 ```
 
-Fill this out before writing a single line of implementation code for any dangerous-on-replay operation. The template forces every design decision into the open before they become production bugs.
+Fill this out before writing a single line of implementation code. The template forces every design decision into the open before it becomes a production bug.
 
 ---
 
@@ -259,37 +300,37 @@ Fill this out before writing a single line of implementation code for any danger
 
 The tell: the idempotency key is written to an in-memory cache (Redis without persistence, or a local map), while the effect is written to a durable relational database. After a crash and restart, the cache is empty but the database row is committed.
 
-Fix: the dedup record must survive everything the effect survives. If the effect is in Postgres, the dedup record goes in Postgres, in the same transaction. If the effect is in an external payment processor, the dedup record goes in your database, committed before or atomically with confirming success. Mismatched durability between the dedup record and the effect is the single most dangerous implementation error in this pattern.
+Fix: the dedup record must survive everything the effect survives. If the effect is in Postgres, the dedup record goes in Postgres, in the same transaction. If the effect is in an external payment processor, the dedup record goes in your database, committed before or atomically with confirming success. Mismatched durability is the single most dangerous implementation error in this pattern.
 
 **Pitfall 2: Non-atomic check-then-act**
 
 The tell: server code reads "SELECT id FROM dedup_keys WHERE key = ?", checks the count, and if zero, proceeds to execute. Two concurrent requests with the same key both read zero and both execute.
 
-Fix: replace the SELECT-then-INSERT with a single INSERT with a unique constraint. Let the database enforce exclusivity. The unique constraint violation is not an error to log as unexpected — it is the normal signal that this operation was already handled. Catch it, read the stored result, return it.
+Fix: replace SELECT-then-INSERT with a single INSERT against a unique constraint. The unique violation is not an unexpected error — it is the normal signal that this operation was already handled. Catch it, read the stored result, return it.
 
 **Pitfall 3: Client reusing keys across logically distinct operations**
 
-The tell: the client has a static idempotency key (hardcoded, or generated once per session and reused for every call). The first operation succeeds and stores its result. The second, different operation sends the same key. The server finds the key, returns the first operation's result, and the second operation never executes.
+The tell: the client has a static idempotency key (hardcoded, or generated once per session). The first operation succeeds and stores its result. A second, different operation sends the same key; the server returns the first operation's result, and the second never executes.
 
-Fix: keys must be generated per logical operation, not per session or per call type. "I want to charge user 9127 for order 8812" is one logical operation; "I want to charge user 9127 for order 8813" is a different logical operation and requires a different key. UUID4 generation at the moment the logical operation is created (before the first network attempt) is the right approach.
+Fix: keys are per logical operation, not per session or call type. "Charge user 9127 for order 8812" and "charge user 9127 for order 8813" are different operations and need different keys. Generate the UUID4 at the moment the logical operation is created, before the first network attempt.
 
 **Pitfall 4: Keys expiring before retries stop**
 
-The tell: retention window is set to 60 seconds to save storage. A client experiences a 90-second outage and begins retrying at second 91. The key has expired. The server treats the retry as a fresh operation and charges again.
+The tell: retention window is 60 seconds to save storage. A client experiences a 90-second outage and retries at second 91. The key has expired; the server treats the retry as fresh and charges again.
 
-Fix: set the retention window to be meaningfully longer than the maximum realistic retry window, including worst-case backoff. If exponential backoff with jitter could produce a last retry at 5 minutes, the retention window should be at least 30 minutes (6x safety factor is not unreasonable). For payment operations, 24 hours is the industry norm. The storage cost of a row per transaction per day is trivial compared to the cost of a doubled charge.
+Fix: set the retention window meaningfully longer than the maximum realistic retry window, including worst-case backoff. If backoff could produce a last retry at 5 minutes, retain for at least 30 minutes (a 6x safety factor is not unreasonable). For payments, 24 hours is a common choice; the storage cost of one row per transaction per day is trivial next to a doubled charge.
 
 **Pitfall 5: Assuming read-only operations are always safe to retry without consideration**
 
-The tell: engineers treat all GETs as free to retry unconditionally, because "they don't write anything." But the operation has side effects: it increments a view counter, records an audit log entry, charges a per-read API fee, or triggers "you have viewed this item 5 times" email logic.
+The tell: engineers treat all GETs as free to retry because "they don't write anything" — but the read increments a view counter, records an audit entry, charges a per-read API fee, or triggers "you have viewed this item 5 times" email logic.
 
-Fix: classify operations by their actual semantics, not their HTTP method. If a read has meaningful side effects, treat it as dangerous-on-replay. Consider whether those side effects should be deduped, or whether idempotency is the wrong tool and instead the side-effect logic should be rate-limited or deduplicated at a different layer.
+Fix: classify operations by their actual semantics, not their HTTP method. If a read has meaningful side effects, treat it as dangerous-on-replay — or decide whether idempotency is even the right tool, versus rate-limiting or deduping the side effect at a different layer.
 
 **Pitfall 6: Returning an error response on a duplicate instead of the stored result**
 
-The tell: the server detects a duplicate key and returns HTTP 409 Conflict (or some custom "already processed" error). The client, encountering a 409, retries with exponential backoff. Gets another 409. Retries again. This loop continues until the key expires or the client gives up, at which point the client either fails the operation or generates a new key and executes again.
+The tell: the server detects a duplicate and returns HTTP 409 Conflict (or a custom "already processed" error). The client, seeing an error, retries with backoff, gets another 409, and loops until the key expires or it gives up — possibly then generating a new key and executing again.
 
-Fix: on detecting a duplicate, return the same HTTP status and response body as the original execution. The client is asking "did this work?" and the answer is "yes, here is the result" — not "you already asked me this, which is an error." Treating duplicate detection as a client error inverts the semantics of the pattern and creates retry loops.
+Fix: on a duplicate, return the same HTTP status and body as the original execution. The client is asking "did this work?" and the answer is "yes, here is the result" — not "you already asked me this, which is an error." Treating duplicate detection as a client error inverts the pattern and creates retry loops.
 
 ---
 
@@ -322,18 +363,52 @@ Fix: on detecting a duplicate, return the same HTTP status and response body as 
 ## Going deeper
 
 **Read:**
-The most concrete published treatment of this pattern is in Stripe's engineering documentation and blog. Their API uses `Idempotency-Key` headers extensively, and their writing on the subject covers exactly-once semantics, key generation, and response caching with production detail. Even if you do not use Stripe, the design rationale generalizes completely.
+The most concrete published treatment of this pattern is in Stripe's engineering documentation and blog. Their API uses `Idempotency-Key` headers extensively, and their writing covers exactly-once semantics, key generation, and response caching with production detail. Even if you do not use Stripe, the design rationale generalizes completely.
 
-The "outbox pattern" (sometimes called the transactional outbox or inbox/outbox pattern) is the industrial-strength version of the dedup record concept for event-driven systems. Look it up after this lesson — it solves the specific problem of atomically committing a business state change and a message (or dedup record) in the same transaction when the message broker is external.
+The "outbox pattern" (transactional outbox, or inbox/outbox) is the industrial-strength version of the dedup record concept for event-driven systems. Look it up after this lesson — it solves the problem of atomically committing a business state change and a message (or dedup record) in the same transaction when the message broker is external.
 
 **Practice:**
-Take any existing service you work on that has a dangerous-on-replay operation (a payment, an email send, a counter increment). Draw the sequence diagram for: first attempt succeeds, response lost in transit, client retries. Does the second attempt execute the operation again? What would need to change for it not to?
+Take any service you work on that has a dangerous-on-replay operation (a payment, an email send, a counter increment). Draw the sequence diagram for: first attempt succeeds, response lost in transit, client retries. Does the second attempt execute the operation again? What would need to change for it not to?
 
-Implement the idempotency scheme one-pager for that operation. Even if you do not implement the code today, filling in every field of the template will expose your current durability assumptions and likely reveal at least one gap.
+Then fill out the idempotency scheme one-pager for that operation. Even without writing code, completing every field will expose your durability assumptions and likely reveal at least one gap.
 
 **Bridge to rung 5 — The Two Generals and Honest Guarantees:**
-This lesson said exactly-once delivery is impossible and deferred the proof. Rung 5 gives you that proof in the form of the Two Generals Problem: two armies cannot coordinate an attack via messengers over a lossy channel, no matter how many acknowledgments they exchange. Every acknowledgment requires its own acknowledgment, and the chain never terminates with guaranteed shared knowledge.
+This lesson said exactly-once delivery is impossible and deferred the proof. Rung 5 gives it in the form of the Two Generals Problem: two armies cannot coordinate an attack via messengers over a lossy channel, no matter how many acknowledgments they exchange — every acknowledgment requires its own acknowledgment, and the chain never terminates with guaranteed shared knowledge.
 
-The direct implication for your systems: there is no amount of acknowledgment that gives both sides certainty the message was received and acted on exactly once. One party always holds a residual doubt. This is not a solvable engineering problem — it is a mathematical fact about communication over unreliable channels. Rung 5 names the three honest delivery semantics (at-most-once, at-least-once, exactly-once effect) and shows why the third is a product of design on top of the second, not a property the channel can deliver.
+The direct implication: no amount of acknowledgment gives both sides certainty a message was received and acted on exactly once; one party always holds residual doubt. This is a mathematical fact about unreliable channels, not a solvable engineering problem. Rung 5 names the three honest delivery semantics (at-most-once, at-least-once, exactly-once effect) and shows why the third is a product of design on top of the second, not a property the channel can deliver.
 
-Understanding this proof changes how you read marketing copy about "exactly-once messaging" and how you challenge distributed system designs that promise guarantees no system can actually provide.
+Understanding this proof changes how you read marketing copy about "exactly-once messaging" and how you challenge designs that promise guarantees no system can provide.
+
+---
+
+## Check yourself
+
+1. A DELETE request returns 204 the first time and 404 on retry. Is it still idempotent? Why?
+2. Why must the idempotency key be generated by the *client*, before the *first* attempt, rather than by the server?
+3. A team stores idempotency keys in non-persistent Redis while the charge record commits to Postgres. Describe the exact failure sequence that produces a double charge.
+4. Why is SELECT-then-INSERT insufficient for the dedup check, and what are the two standard primitives that fix it?
+5. What is the difference between exactly-once delivery and exactly-once effect, and which one can you actually build?
+
+<details><summary>Answers</summary>
+
+1. Yes. Idempotency is about final *state*, not response codes: after one or many DELETEs the record is equally absent. The 404 vs 204 difference doesn't change the shape of the world.
+2. Only the client knows that a retry is the *same logical operation* as the original attempt. If the server generated the key, a retry would look like a brand-new request and get a new key, defeating dedup. Generating it before the first attempt guarantees all retries carry the same key.
+3. First attempt: charge commits to Postgres, key written to Redis, response lost. Redis crashes and restarts empty. Client retries with the same key; server finds no dedup record, treats it as fresh, and charges again. The dedup record was less durable than the effect it guarded.
+4. Two concurrent requests can both SELECT, both see the key absent, and both execute — the gap between check and write is a race window. Fixes: a unique constraint on the key column (INSERT, catch the violation) or a conditional write / `IF NOT EXISTS` in a distributed store. The storage engine, not application code, enforces atomicity.
+5. Exactly-once delivery means the message is physically carried exactly once — impossible over an unreliable channel (Two Generals). Exactly-once effect means the business action happens exactly once despite possible duplicate deliveries — achievable by combining at-least-once delivery with idempotent dedup on the receiver.
+
+</details>
+
+---
+
+## TL;DR
+
+- Idempotent = repeating the operation leaves the same final state (`f(f(x)) = f(x)`); it's about state, not side effects or response codes.
+- Sets, upserts, and delete-by-id are naturally idempotent; charges, increments, appends, sends, and webhooks are dangerous-on-replay and need deliberate protection.
+- Reliable delivery is honestly at-least-once, so duplicates are routine — timeouts, crashes, LB retries, queue redelivery, double clicks.
+- The idempotency-key pattern: client generates one stable key per logical operation before the first attempt and reuses it on every retry; server executes once and replays the stored result for duplicates.
+- The check-and-claim must be atomic — unique constraint or conditional write, enforced by the storage engine, never SELECT-then-INSERT.
+- The dedup record must be at least as durable as the effect it guards; ideally they commit in the same transaction.
+- Retention window must comfortably outlive the worst-case retry (24 hours is a common payments choice); an expired key means a late retry re-executes.
+- A duplicate gets the *same* response as the original success — never a 409/"already done" error, which creates retry loops.
+- Exactly-once delivery is mathematically impossible (Two Generals, rung 5); exactly-once *effect* = at-least-once delivery + idempotent dedup, and it's what you build.
