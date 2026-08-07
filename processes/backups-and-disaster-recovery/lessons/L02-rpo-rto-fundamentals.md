@@ -50,7 +50,7 @@ sequenceDiagram
 
     Note over DB,ENG: ← RPO window: 13:00 → 14:00 = 1 hr of data lost →
 
-    ENG->>DB: 16:00 — Restore complete; system serving again
+    ENG->>DB: 16:00 — Restore complete, system serving again
 
     Note over DB,ENG: ← RTO window: 14:00 → 16:00 = 2 hrs of downtime →
 ```

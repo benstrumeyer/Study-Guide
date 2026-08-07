@@ -107,7 +107,7 @@ The manual version has three places a reviewer has to catch a bug (key separatio
 sequenceDiagram
     participant S as Sender
     participant R as Receiver
-    S->>S: Generate fresh nonce; choose AAD (user id / field / version)
+    S->>S: Generate fresh nonce, choose AAD (user id / field / version)
     S->>S: Encrypt(key, nonce, plaintext, AAD) -> ciphertext, tag
     S->>R: Send nonce, AAD (clear), ciphertext+tag
     R->>R: Decrypt(key, nonce, ciphertext, tag, AAD)

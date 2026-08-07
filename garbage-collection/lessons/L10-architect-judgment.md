@@ -58,12 +58,12 @@ The decision isn't "which collector do I like" — it's a chain from business re
 ```mermaid
 flowchart TD
     A[What binds: latency, throughput, or footprint?] --> B{Hard tail-latency SLO?}
-    B -- yes --> C{Large live set,<br/>multi-GB heap?}
+    B -- yes --> C{"Large live set,<br/>multi-GB heap?"}
     C -- yes --> D[Fully concurrent collector:<br/>ZGC / Shenandoah class.<br/>Budget extra heap headroom<br/>and CPU for GC threads.]
     C -- no --> E["Generational + concurrent major GC<br/>(V8-style, G1 with tight target)<br/>or Go if live set stays modest.<br/>Watch allocation rate: it drives<br/>minor-GC frequency."]
     B -- no --> F{Throughput the binding constraint?}
     F -- yes --> G[Stop-the-world parallel tracing.<br/>Give it a big heap and let it batch.<br/>Pauses are fine if nobody waits.]
-    F -- no --> H{Footprint / determinism binds?<br/>(devices, tight containers, embedding)}
+    F -- no --> H{"Footprint / determinism binds?<br/>(devices, tight containers, embedding)"}
     H -- yes --> I["Refcounting-style (Swift/ARC, CPython)<br/>or tracing runtime tuned small:<br/>accept more GC CPU<br/>to hold less memory."]
     H -- no --> J[Nothing binds hard:<br/>take your platform's default collector<br/>and spend your effort elsewhere.]
 ```

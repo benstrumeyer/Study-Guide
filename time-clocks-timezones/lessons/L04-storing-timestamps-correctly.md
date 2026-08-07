@@ -122,7 +122,7 @@ sequenceDiagram
     U->>App: Book "10:00 AM local, Jan 12"
     App->>App: Convert to UTC with TODAY'S tzdb
     App->>DB: store appointment_utc = 13:00Z
-    Note over App,DB: The question (10:00 + America/Santiago)\nis discarded; only the answer is kept
+    Note over App,DB: The question (10:00 + America/Santiago)<br/>is discarded, only the answer is kept
     Gov->>Gov: Moves DST transition date (tzdb updates)
     N->>DB: read appointment_utc = 13:00Z
     N->>U: "Your appointment is at 9:00 AM"

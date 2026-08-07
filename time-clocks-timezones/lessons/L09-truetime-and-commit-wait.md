@@ -65,7 +65,7 @@ sequenceDiagram
     participant C2 as Client B
     C1->>N1: commit T1
     N1->>N1: pick s1 >= TT.now().latest
-    Note over N1: commit-wait: block until TT.after(s1)<br/>(~epsilon; T1 invisible during wait)
+    Note over N1: commit-wait: block until TT.after(s1)<br/>(~epsilon, T1 invisible during wait)
     N1-->>C1: T1 committed (s1 now provably in the past, everywhere)
     C1-->>C2: out-of-band: "it's done!" (phone call — DB never sees this)
     C2->>N2: start T2

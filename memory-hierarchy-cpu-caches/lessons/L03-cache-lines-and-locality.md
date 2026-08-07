@@ -110,7 +110,7 @@ flowchart TD
     Q1 -- yes --> R1["Runs at register-adjacent speed;<br/>memory effectively free"]
     Q1 -- no --> Q2{"Fits in L2?<br/>(hundreds of KB to a few MB)"}
     Q2 -- yes --> R2["Small, steady tax per reuse;<br/>usually fine"]
-    Q2 -- no --> Q3{Fits in L3?<br/>(several to tens of MB, shared)}
+    Q2 -- no --> Q3{"Fits in L3?<br/>(several to tens of MB, shared)"}
     Q3 -- yes --> R3["Noticeable tax; watch for<br/>other cores sharing L3"]
     Q3 -- no --> R4["DRAM-speed reuse: every 'reuse'<br/>is a miss. Restructure: tile,<br/>split hot/cold, densify"]
 ```

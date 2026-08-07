@@ -4,6 +4,10 @@ Deep, plain-English, laddered engineering reference guides. Most guides are a 10
 
 **231 guides** across 14 areas.
 
+## Roadmaps
+
+- [Learning Roadmaps](./roadmaps/README.md) — curated prereq order for Backend, Frontend and System Design
+
 ## Languages & CS Fundamentals
 
 - [C# / .NET — ASP.NET Core, EF Core, LINQ](./csharp-dotnet/_index.md)
