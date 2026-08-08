@@ -44,9 +44,29 @@ The common thread: **every compensating control reduces blast radius for a failu
 
 4. **State the residual risk after each layer, cumulatively.** After the structural core: near-zero for the class it closes (SQLi, XSS, path traversal, whatever). After compensating layer 1: unchanged for the closed class, reduced blast radius for adjacent classes it happens to also catch. After layer 2: further reduced blast radius, still nonzero. Write this as a short chain, not a single "we're covered" line — the value of the artifact is showing the risk *never hits zero*, it just gets smaller at each hop, and naming where it bottoms out.
 
+```mermaid
+flowchart TD
+    A["No controls<br/>(full blast radius)"] --> B["+ Structural core<br/>(target vuln class ~zero)"]
+    B --> C["+ Compensating layer 1<br/>(reduced blast radius, adjacent classes)"]
+    C --> D["+ Compensating layer 2<br/>(further reduced, never zero)"]
+```
+*Each layer narrows the blast radius; only the structural core drives risk to near-zero for the class it closes.*
+
 5. **Flag any compensating control that's standing in for a missing structural fix.** If step 1 came up empty — no structural core, just "the WAF blocks SQLi patterns" — that is the finding to escalate, not paper over with more layers. A second WAF rule or a stricter CSP does not fix a missing parameterized query; it just makes the missing fix harder to notice in a review. This is the security-theater smell test: ask "if I strip away every compensating control, is the underlying operation still safe by construction?" If the honest answer is no, say so in the artifact, in writing, with a ticket number if one exists.
 
 6. **Produce the layered-control diagram** for one real feature in your system (see below), and route it through review the same way a design doc would go — someone other than the author should be able to look at it and independently agree on where the load-bearing layer actually is.
+
+```mermaid
+flowchart TD
+    A["Identify the structural core<br/>for the feature"] --> B{"Structural core found?"}
+    B -- No --> C["Flag it, write down the gap,<br/>file a ticket"]
+    B -- Yes --> D["Enumerate compensating layers<br/>around the core"]
+    D --> E["State the bypass condition<br/>for each layer"]
+    E --> F["State cumulative residual risk<br/>after each layer"]
+    C --> G["Produce the layered-control<br/>diagram, route through review"]
+    F --> G
+```
+*Step 1's branch is the one teams skip — no structural core found should stop and escalate, not proceed straight to layering.*
 
 ## Produce the artifact
 
@@ -94,6 +114,21 @@ Node's lookup+socket pinning) to close that gap. Until then, egress
 filtering is the actual last line of defense for that one bypass path,
 and monitoring is the only thing that would tell us it happened.
 ```
+
+```mermaid
+sequenceDiagram
+    participant App as Preview service
+    participant DNS
+    participant Internal as Internal service<br/>(169.254.169.254)
+
+    App->>DNS: Resolve evil.com
+    DNS-->>App: Public IP, validation passes
+    Note over App,DNS: Attacker's TTL expires, record rebinds
+    App->>DNS: Fetch call re-resolves evil.com
+    DNS-->>App: Internal IP this time
+    App->>Internal: Request lands on internal service
+```
+*The validation check and the actual fetch resolve the same hostname twice, and the attacker controls what changes in between.*
 
 The artifact is not complete unless it has:
 - **One named structural core** (or an explicit admission there isn't one, with a ticket).

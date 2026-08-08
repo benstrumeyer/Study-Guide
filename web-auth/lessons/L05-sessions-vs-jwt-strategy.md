@@ -28,6 +28,26 @@ When a request arrives, the server takes the session ID out of the cookie, looks
 
 The power of this model is **revocation**: destroying a user's session is a single delete or update in the session store. It takes effect on the very next request. If you want to force logout all active sessions for a compromised account, you delete or invalidate all rows belonging to that user. Done. Instant. The session ID in the user's cookie now points at nothing.
 
+```mermaid
+sequenceDiagram
+    participant B as Browser
+    participant S as Server
+    participant D as Session Store
+
+    B->>S: Request with session ID cookie
+    S->>D: Look up session ID
+    D-->>S: Identity and permissions
+    S-->>B: Response as authenticated user
+
+    Note over D: Admin deletes session row
+    B->>S: Next request, same session ID cookie
+    S->>D: Look up session ID
+    D-->>S: No record found
+    S-->>B: 401 Unauthorized
+```
+
+*Revocation is a single row deletion, and it takes effect on the very next lookup.*
+
 The cost is the **shared session store as a coordination point**. A single server running its own in-process session store works fine for a monolith. But as soon as you have two servers behind a load balancer, requests from the same user might hit different servers on different requests. If each server has its own in-memory session store, those stores don't know about each other. You either need **sticky sessions** (the load balancer routes a given user to the same server every time, which hurts your ability to distribute load freely) or a **shared session store** (all servers read and write from the same Redis or database instance, which gives you a single coordination point and a new failure domain). Neither option is catastrophic, but both require deliberate architecture. The shared session store becomes a component you have to operate, monitor, back up, and scale.
 
 There is also a subtle session lifecycle complexity. Sessions accumulate. Abandoned sessions — the user closed the tab without logging out — sit in the store consuming space until their TTL expires. You need to think about session cleanup, TTL tuning, and what you do when the session store is unreachable (fail-open is dangerous, fail-closed means an outage).
@@ -43,6 +63,28 @@ This is attractive in a **microservices** topology. You have a user service, an 
 The cost is revocation. A JWT is valid until `exp`. If the user logs out, you can delete the token from the client's storage, but if an attacker already copied that token, it remains valid. If an admin disables an account, any JWT that user holds continues to work until expiration. If you discover a privilege escalation bug and need to invalidate all tokens that carry an outdated role claim — you cannot. The token is signed and the claims are immutable.
 
 **Short-lived tokens** are the first-order mitigation. If your access token expires in five minutes, the damage window from a stolen token is five minutes. This is tolerable for many threat models. The tradeoff is that five-minute tokens expire aggressively, so you need a **refresh token** flow — a longer-lived credential the client can use to obtain a new access token without re-authenticating. This push revocation cost into the refresh-token boundary: you can revoke refresh tokens (they're usually stored server-side), so you can cut off the renewal pipeline even if an outstanding access token has a few minutes left on it.
+
+```mermaid
+sequenceDiagram
+    participant C as Client
+    participant Svc as Service
+    participant A as Auth Service
+
+    C->>Svc: Request with access token
+    Svc->>Svc: Verify signature, exp, iss, aud
+    Svc-->>C: Response, no lookup needed
+
+    Note over C: Access token expires
+    C->>A: Refresh token
+    A->>A: Check refresh token record
+    A-->>C: New access token
+
+    Note over A: Admin revokes refresh token record
+    C->>A: Refresh token, next renewal attempt
+    A-->>C: Denied, must re-authenticate
+```
+
+*Verification stays lookup-free until the token expires, revocation lands on the refresh boundary instead.*
 
 The second mitigation is a **denylist**: a fast store (typically Redis) where you record revoked token IDs (`jti` claim) and check on each request. But now you're doing a Redis lookup on every request — and you've essentially rebuilt sessions using JWTs as the key. You've added the complexity of JWT verification on top of the complexity of a lookup store, getting the costs of both and the benefits of neither in terms of revocation.
 
@@ -83,6 +125,23 @@ Use this sequence when you need to commit to an auth strategy for a new system.
 3. **Count the service-verification boundaries.** If one service verifies identity, a centralized session store is manageable. If ten services independently verify identity, each one coupling to a central store starts to add latency and failure surface. More services push you toward self-contained tokens.
 
 4. **Choose a strategy from the spectrum.** Place yourself at one of these points: (a) server-side sessions with a shared store; (b) sessions with a Redis read layer; (c) short-lived JWTs with refresh tokens and no denylist; (d) short-lived JWTs with a selective denylist on sensitive ops; (e) hybrid reference tokens. You do not need to invent something new.
+
+```mermaid
+flowchart TD
+    Q1{"When must revocation<br/>take effect?"}
+    Q1 -->|Immediately| A["Sessions, or JWTs with a denylist"]
+    Q1 -->|"Within minutes"| Q2{"How many services<br/>verify identity?"}
+    Q1 -->|"Within a day, flexible"| Q2
+
+    Q2 -->|One| B["Sessions, shared store is manageable"]
+    Q2 -->|"Many, independent"| C["Short-lived JWTs with refresh tokens"]
+
+    A --> D["Name the accepted failure mode"]
+    B --> D
+    C --> D
+```
+
+*The revocation requirement and the number of verifying services are the two questions that actually decide this, everything else is a variant.*
 
 5. **Name your accepted failure mode explicitly.** Write it down. "We accept that a stolen access token is valid for up to N minutes." Or: "We accept that our shared Redis session store is a single coordination point and if it fails, authentication fails." Or: "We accept that logout only removes the local token; a stolen token is usable until expiry." This is the most important step. If you cannot name a failure mode, you have not finished the decision.
 

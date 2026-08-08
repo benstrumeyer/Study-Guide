@@ -20,6 +20,16 @@ This lesson is about building the blade guard: changing the codebase, the toolin
 
 Skip libraries and you have only gates — engineers hit a wall with no paved road on the other side, and they either build their own ad hoc workaround (now unreviewed and inconsistent) or get an exception approved and never revisit it. Skip gates and you have only libraries — a nice, well-designed API that half the codebase uses and half doesn't, with no mechanism forcing convergence, so the map from L01 stays permanently half-red. Skip migration and rollout and you have a standard that's true of greenfield code and false of the 200,000 lines that predate it — which is where the actual incidents keep happening, because attackers don't care which quarter the vulnerable line was written in.
 
+```mermaid
+flowchart TD
+    Start{"Which lever is missing?"}
+    Start -->|"No sanctioned library"| L1["Gates only:<br/>engineers hit a wall with no paved road,<br/>build unreviewed ad hoc workarounds"]
+    Start -->|"No enforcement gate"| L2["Libraries only:<br/>half the codebase adopts it, half doesn't,<br/>no mechanism forcing convergence"]
+    Start -->|"No migration plan"| L3["True of greenfield code,<br/>false of the legacy codebase<br/>where incidents actually happen"]
+```
+
+*Each lever compensates for a specific gap the other two leave open; drop one and that gap doesn't close.*
+
 **Why this is a platform-team job, not a reviewer job.** Code review (see L09 for the verification half of this) catches what a specific reviewer, on a specific day, happens to notice in a specific diff. It's a detection control applied per-change. A platform standard is a prevention control applied per-organization: it changes what's possible to write, not just what's likely to be caught. The distinction matters because detection controls have a miss rate that never reaches zero and doesn't improve with headcount — adding more reviewers adds more coverage, not more certainty. Prevention controls, once built, apply uniformly to every future line of code without needing anyone to remember anything, and their failure mode is visible (a build breaks) rather than silent (a reviewer missed it).
 
 ## The workflow
@@ -41,6 +51,20 @@ Skip libraries and you have only gates — engineers hit a wall with no paved ro
 8. **Roll out with a golden-path scaffold, not just a policy doc.** A `create-service` or `create-endpoint` template that already wires in the sanctioned libraries by default does more for adoption than any amount of documentation, because it makes "do it right" the zero-effort default for anyone starting something new. Pair it with a short onboarding note and, if the org is large enough, a named champion per team who owns triaging that team's lint/SAST findings — a security or platform team with five people cannot personally review the output of four hundred engineers, but five champions embedded in the teams that generate the findings can.
 
 9. **Instrument and report, don't install-and-forget.** Track, per quarter: percentage of sink call sites covered by a sanctioned library, count and age of open escape-hatch exceptions, and trend of new-violation attempts caught by the gate (a rising trend after rollout usually means the gate is working, not failing — it's catching things a human reviewer used to miss silently). A program with no dashboard loses executive sponsorship the moment its original champion changes teams.
+
+```mermaid
+flowchart TD
+    PR["PR touches a sink call site"] --> Base{"File already in<br/>suppression baseline?"}
+    Base -->|Yes| Warn["Warn only,<br/>counts toward baseline shrinkage"]
+    Base -->|No| Lint["Lint / SAST rule runs"]
+    Lint --> Viol{"Raw or unsafe API used?"}
+    Viol -->|No| Merge["Merge allowed"]
+    Viol -->|Yes| Hatch{"Escape hatch claimed?<br/>(ticket + owner + expiry)"}
+    Hatch -->|No| Block["CI blocks the PR"]
+    Hatch -->|Yes| Merge
+```
+
+*New and changed code hits the gate immediately; a legacy file rides the warn-only baseline until someone shrinks it.*
 
 ## Produce the artifact
 
@@ -109,6 +133,13 @@ The `--baseline-commit` flag on Semgrep (or an equivalent suppression file mecha
 1. **Freeze the baseline** (week 1). Run every rule org-wide in report-only mode; check in the resulting findings list as a suppression baseline. This is the honest inventory — it will be large, and that's expected, not a reason to delay Phase 1 gating of new code.
 2. **Codemod the mechanical majority** (weeks 2–8). Most string-concatenated queries and `exec()` calls follow a small number of repeatable shapes. Write a codemod for the top two or three shapes, run it against the highest-exposure services first (public API > internal tools > batch jobs), and shrink the baseline file with each merged codemod PR.
 3. **Hand-migrate the long tail with an owner and a deadline per service** (ongoing). What's left after codemods are the genuinely unusual call sites. Assign one findings-owner per service team (the champion from workflow step 8), give each an expiring exception if they can't land the fix immediately, and track baseline shrinkage on the quarterly dashboard from workflow step 9.
+
+```mermaid
+flowchart LR
+    P1["Phase 1<br/>Freeze baseline<br/>(week 1)<br/>run rules org-wide, report-only"] --> P2["Phase 2<br/>Codemod the<br/>mechanical majority<br/>(weeks 2-8)"] --> P3["Phase 3<br/>Hand-migrate<br/>the long tail<br/>(ongoing, owner + deadline)"]
+```
+
+*Each phase shrinks the baseline file; nothing here waits for a single big-bang cutover.*
 
 **4. Rollout and adoption.** A `npx create-acme-service` scaffold that ships with `@acme/db`, `@acme/proc`, `@acme/safe-fs`, and the lint config pre-wired; a one-page onboarding doc linking to this guide; a named security champion per team for findings triage; and a quarterly metrics review (baseline size, exception count/age, new-violation catch rate) presented to engineering leadership so the program has a funding line independent of any one person's tenure.
 

@@ -82,6 +82,19 @@ Even if the attacker supplies `' OR '1'='1` as the username, the database receiv
 
 This is why parameterization is a structural fix. Escaping tries to make the data look less dangerous. Parameterization removes data from the parsing pipeline entirely.
 
+```mermaid
+sequenceDiagram
+    participant App
+    participant Database
+    App->>Database: send query template ("SELECT * FROM users WHERE username = ? AND password = ?")
+    Database->>Database: compile template, fix two data slots
+    App->>Database: send values ("alice", "secret") separately
+    Database->>Database: bind values into compiled plan, never re-parsed
+    Database-->>App: matching rows (or zero rows for a malicious value)
+```
+
+*Template and values travel on separate channels, so the database never re-parses a value as SQL.*
+
 ### Escaping and allow-list validation: their proper role
 
 This does not mean escaping is useless. It is a valuable defense-in-depth layer, especially in contexts where parameterization is not available (some legacy driver APIs, some exotic query languages). If you are forced to escape, you must use the escaping function your specific database driver provides, in exactly the context it expects (inside a string literal, not outside one), and you must handle every encoding edge case your database accepts.
@@ -113,6 +126,15 @@ query = f"SELECT * FROM reports ORDER BY {sort_column}"  # now safe
 ```
 
 The allow-list check is the control. The interpolation is now safe because the value has been verified to be one of a finite set of application-controlled identifiers.
+
+```mermaid
+flowchart TD
+    A["User-chosen sort column arrives"] --> B{"Is column in ALLOWED_SORT_COLUMNS?"}
+    B -->|Yes| C["Interpolate column name into query, now safe"]
+    B -->|No| D["Raise ValueError, reject the request"]
+```
+
+*Identifiers can't be parameterized, so membership in a known-safe set is the control instead.*
 
 ### The pattern recurs: command injection
 
@@ -229,6 +251,20 @@ The sequence is:
 4. Injection occurs at the second use.
 
 This is why the principle is not "sanitize inputs" — it is "parameterize every query that uses a value, regardless of where that value came from." The safety of a query depends on how you build the query, not on where the values were stored.
+
+```mermaid
+sequenceDiagram
+    participant Attacker
+    participant App
+    participant Database
+    Attacker->>App: submit username "admin'--"
+    App->>Database: INSERT username, parameterized, no injection here
+    Note over Database: malicious value now sits in storage
+    App->>Database: later query built with that stored value, concatenated
+    Database-->>App: injection fires at second use
+```
+
+*The first query was safe. The stored payload waits until a later, unparameterized query reads it back.*
 
 ---
 

@@ -15,6 +15,17 @@ Now imagine a guest tries to skip the cloakroom on cold nights but use it on war
 
 That is what happens when you put a hook inside an `if`-statement: every hook *after* the conditional one gets misaligned. React returns the wrong piece of state to the wrong hook call. The bug may not surface immediately; it surfaces as mysterious, impossible-to-reproduce corruption of unrelated state.
 
+```mermaid
+flowchart TD
+    subgraph WarmNight["Every render calls all four hooks"]
+        W1["cell 0: useState name"] --> W2["cell 1: useState todos"] --> W3["cell 2: useRef"] --> W4["cell 3: useMemo"]
+    end
+    subgraph ColdNight["A render skips one hook inside if"]
+        C1["cell 0: useState name"] --> C2["cell 1: useRef -- was todos!"] --> C3["cell 2: useMemo -- was ref!"]
+    end
+```
+*Skipping a hook doesn't remove a cell, it shifts every cell after it to the wrong slot.*
+
 The Rules of Hooks are not arbitrary style guidelines. They are the logical consequence of how hooks work internally.
 
 ---
@@ -59,6 +70,19 @@ There are two legitimate uses:
 `useContext(MyContext)` subscribes the component to the nearest `<MyContext.Provider value={...}>` above it in the tree. When the provider's `value` reference changes, every component that called `useContext(MyContext)` re-renders. The key word is *reference* — if you pass a new object literal on every parent render, every consumer re-renders even if the logical data is unchanged.
 
 `useContext` is purely a read mechanism. It does not replace state; it distributes state. You still need `useState` or `useReducer` somewhere to own and update the value.
+
+```mermaid
+sequenceDiagram
+    participant P as Provider
+    participant R as React
+    participant C1 as Consumer A
+    participant C2 as Consumer B
+    P->>R: re-render, value = new object literal
+    R->>R: compare new value to previous by reference
+    R->>C1: re-render, reference changed
+    R->>C2: re-render, reference changed
+```
+*A new object literal on every render forces every consumer to re-render, even if the logical data is unchanged.*
 
 ### `useMemo` and `useCallback` — referential stability
 
@@ -107,6 +131,24 @@ What problem am I solving?
 │
 └─ I need to synchronize with something outside React → useEffect (L04)
 ```
+
+```mermaid
+flowchart TD
+    Start["What problem am I solving?"] --> Q1{"Need reactive data that re-renders the UI?"}
+    Q1 -->|"one or two simple values"| UseState["useState"]
+    Q1 -->|"multiple related values or complex transitions"| UseReducer["useReducer"]
+    Start --> Q2{"Need to reach outside the render cycle?"}
+    Q2 -->|"store a DOM node"| UseRef1["useRef (ref prop)"]
+    Q2 -->|"store a mutable value, no render"| UseRef2["useRef"]
+    Start --> Q3{"Need to read a value from an ancestor?"}
+    Q3 -->|"yes"| UseContext["useContext"]
+    Start --> Q4{"Need referential stability?"}
+    Q4 -->|"expensive computed value"| UseMemo["useMemo"]
+    Q4 -->|"stable function identity"| UseCallback["useCallback"]
+    Start --> Q5{"Need to synchronize with something outside React?"}
+    Q5 -->|"yes"| UseEffect["useEffect (L04)"]
+```
+*Same decision tree as above, as a picture rather than indented text.*
 
 **When to pick `useReducer` over `useState`:**
 - State has more than two or three related sub-values that always change together

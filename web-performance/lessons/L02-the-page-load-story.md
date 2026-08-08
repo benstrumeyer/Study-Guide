@@ -33,6 +33,24 @@ Inside that gap, several things happen that are entirely outside the browser's c
 
 All four of these contribute to TTFB. When you see a long flat gap at the very beginning of a waterfall before *anything* loads, the culprit is almost always TTFB — and the cause is almost always the server or the network, not anything in your frontend code. This is an important distinction: a slow TTFB is a backend or infrastructure problem, not a JavaScript or CSS problem. No amount of bundle optimization fixes a server that takes 800ms to respond.
 
+```mermaid
+sequenceDiagram
+    participant B as Browser
+    participant S as Server
+    B->>S: DNS lookup, resolve domain to IP
+    S-->>B: IP address
+    B->>S: TCP SYN
+    S-->>B: SYN-ACK
+    B->>S: ACK, connection established
+    B->>S: TLS ClientHello
+    S-->>B: TLS handshake complete
+    B->>S: HTTP request
+    Note over S: Server processing, DB, templates, cache
+    S-->>B: First byte of response
+    Note over B,S: TTFB is this entire gap
+```
+*Everything inside the TTFB gap is DNS, TCP, TLS, and server think time, none of it frontend code.*
+
 Once the first byte arrives, the browser is off and running. Everything downstream starts from this moment.
 
 ### HTML is a stream, not a file
@@ -63,6 +81,18 @@ Once the browser has both the DOM and the CSSOM (or at least enough of both to r
 
 Elements with `display: none` are omitted entirely. Elements with `visibility: hidden` are included (they take up space). Pseudo-elements like `::before` and `::after` are added, since they do render. The render tree is the data structure the browser will actually use to figure out where to put things.
 
+```mermaid
+flowchart TD
+    A["HTML bytes arrive"] --> B["HTML parser builds DOM"]
+    A --> C["Stylesheet link found"]
+    C --> D["Stylesheet downloads"]
+    D --> E["CSSOM built"]
+    B --> F["DOM complete"]
+    F --> G["Render tree"]
+    E --> G
+```
+*The DOM and CSSOM build in parallel, but the render tree can't form until both branches finish.*
+
 ### Layout: geometry from structure
 
 With the render tree in hand, the browser runs **layout** (sometimes called **reflow**). Layout is the process of computing the exact position and size of every element. The browser starts at the root and works its way down the render tree, calculating widths, heights, coordinates, and relationships between every box.
@@ -82,6 +112,20 @@ At this point, the user sees something. The first time text or an image appears 
 Synchronous (plain `<script>`) tags are particularly disruptive. When the HTML parser encounters a synchronous script tag, it must stop parsing HTML entirely, wait for the script to download, execute the script completely, and only then continue parsing. This is because scripts can modify the DOM being built — they can call `document.write()`, add nodes, remove nodes — so the browser takes no chances and pauses.
 
 A script that takes 400ms to download and 100ms to execute means the browser has added a 500ms gap in its HTML parsing right at that spot in the document. Any resources that would have been discovered in the HTML below that script are also delayed by that 500ms.
+
+```mermaid
+sequenceDiagram
+    participant P as HTML Parser
+    participant N as Sync Script
+    P->>P: Parsing HTML top to bottom
+    P->>N: Encounters synchronous script tag
+    Note over P: Parsing halts completely
+    N->>N: Download script, 400ms
+    N->>N: Execute script, 100ms
+    N-->>P: Script done
+    Note over P: Parsing resumes, 500ms later
+```
+*The parser can't tell what a script will do to the DOM, so it stops and waits rather than guessing.*
 
 The `async` and `defer` attributes exist to loosen this constraint. Both allow the script to download in parallel with HTML parsing. The difference is in when they execute: `async` scripts execute the moment they finish downloading, in whatever order they arrive; `defer` scripts execute only after the HTML is fully parsed, in the order they appear in the source. For most application code, `defer` is the right choice. For independent third-party analytics tags that do not depend on your DOM, `async` is fine.
 

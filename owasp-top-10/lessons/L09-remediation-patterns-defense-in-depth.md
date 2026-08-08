@@ -24,6 +24,21 @@ This is the trap most engineers fall into. They add a WAF rule on top of an inpu
 
 The sea wall is a structural control. It makes flooding impossible by construction, not by inspection. The sandbags are compensating controls. They assume flooding might happen and try to limit damage. Real defense in depth is a sea wall backed by canals backed by pumps — a structural core with compensating layers of genuinely different kinds.
 
+```mermaid
+flowchart TD
+    A[Untrusted input] --> B["Structural fix<br/>(e.g. parameterization)"]
+    B --> C["Compensating layer<br/>(different kind, e.g. CSP)"]
+    C --> D["Compensating layer<br/>(different kind, e.g. audit logging)"]
+    D --> E[Attacker must defeat all three, each differently]
+
+    A2[Untrusted input] --> F["Input validation<br/>(blocklist)"]
+    F --> G["WAF rule<br/>(blocklist)"]
+    G --> H["Regex filter<br/>(blocklist)"]
+    H --> I[One bypass technique defeats all three]
+```
+
+*A sea wall backed by canals and pumps versus three rows of sandbags: real depth stacks different failure modes, illusory depth just repeats the same one.*
+
 Your job at rung 9 is to think in those terms for every vulnerability class you encounter. For each finding, ask: what is the structural fix that makes this bug impossible? What compensating layers reduce damage if something unexpected still gets through? And how do I know the fix actually works?
 
 ---
@@ -76,6 +91,23 @@ The structural fix is two-layered and genuinely structural at both layers: allow
 
 Allow-list validation of resolved IPs works as follows: take the URL the user supplied, resolve its hostname to an IP address, check that IP against an allow-list of permitted destinations (or a deny-list of private ranges), and only then make the request using the resolved IP — not the original hostname. This defeats DNS rebinding by pinning the IP at validation time. Checking the hostname string alone is compensating and easily bypassed.
 
+```mermaid
+sequenceDiagram
+    participant App as Application
+    participant DNS
+    participant AllowList as Allow-list check
+    participant Target as Resolved IP
+
+    App->>DNS: Resolve hostname from user-supplied URL
+    DNS-->>App: Return resolved IP address
+    App->>AllowList: Check resolved IP against allow-list
+    AllowList-->>App: Permitted
+    App->>Target: Make request using the resolved IP, not the hostname
+    Note over App,Target: Pinning the IP at validation time defeats DNS rebinding
+```
+
+*Checking the resolved IP, not the hostname string, is what closes the DNS-rebinding gap.*
+
 Network egress controls are a structural second layer of a different kind: even if application logic is bypassed, the network does not permit the server to reach internal destinations. An egress proxy that enforces an allow-list of permitted outbound destinations makes SSRF structurally difficult regardless of what the application code does.
 
 Residual risk: redirect following (a legitimate destination redirects the server into an internal resource), poorly scoped allow-lists (allow-listing a destination that itself has server-side request capabilities), and incomplete coverage of all code paths that make outbound requests.
@@ -117,6 +149,21 @@ The pattern is:
 5. That test now lives in the suite permanently. It will fail if the fix is accidentally reverted or if a future refactor reintroduces the same class of bug.
 
 This is the difference between a security fix and a security theatre fix. The test is the receipt.
+
+```mermaid
+flowchart TD
+    A[Write test asserting the unsafe outcome] --> B[Run against unfixed code]
+    B --> C{"Does it pass?<br/>(exploit succeeds)"}
+    C -->|No| D[Test does not reproduce the bug, fix the test]
+    D --> B
+    C -->|Yes| E[Apply the structural fix]
+    E --> F[Run the test again]
+    F --> G{"Does it fail now?<br/>(exploit blocked)"}
+    G -->|Yes| H[Test becomes a permanent regression guard]
+    G -->|No| I[Fix did not work, revisit]
+```
+
+*The exploit must succeed before the fix and fail after it — either result out of order means the test is lying to you.*
 
 ---
 

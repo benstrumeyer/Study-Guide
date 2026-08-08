@@ -42,6 +42,21 @@ The single biggest practical upgrade is to stop thinking "loading or loaded" and
 
 Designing the UI for *each* of these — instead of just "spinner then data" — is most of what separates a polished data-driven UI from a frustrating one. Each maps to something the user sees.
 
+```mermaid
+stateDiagram-v2
+    [*] --> Loading
+    Loading --> SuccessData: data returned
+    Loading --> SuccessEmpty: empty result
+    Loading --> Error: request fails
+    SuccessData --> Refetching: refetch triggered
+    Refetching --> SuccessData: fresh data arrives
+    SuccessData --> Mutating: user mutates
+    Mutating --> SuccessData: confirmed or rolled back
+    Error --> Loading: retry
+```
+
+*A fetch is never just "loading or loaded" — it's a state machine with empty, error, refetching, and mutating branches.*
+
 ### Caching brings the hard problems with it
 
 The moment you cache server data, you inherit caching's famous hard problems (SE-fundamentals Rung 2's leaky abstraction, in UI form):
@@ -55,6 +70,27 @@ Good server-cache libraries handle these with cache keys, automatic invalidation
 
 When the user takes an action (likes a post, renames a file), you can either *wait* for the server to confirm before updating the UI (pessimistic — correct but feels laggy) or update the UI *immediately* as if it succeeded and reconcile when the server responds (optimistic — feels instant). Optimistic updates are a perceived-performance lever (Rung 8): the like turns red the instant you tap it. The cost is complexity: you must handle the case where the server *rejects* the change and roll the UI back, and you must avoid showing data you don't actually have confirmed. The judgment is which actions are safe to be optimistic about (low-stakes, rarely-failing, easily-reversible) versus which must wait (a payment).
 
+```mermaid
+sequenceDiagram
+    participant User
+    participant UI
+    participant Server
+
+    User->>UI: taps action, e.g. like
+    UI->>UI: apply change immediately (optimistic)
+    UI->>Server: send mutation request
+    alt server confirms
+        Server-->>UI: success
+        UI->>UI: keep optimistic state
+    else server rejects
+        Server-->>UI: error
+        UI->>UI: roll back to previous state
+        UI->>User: show toast, change failed
+    end
+```
+
+*The UI commits to the change before the server has spoken, and must know how to take it back.*
+
 ### This is a small distributed-systems problem
 
 Stepping back: a frontend talking to a server is two computers, separated by an unreliable network, each holding state that must be kept consistent. That's a distributed-systems problem in miniature (the full-stack guide's territory). The frontend half is: hold a cache, keep it fresh enough, handle the network failing, and reconcile local intentions with remote truth. Framing it this way — rather than "just fetch the data" — is what makes the loading/error/stale/optimistic complexity feel *necessary* rather than incidental.
@@ -66,6 +102,17 @@ Stepping back: a frontend talking to a server is two computers, separated by an 
 When building any screen backed by remote data:
 
 **Step 1: Classify each piece of state.** Server cache (borrowed from a server, can be stale) or client state (owned locally, ephemeral)? Manage each with its proper tooling; don't put server data in plain local/global state by hand.
+
+```mermaid
+flowchart TD
+    Q1{"Does the server own this data?"}
+    Q1 -->|Yes| Server["Server cache<br/>(borrowed, can be stale, shared)"]
+    Q1 -->|No| Client["Client state<br/>(owned locally, ephemeral)"]
+    Server --> ServerTool["Manage with a server-cache layer<br/>(fetch, invalidate, refetch)"]
+    Client --> ClientTool["Manage with local/component state"]
+```
+
+*The first question for any piece of state is who owns it — that answer picks its tooling.*
 
 **Step 2: Enumerate the full async state space.** For each fetch: idle, loading-first-time, success-with-data, success-empty, error, refetching, stale-while-revalidate. Decide what the UI shows in *each*. Don't skip empty and error.
 

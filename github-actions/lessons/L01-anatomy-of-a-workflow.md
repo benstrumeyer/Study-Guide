@@ -88,6 +88,20 @@ jobs:
 
 **Jobs run in parallel by default.** When this workflow triggers, GitHub will spin up two separate virtual machines at roughly the same time — one for `job-one` and one for `job-two`. They do not share a filesystem, environment variables, or any state.
 
+```mermaid
+flowchart LR
+    subgraph JobOne["job-one — runner A"]
+        direction TB
+        A1["Say hello<br/>(run step)"]
+    end
+    subgraph JobTwo["job-two — runner B"]
+        direction TB
+        B1["Check out the code<br/>(uses step)"]
+    end
+```
+
+*Jobs sit side by side on separate machines; steps inside a job stack top to bottom on the same machine.*
+
 ### `runs-on:`
 
 ```yaml
@@ -365,6 +379,14 @@ steps:
 
 **Fix:** This trips up almost everyone coming from shell scripting. Each `run` step is its own shell process. The `export` from step 1 is lost when that process exits. To pass data between steps, you use `GITHUB_OUTPUT` — which is the subject of L03. For now, if you need to use a value in multiple steps, define it inline each time, or put all the related commands in a single multi-line `run` step using `|`.
 
+```mermaid
+flowchart LR
+    S1["Step 1 shell process<br/>export GREETING=Hello"] -->|"process exits,<br/>GREETING is gone"| S2["Step 2 shell process<br/>echo $GREETING"]
+    S2 --> R["prints nothing"]
+```
+
+*Each `run` step gets a brand-new shell — nothing exported in one survives into the next.*
+
 ### 5. Omitting `@version` on a `uses:` action
 
 **Mistake:** Writing `uses: actions/checkout` without a version ref.
@@ -402,6 +424,15 @@ steps:
 ```
 
 **Fix:** Always put `actions/checkout` as the first step in any job that needs repo contents. The runner starts with a clean, nearly empty workspace. Checkout populates it.
+
+```mermaid
+flowchart TD
+    Start(["Job starts<br/>empty workspace"]) --> C{"Has actions/checkout<br/>run yet?"}
+    C -->|"No"| Wrong["ls -la runs first<br/>sees almost nothing"]
+    C -->|"Yes, ran first"| Right["ls -la runs after<br/>sees repo files"]
+```
+
+*Whether `ls -la` finds anything depends entirely on step order — checkout has to come first.*
 
 ---
 

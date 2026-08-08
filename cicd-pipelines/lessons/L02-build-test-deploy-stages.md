@@ -48,6 +48,19 @@ Within the test stage, there is a spectrum of sub-stages, and their order matter
 
 The reason you run unit tests before E2E tests is not snobbery about test quality. It is economics. If a function returns the wrong value, a unit test will catch that in seconds. An E2E test might also catch it, but only after spinning up a full environment, navigating to the right screen, and waiting for the test runner. Running the slow test first would waste all that time discovering a bug the fast test would have caught immediately.
 
+```mermaid
+flowchart TD
+    A[Artifact from build stage] --> B["Unit tests<br/>(~2m, high failure rate)"]
+    B -->|pass| C["Integration tests<br/>(~8m, medium failure rate)"]
+    C -->|pass| D["E2E tests<br/>(~20m, low failure rate)"]
+    B -->|fail| X[Stop, report failure]
+    C -->|fail| X
+    D -->|fail| X
+    D -->|pass| E[Test stage passes]
+```
+
+*Cheapest and most-likely-to-fail checks run first, so a fast test catches what an expensive one would have caught anyway, only slower.*
+
 Other checks that often live in or around the test stage include security scanning (checking your dependencies for known vulnerabilities), code coverage thresholds (failing if your tests cover less than a defined percentage of your code), and contract tests (verifying that two services agree on each other's API shapes). Each of these has a cost and a failure likelihood, and those two numbers together determine where in the sequence it belongs.
 
 #### The Deploy Stage
@@ -71,6 +84,18 @@ What gates prevent is equally important to state plainly:
 - If the deploy to staging fails, **there is nothing to promote to production**. You have evidence that the artifact cannot be successfully installed in an environment resembling production. The gate after staging deploy ensures you do not attempt production.
 
 Gates make the pipeline an automated quality enforcer rather than an automated task runner. Without gates, a pipeline is just a sequence of scripts that all run regardless of what happened before — which is almost worse than nothing, because it gives the appearance of rigor without the substance.
+
+```mermaid
+flowchart TD
+    Build[Build stage] -->|exit 0| Test[Test stage]
+    Build -->|non-zero| Stop1[Pipeline stops<br/>red build, nothing to test]
+    Test -->|exit 0| Deploy[Deploy stage]
+    Test -->|non-zero| Stop2[Pipeline stops<br/>red build, nothing safe to deploy]
+    Deploy -->|non-zero| Stop3[Pipeline stops<br/>red build, nothing to promote]
+    Deploy -->|exit 0| Green[Green build]
+```
+
+*A non-zero exit code at any stage halts the line, exactly the gate an inspection station enforces in the kitchen.*
 
 ### The Fail-Fast, Fail-Cheap Economy
 
@@ -103,6 +128,15 @@ There is a principle that matters deeply and that rung 4 covers in full, but you
 The artifact that runs in production should be the exact artifact that passed your tests. Not a rebuilt version of the same source at the same commit — the same artifact, provably. If the deploy stage rebuilds the application from source before deploying it, you have lost the chain of evidence. The tests were evidence about a specific binary. A rebuild might produce a different binary because a dependency version resolved differently, the build environment has a different toolchain version, or some build step is nondeterministic.
 
 In a well-designed pipeline, the build stage produces an artifact — say, a container image identified by a specific digest — and stores it somewhere (an artifact registry). The test stage pulls that exact artifact by its digest and runs tests against it. The deploy stage pulls that same exact artifact by its digest and deploys it. Every downstream stage refers to the artifact by its immutable identifier. Nobody rebuilds.
+
+```mermaid
+flowchart LR
+    Build["Build stage<br/>produces sha256:abc123"] --> Registry[("Artifact registry")]
+    Registry -->|pull by digest| Test["Test stage<br/>tests sha256:abc123"]
+    Registry -->|pull by digest| Deploy["Deploy stage<br/>deploys sha256:abc123"]
+```
+
+*The same digest travels through every stage, so the thing that passed tests is provably the thing that ships.*
 
 This does not need to be fully solved at rung 2. But design your stage boundaries so that there is a clear "what was built" output that travels through the pipeline. The habit of treating each stage as a transformation with a persistent, identifiable output is what makes that discipline natural later.
 

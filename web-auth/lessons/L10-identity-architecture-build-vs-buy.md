@@ -46,6 +46,21 @@ Here are the criteria that actually matter:
 
 **The integration risk that remains regardless of what you choose.** This is the most commonly missed criterion. Even if you buy the best managed IdP on the market, you still own the integration. The tokens flow into your application. Your backend validates them. Your frontend stores the session. Your API enforces scopes. Your logout flow terminates sessions correctly. Buying a secure vault does not protect you if your application leaves the vault door open. The threat model of the integration layer is entirely yours to own. Architects who forget this inherit breaches.
 
+```mermaid
+flowchart TD
+    Start["Evaluate identity build-vs-buy"] --> Q1{"Compliance certification required<br/>(SOC2, FedRAMP, HIPAA, PCI-DSS)?"}
+    Q1 -->|"Yes, self-certifying is too slow"| Buy["Lean managed IdP"]
+    Q1 -->|No| Q2{"Threat model forbids third-party<br/>credential custody?"}
+    Q2 -->|Yes| Build["Self-host"]
+    Q2 -->|No| Q3{"Team has, or can staff,<br/>dedicated identity expertise?"}
+    Q3 -->|No| Buy
+    Q3 -->|Yes| Q4{"Need deep protocol customization<br/>beyond core auth flows?"}
+    Q4 -->|Yes| Hybrid["Hybrid: managed core auth<br/>+ in-house authorization layer"]
+    Q4 -->|No| Buy
+```
+
+*Every path still ends the same way: the integration layer is yours to threat-model regardless of which branch you take.*
+
 ### (b) What Managed IdP Buys You — and the Costs
 
 A mature managed identity provider gives you, more or less out of the box: vetted OAuth2 and OIDC implementation, MFA including TOTP, push, and hardware keys, social login federation, user management UI and APIs, compliance certifications, key management and rotation, anomaly detection and brute-force protection, audit logs, and usually a recovery and account-linking flow that took years of edge-case handling to get right. This is genuinely a lot. The cost is money (especially at scale), lock-in, and a reduced ability to customize behavior at the protocol layer. You also inherit whatever bugs or limitations the vendor has, and you are subject to their API changes and deprecation cycles.
@@ -63,6 +78,18 @@ The security best-current-practice documents that exist in the OAuth2 ecosystem 
 Where you may legitimately deviate: real product requirements sometimes push against standard flows. An embedded device with no browser cannot do an authorization-code redirect flow in the normal way; the device authorization grant exists for exactly this reason and is a standards-sanctioned deviation. An enterprise customer may require SAML federation even though you'd prefer OIDC; SAML is a legitimate standard even if it's more operationally complex. A mobile application running on a secure enclave may have device-binding requirements that go beyond what basic OAuth2 specifies.
 
 The discipline is: deviate on purpose, document why, understand the threat model delta introduced by the deviation, and compensate for it explicitly. "We added a nonstandard claim to the JWT because our API gateway needs it" is fine if you've thought through whether that claim could be forged and whether the gateway validates the signature. "We skipped PKCE because it felt like extra complexity" is not fine — that's an accidental deviation with an unexamined threat model.
+
+```mermaid
+flowchart TD
+    Q1{"Design differs from<br/>BCP or spec guidance?"} -->|No| Standard["Follow the standard path"]
+    Q1 -->|Yes| Q2{"Was the deviation deliberate,<br/>with a documented reason?"}
+    Q2 -->|"No, unexamined"| Fix["Accidental gap, treat as a bug and fix it"]
+    Q2 -->|Yes| Q3{"Threat model delta understood<br/>and a compensating control in place?"}
+    Q3 -->|No| Fix
+    Q3 -->|Yes| Ok["Intentional, documented deviation"]
+```
+
+*The same "we did X instead of Y" sentence is either a defensible architecture decision or a latent vulnerability, depending only on whether the right two questions were asked.*
 
 The absolute non-negotiables that never admit deviation:
 - You do not roll your own cryptographic primitives. You use audited libraries. The number of teams that have broken their own token signing by reimplementing HMAC-SHA256 incorrectly is not zero.
@@ -86,6 +113,31 @@ The standard OAuth2 bearer token has one serious weakness: anyone who possesses 
 Sender-constrained tokens bind the token to the client that is authorized to use it. The two major mechanisms are DPoP (Demonstrating Proof of Possession) and mTLS (mutual TLS). In both cases, the client proves at the time of use that it holds the private key that was registered when the token was issued. A stolen token is useless to an attacker who does not also have the private key. At the conceptual level: the token is no longer a bus pass that anyone can present — it is a signed check that only clears if the presenter's signature matches the account holder's.
 
 DPoP is an application-layer mechanism where the client generates an asymmetric key pair, binds the public key to the token during issuance, and then signs a small proof object on every request that includes the HTTP method, the URI, and a nonce. The resource server verifies both the access token and the DPoP proof. mTLS is a transport-layer mechanism where the client certificate presented during the TLS handshake is bound to the token. Both mechanisms significantly raise the bar for token theft being useful to an attacker.
+
+```mermaid
+sequenceDiagram
+    participant App as Client App
+    participant AS as Auth Server
+    participant RS as Resource Server
+    participant Attacker
+
+    Note over App,RS: Plain bearer token
+    App->>AS: Request access token
+    AS-->>App: Bearer access token
+    Attacker->>RS: Replay stolen bearer token
+    RS-->>Attacker: Access granted, possession is enough
+
+    Note over App,RS: DPoP-bound token
+    App->>App: Generate key pair
+    App->>AS: Request token, bind public key
+    AS-->>App: Access token bound to that public key
+    App->>RS: Request + DPoP proof signed with private key
+    RS-->>App: Access granted, proof verified
+    Attacker->>RS: Replay stolen access token alone
+    RS-->>Attacker: Rejected, no matching DPoP proof
+```
+
+*A stolen bearer token is a usable credential, a stolen DPoP-bound token by itself is not.*
 
 These are not universally deployed yet, but they represent the direction the standards are moving for high-value and regulated use cases. An identity architect should know they exist, understand why they exist, and be able to articulate when the additional complexity is warranted.
 

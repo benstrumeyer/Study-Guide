@@ -44,6 +44,19 @@ The attack goes like this:
 
 This is the *authorization code interception attack*. PKCE was designed specifically to prevent it.
 
+```mermaid
+sequenceDiagram
+    participant App as Legitimate App
+    participant AS as Authorization Server
+    participant Evil as Malicious App
+
+    App->>AS: Redirect to authorize, redirect_uri=myapp://callback
+    AS-->>Evil: Code delivered to hijacked custom-scheme handler
+    Evil->>AS: POST code to token endpoint, no client_secret
+    AS-->>Evil: Tokens issued
+```
+*A public client has no client_secret to check, so whoever's app catches the redirect can cash in the code.*
+
 ### PKCE mechanics
 
 PKCE — Proof Key for Code Exchange — adds a cryptographic binding between the authorization request and the token exchange. The binding is a one-way function: you commit to a value on the way in, and you prove you knew the preimage on the way out.
@@ -74,6 +87,21 @@ code_verifier=<the_original_random_string>
 The authorization server recomputes `BASE64URL(SHA256(code_verifier))` and compares it to the `code_challenge` it stored in step 3. If they match, the exchange proceeds. If they do not match — because an attacker has the code but never had the `code_verifier` — the request is rejected.
 
 The intercepted code is useless without the verifier, and the verifier was never sent over the network at the interception point.
+
+```mermaid
+sequenceDiagram
+    participant App as Client App
+    participant AS as Authorization Server
+
+    App->>App: Generate code_verifier (random secret)
+    App->>App: Derive code_challenge = SHA256(code_verifier)
+    App->>AS: Authorization request, code_challenge + code_challenge_method=S256
+    AS-->>App: Redirect back with authorization code
+    App->>AS: Token request, code + code_verifier
+    AS->>AS: Recompute SHA256(code_verifier), compare to stored code_challenge
+    AS-->>App: Tokens issued, match confirmed
+```
+*The verifier never crosses the network until the token exchange, which travels over TLS to the server directly, not through the browser redirect.*
 
 **PKCE is now recommended for all client types, not just public clients.** Even confidential clients benefit from the extra binding. The current OAuth 2.1 draft elevates PKCE from an optional extension to a required component of the authorization-code flow.
 
@@ -153,6 +181,24 @@ Each key in the JWKS has a `kid` (key ID) claim. The `id_token` header also carr
 Rung 4 covered JWT validation in detail. The additions here are: always validate `aud` against your `client_id` (the issuer can serve many apps; an `id_token` meant for a different app should be rejected), and always validate `nonce`.
 
 Never skip the JWKS-based signature check. Never accept an `id_token` whose `iss` you do not recognize. Both checks are easy to add and protect against entire classes of confusion attack.
+
+```mermaid
+flowchart TD
+    A["Fetch JWKS from jwks_uri"] --> B["Find key matching id_token header kid"]
+    B --> C["Verify signature with that key"]
+    C --> D{"Signature valid?"}
+    D -- No --> R["Reject id_token"]
+    D -- Yes --> E{"iss matches expected issuer?"}
+    E -- No --> R
+    E -- Yes --> F{"aud contains client_id?"}
+    F -- No --> R
+    F -- Yes --> G{"exp in the future?"}
+    G -- No --> R
+    G -- Yes --> H{"nonce matches stored nonce?"}
+    H -- No --> R
+    H -- Yes --> S["Accept id_token, discard stored nonce"]
+```
+*Any single failed check anywhere in the chain rejects the token — there's no partial trust.*
 
 ### The UserInfo endpoint
 

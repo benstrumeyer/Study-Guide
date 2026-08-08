@@ -45,6 +45,18 @@ function App() {
 
 The value `{ count, setCount, theme, setTheme }` is a new object on every render of `App`. Every consumer re-renders. This is the re-render storm.
 
+```mermaid
+flowchart TD
+    A[App renders] --> B["New value object created<br/>{count, setCount, theme, setTheme}"]
+    B --> C{"Reference changed?<br/>(Object.is check)"}
+    C -->|Yes| D[React notifies every useContext consumer]
+    D --> E[ThemeButton re-renders]
+    D --> F[CountDisplay re-renders]
+    D --> G[Every other consumer re-renders]
+```
+
+*React can't see which field a consumer reads — a changed reference wakes every subscriber, whether it cares about `theme` or not.*
+
 ### React 19 and the `use()` hook
 
 React 19 introduced `use()` as a more flexible replacement for `useContext`. The critical difference: `use()` can be called **conditionally** (after early returns, inside loops), whereas `useContext` cannot. The re-render semantics are identical — the entire context value change still triggers all consumers. `use()` is a developer-experience improvement, not a performance fix.
@@ -152,6 +164,17 @@ function IncrementButton() {
   return <button onClick={() => dispatch({ type: 'increment' })}>+</button>;
 }
 ```
+
+```mermaid
+flowchart TD
+    A[IncrementButton calls dispatch] --> B[reducer computes new state]
+    B --> C[StateContext value changes]
+    B --> D["DispatchContext value unchanged<br/>(dispatch is stable)"]
+    C --> E[Counter re-renders]
+    D --> F[IncrementButton does NOT re-render]
+```
+
+*Splitting state from dispatch means the button that only fires actions never re-renders when the count it doesn't display changes.*
 
 ### External stores: Zustand, Jotai, Redux Toolkit
 
@@ -267,6 +290,19 @@ Walk every component in the app. For each piece of state (every `useState`, ever
 - Shared UI state — multiple components; check if lifting to nearest common ancestor is sufficient.
 - Global environment state — theme, locale, auth; candidate for context.
 - Server state — fetched from an API; belongs in TanStack Query or SWR, not client state.
+
+```mermaid
+flowchart TD
+    A[State item] --> B{Fetched from a server?}
+    B -->|Yes| C[Server state: TanStack Query / SWR]
+    B -->|No| D{Read by only one component?}
+    D -->|Yes| E[Local UI state: useState in place]
+    D -->|No| F{"Nearest common ancestor close by?"}
+    F -->|Yes| G[Shared UI state: lift to that ancestor]
+    F -->|No, or rarely changes| H[Global environment state: Context]
+```
+
+*Each classification question eliminates a tier — the goal is the lowest tier that still answers "who needs this."*
 
 **3. Move server state out first.**
 This step alone frequently eliminates 60–70% of "global state" in apps that weren't using a data-fetching library. Identify every `useState` / `useEffect` pair that fetches data, and replace with `useQuery`.

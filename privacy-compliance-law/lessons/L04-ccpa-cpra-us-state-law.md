@@ -56,6 +56,16 @@ Note: even if you do not have a California office, if you have California users 
 
 For a gaming panel that may include teen participants: this is an active engineering requirement, not a hypothetical.
 
+```mermaid
+flowchart TD
+    A["Consumer's age is known"] --> B{"Under 13?"}
+    B -->|Yes| C["COPPA applies<br/>Verifiable parental consent<br/>required before any collection"]
+    B -->|No| D{"13 to under 16?"}
+    D -->|Yes| E["Opt-in consent required<br/>before selling or sharing"]
+    D -->|No| F["Standard CCPA opt-out regime<br/>applies"]
+```
+*The consent default flips from opt-out to opt-in as soon as the consumer is known to be under 16.*
+
 ### Sale vs. sharing vs. service provider: the critical distinction
 
 CCPA creates three categories of third-party relationships:
@@ -67,6 +77,19 @@ CCPA creates three categories of third-party relationships:
 **Third party:** Everyone else. Sharing personal information with a third party (not a service provider or contractor) is potentially a "sale" or "sharing" that triggers the opt-out right. Ad networks, analytics platforms that use the data for their own models, data brokers — these are often third parties, not service providers.
 
 Engineering implication: review every API call, SDK, and webhook that sends user data to an external service. Determine whether the contract qualifies it as a service provider or a third party. This is supply-chain analysis.
+
+```mermaid
+flowchart TD
+    A["External entity receives personal data"] --> B{"Written contract in place?"}
+    B -->|No| C["Third party<br/>Potential sale/sharing"]
+    B -->|Yes| D{"Contract prohibits use for<br/>the entity's own purposes?"}
+    D -->|No| C
+    D -->|Yes| E{"CPRA-style contractor terms<br/>(no sale, share, or retention<br/>beyond the service)?"}
+    E -->|Yes| F["Contractor<br/>Not a sale or sharing"]
+    E -->|No| G["Service provider<br/>Not a sale or sharing"]
+    C --> H["Opt-out right applies"]
+```
+*Whether an integration triggers the opt-out right turns entirely on what the contract says, not on what the vendor does with the data.*
 
 ### The state law patchwork
 
@@ -160,6 +183,23 @@ A compliance matrix comparing your current product against CCPA/CPRA obligations
 
 **Pitfall 1: The footer link without the plumbing.**
 Adding "Do Not Sell My Personal Information" to the footer without wiring it to the actual data flows is theater. If the opt-out request does not propagate to every third-party integration that was receiving the user's data, the right is not honored.
+
+```mermaid
+sequenceDiagram
+    participant U as Consumer
+    participant App as Product
+    participant Ad as Ad network
+    participant An as Analytics platform
+    participant Br as Data broker
+
+    U->>App: Click "Do Not Sell or Share My Personal Information"
+    App->>App: Record opt-out preference
+    App->>Ad: Stop sending identifiers
+    App->>An: Stop sending identifiers
+    App->>Br: Stop sending identifiers
+    Note over App,Br: Opt-out is only honored if every<br/>third-party flow actually stops
+```
+*The footer link is only the trigger, the right is only honored once the preference reaches every integration that was receiving the data.*
 
 **Pitfall 2: Assuming "we don't sell data" means CCPA doesn't apply.**
 CCPA's "sharing" definition covers passing data to a third party for cross-context behavioral advertising. Many ad-supported products share data in this sense without thinking of it as a sale.

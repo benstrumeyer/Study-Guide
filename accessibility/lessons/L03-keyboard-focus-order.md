@@ -52,6 +52,15 @@ The tab sequence is a live view of the DOM order. If your HTML says button A com
 
 **`tabindex` with any positive integer** — This is the problem. `tabindex="1"`, `tabindex="2"`, `tabindex="500"`. The way the browser processes positive tabindex values is to sort them in ascending numeric order and visit them all before it starts visiting the natural-order elements (those with `tabindex="0"` or native focusability). This means any positive tabindex value tears a hole in the natural reading order. An element with `tabindex="1"` anywhere on the page — in the footer — will be the first thing Tab visits. Elements with `tabindex="2"` go next, then `tabindex="3"`, and only then does the browser start at the top of the document and proceed in DOM order.
 
+```mermaid
+flowchart TD
+  A["Browser begins Tab traversal"] --> B{"Any positive tabindex<br/>values on the page?"}
+  B -->|Yes| C["Visit elements with positive tabindex,<br/>ascending numeric order"]
+  C --> D["Then visit natural-order elements<br/>(tabindex=0 or native focusable),<br/>in DOM order"]
+  B -->|No| D
+```
+*A single positive tabindex anywhere on the page jumps the queue, ahead of the entire natural DOM order.*
+
 In practice, positive tabindex is almost always used by developers trying to fix a tab order that's already broken — broken because the DOM order doesn't match the visual order. The "fix" of adding positive tabindex values creates a second, competing order that becomes increasingly fragile and impossible to maintain. The real fix is to reorder the DOM so it matches the visual reading order, and then rely on the natural sequence. Positive tabindex is almost always a bug. There are extraordinarily rare situations in very specific widget types where it might be justified; for the purposes of this rung, treat it as always wrong until proven otherwise.
 
 ### The invisible danger of CSS reordering
@@ -130,6 +139,22 @@ The implementation pattern:
 ```
 
 The `tabindex="-1"` on the `<main>` element is important: it allows the element to receive programmatic focus (from the link's activation moving focus there), but doesn't add `<main>` to the natural Tab sequence. Without it, some browsers will not actually move focus to the element when the link is followed, only scroll it into view, meaning the next Tab will land somewhere unpredictable.
+
+```mermaid
+sequenceDiagram
+  participant U as Keyboard User
+  participant B as Browser
+  participant P as Page
+
+  U->>B: Press Tab (first press)
+  B->>P: Focus the skip link
+  P-->>U: "Skip to main content" becomes visible
+  U->>B: Press Enter
+  B->>P: Activate the link
+  P->>P: Move focus to main element (tabindex -1)
+  P-->>U: Focus lands in main content, nav bar bypassed
+```
+*One Tab, one Enter, and the fourteen-link nav bar never has to be visited.*
 
 WCAG SC 2.4.1 (Bypass Blocks, Level A) requires a mechanism to skip repeated navigation. A visible skip link is the most straightforward implementation.
 
@@ -242,6 +267,17 @@ Fix: Either make the control always present in the DOM (visually hidden is fine,
 **Pitfall 6: Modal that lets Tab escape behind it.**
 The tell: a modal dialog is open, but Tab moves focus out of the modal and into the page behind it. The modal is visually blocking the background, but keyboard users can reach and activate things behind it.
 Fix: implement a focus trap — while the modal is open, Tab and Shift+Tab must cycle within the modal's focusable elements only. On Escape (or activating the close button), the modal closes and focus returns to the element that triggered it. This is covered in depth in Rung 7, but recognizing the failure shape is the Rung 3 skill. The quick version: listen for Tab on the last focusable element in the modal and redirect it to the first; listen for Shift+Tab on the first and redirect to the last.
+
+```mermaid
+stateDiagram-v2
+  [*] --> PageFocus
+  PageFocus --> ModalOpen: Trigger activates modal
+  ModalOpen --> ModalOpen: Tab on last element wraps to first
+  ModalOpen --> ModalOpen: Shift+Tab on first element wraps to last
+  ModalOpen --> PageFocus: Escape or close button, focus returns to trigger
+  PageFocus --> [*]
+```
+*While the modal is open the trap holds focus inside it, but the exit is always documented and always works.*
 
 ---
 

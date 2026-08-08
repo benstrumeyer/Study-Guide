@@ -42,6 +42,21 @@ A classic CSRF attack works in three beats:
 
 The attack works because the browser's ambient authority mechanism (auto-attaching cookies by destination) is the exact thing being abused. The attacker doesn't steal the cookie. They don't need to. They just arrange for the browser to use it for them.
 
+```mermaid
+sequenceDiagram
+    participant Victim as Victim's Browser
+    participant Bank as bank.example.com
+    participant Evil as evil.example.net
+
+    Victim->>Bank: Login, receive session cookie
+    Victim->>Evil: Visits malicious page
+    Evil-->>Victim: Hidden auto-submitting form
+    Victim->>Bank: POST /account/delete, cookie auto-attached
+    Bank-->>Victim: Request honored, state changed
+```
+
+*The browser attaches the cookie because the request's destination matches, never asking where the request came from.*
+
 ### SameSite: the three values
 
 The `SameSite` cookie attribute is a direct instruction to the browser: control when you attach this cookie based on the cross-site-ness of the request.
@@ -168,6 +183,17 @@ List all your cookies. For each one, ask: does this cookie need to travel cross-
 - Cookies that genuinely must travel cross-site: `None`, paired with `Secure` and documented justification.
 - No cookie should be left without an explicit SameSite attribute.
 
+```mermaid
+flowchart TD
+    A{"Does the cookie need to<br/>travel cross-site?"}
+    A -- No, session or auth cookie --> B{"Does the UX allow arriving<br/>logged-out from an external link?"}
+    B -- Yes --> C["SameSite=Strict"]
+    B -- No --> D["SameSite=Lax"]
+    A -- Yes, widget, SSO, or<br/>magic-link flow --> E["SameSite=None + Secure<br/>document the justification"]
+```
+
+*Every cookie gets an explicit answer; none are left to the browser's default.*
+
 **Step 3: Apply the full attribute set.**
 
 For every cookie, run through the checklist:
@@ -184,6 +210,23 @@ Mark every endpoint that performs a privileged state change: password change, em
 **Step 5: Implement anti-CSRF tokens on marked endpoints.**
 
 The server embeds a token (generated from a cryptographically secure random source, bound to the session, short-lived) in the HTML form or issues it via an API endpoint for JavaScript-driven apps. The server validates the token on every POST/PUT/PATCH/DELETE to the marked endpoint. The token is distinct from the session cookie — it lives in a form field or a custom request header, not the cookie jar, so the browser's ambient authority mechanism can't deliver it automatically.
+
+```mermaid
+sequenceDiagram
+    participant Client
+    participant Server
+
+    Client->>Server: GET /api/csrf-token
+    Server-->>Client: token, bound to session
+    Client->>Server: POST /account/change-password, X-CSRF-Token header, cookie attached
+    alt Token valid
+        Server-->>Client: 200 OK, action performed
+    else Token missing or mismatched
+        Server-->>Client: 403 Forbidden
+    end
+```
+
+*The token travels outside the cookie jar, so a forged cross-site request can carry the cookie but not the token.*
 
 **Step 6: Audit legacy cookies.**
 

@@ -58,6 +58,18 @@ Automated tooling is the inspection step that runs on every commit without human
 
 All three layers belong in CI as blocking checks. A PR that introduces a new axe violation should not merge. This is the regression-prevention function: it doesn't move the bar up, but it stops the bar from moving down.
 
+```mermaid
+flowchart TD
+    PR["Pull request opened"] --> Lint{"Lint layer<br/>eslint-plugin-jsx-a11y"}
+    Lint -->|"passes"| CT{"Component test layer<br/>axe-core against rendered DOM"}
+    Lint -->|"violation"| Block["Block merge"]
+    CT -->|"passes"| E2E{"E2E layer<br/>axe via Playwright/Cypress"}
+    CT -->|"violation"| Block
+    E2E -->|"passes"| Merge["Merge allowed"]
+    E2E -->|"violation"| Block
+```
+*Three layers, each catching what the one before it can't see, but any single violation blocks the same merge.*
+
 Now the honest part, reiterated from Rung 8: automated tools catch somewhere in the range of a third to half of WCAG failures — and the estimate varies depending on how you count issues and what tool suite you run. The failures they catch are genuine and worth catching. But the failures they miss include most of the ones that matter most to screen reader users: the order in which content is read aloud, the degree to which a page makes cognitive sense when navigated non-visually, whether focus movement during an interaction is intuitive, whether dynamic content is announced at the right moment in the right way, whether a keyboard-only user can accomplish a task without getting trapped or lost. Axe can confirm that a live region exists; it cannot tell you whether it fires at the right moment. Axe can verify that a button has an accessible name; it cannot tell you whether that name is meaningful in context.
 
 Automation is the floor. Human testing is the ceiling.
@@ -82,6 +94,18 @@ The practices above catch the issues you discover internally. But disabled users
 
 A governed escalation path means: there is a known channel for submitting an a11y barrier (a dedicated feedback form, an accessibility statement with a contact email or phone number). Reports enter a triage queue with assigned ownership, not an inbox that nobody checks. Severity is assessed — a barrier that prevents task completion is different from a rough edge in the experience — and that severity drives timelines. The reporter receives a response acknowledging the issue and communicating a timeline. The fix is tracked to closure.
 
+```mermaid
+flowchart TD
+    Report["User reports a barrier<br/>(feedback form, contact email)"] --> Triage["Enters triage queue<br/>with assigned ownership"]
+    Triage --> Severity{"Severity assessed"}
+    Severity -->|"prevents task completion"| Blocker["Blocker SLA"]
+    Severity -->|"rough edge, task still possible"| Minor["Minor SLA"]
+    Blocker --> Ack["Reporter acknowledged with a timeline"]
+    Minor --> Ack
+    Ack --> Fix["Fix tracked to closure"]
+```
+*Severity sets the timeline, but every report gets a known channel, an owner, and an acknowledgment.*
+
 Without this path, user-reported barriers fall into a void. That void is legally and reputationally costly: a user who cannot complete a task and receives no response has limited recourse except escalation. Organizations that handle a11y feedback responsibly and demonstrate ongoing improvement are in a materially different legal posture than those that receive complaints and ignore them.
 
 ### Auditing an existing product
@@ -103,6 +127,18 @@ The audit produces a list of findings. The remediation plan converts that list i
 The first cut is severity: blockers — issues where a user cannot complete a task — before major before minor. Within severity, sequence by effort-to-impact ratio: quick wins (a missing alt attribute, an unlabeled button, a skipped heading level) land fast and improve real user experience immediately. Structural fixes (a data table rebuilt as semantic `<table>`, a custom dropdown rebuilt on the Combobox APG pattern, a focus trap added to a modal) take longer and may require design coordination.
 
 The second cut is coverage: fixing all instances of the same pattern at once (by fixing the component in the design system) is almost always better than fixing individual instances page by page. If seventeen pages share the same broken `<Dialog>` component and you fix the component, you fix all seventeen. This is the design system leverage again — and it argues for investing in the component library fix before the individual instance fixes.
+
+```mermaid
+flowchart TD
+    Findings["Audit findings"] --> Severity{"Severity"}
+    Severity -->|"Blocker"| First["Sequence first"]
+    Severity -->|"Major"| Second["Sequence next"]
+    Severity -->|"Minor"| Third["Sequence last"]
+    First --> Coverage{"Shared design-system<br/>component, or one-off?"}
+    Coverage -->|"shared, e.g. 17 pages<br/>use the same Dialog"| Component["Fix the component once"]
+    Coverage -->|"one-off instance"| Instance["Fix the individual instance"]
+```
+*Severity decides the order; the coverage question decides whether one fix closes many findings.*
 
 Assign ownership per finding: an engineer, a designer (for contrast or layout issues), or a content author (for alt text or link text issues). Set realistic timelines that acknowledge blockers can't wait for the next major release. Track against closure and verify the fix — a finding marked closed that wasn't actually verified against a screen reader is worse than useless because it creates false confidence.
 

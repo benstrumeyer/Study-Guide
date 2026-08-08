@@ -38,6 +38,18 @@ A production-grade registry enforces several properties simultaneously. First, i
 
 This is the intersection of rung 4 and rung 9: the registry is where build-once-promote-many and provenance meet. The platform architect's job is to ensure the registry enforces these properties by policy so that individual teams cannot accidentally violate them.
 
+```mermaid
+flowchart TD
+    A[Commit merged to main] --> B[Build artifact exactly once]
+    B --> C["Push to registry under digest<br/>(immutable, content-addressed)"]
+    C --> D{Promote to dev}
+    D --> E{Promote to staging}
+    E --> F{Promote to production}
+    F --> G["Same digest deployed everywhere<br/>(no rebuild)"]
+    C -.-> H["Mutable tag, e.g. latest<br/>(re-pointed, trust-eroder)"]
+```
+*The digest is the identity that gets promoted; a mutable tag is a name that can quietly point somewhere else.*
+
 ### Secrets management: the platform solves it once so teams never touch it
 
 Rung 6 covered secrets injection in detail. At the organizational level the problem recurs across dozens of pipelines, and the risk is multiplicative: each team that is left to handle its own secrets is another team that might paste a credential into a YAML file, commit it to a branch, and have it live in git history indefinitely.
@@ -59,6 +71,22 @@ The architect writes the policy down. Not in a shared document that nobody reads
 - What happens when a gate is bypassed? Is there an audit log? Who is alerted?
 
 Automated gates enforce the "must pass" requirements without human intervention. Manual approval gates block progress until an authorized person acts. The key discipline is deliberate placement: a gate in front of staging catches problems before they affect the staging environment; a gate in front of production is the last human checkpoint before real users are affected. Gates placed thoughtlessly — blocking every minor deploy on a low-risk service — create friction that teams learn to resent and then to circumvent.
+
+```mermaid
+flowchart TD
+    A[Change ready to promote] --> B{"Automated checks<br/>(tests, security scan, coverage)"}
+    B -- fail --> Z[Blocked]
+    B -- pass --> C[Deploy to staging]
+    C --> D{Additional production checks pass?}
+    D -- fail --> Z
+    D -- pass --> E{Blackout window active?}
+    E -- yes --> Z2[Blocked until window ends]
+    E -- no --> F{Manual approval by authorized person}
+    F -- denied --> Z
+    F -- approved --> G[Deploy to production]
+    G --> H["Logged: actor, timestamp, digest"]
+```
+*Automated gates enforce the must-pass requirements; the manual gate is the last human checkpoint before production.*
 
 ### Declaring the organizational posture: CI, delivery, or deployment — chosen, not accidental
 
@@ -97,6 +125,18 @@ A slow pipeline is almost always one of: a long critical path with no parallelis
 A flaky pipeline is almost always one of: tests with hidden ordering dependencies, tests that reach outside the sandbox to shared resources (a shared database, a network endpoint, a time-dependent assertion), or a build that has a floating dependency that changes behavior unpredictably. The fix is not retries — retries hide the problem and erode trust. The fix is isolation: make each test own its own state, pin the dependency, replace the time-dependent assertion with an injected clock.
 
 A distrusted pipeline is the most subtle failure mode. Engineers who don't trust the pipeline bypass it: they deploy directly, they silence a failing gate, they treat a red build as a yellow build. The root cause is usually that the pipeline has been wrong before — it reported green when the system was actually broken, or it reported red on failures that turned out not to matter. Re-earning trust requires addressing both sources of dishonesty: eliminating the false greens (rung 9's work on reproducibility and provenance) and eliminating the false reds (fixing or retiring tests that have been failing on unrelated issues for months).
+
+```mermaid
+flowchart TD
+    A[Pipeline complaint] --> B{Slow, flaky, or distrusted?}
+    B -- Slow --> C["Long critical path, cache misses,<br/>bloated artifact, unparallelized tests"]
+    C --> C2["Measure wall-clock time,<br/>parallelize, fix the cache key"]
+    B -- Flaky --> D["Hidden test ordering, shared resources,<br/>floating dependency"]
+    D --> D2["Isolate test state,<br/>pin dependency, inject clock"]
+    B -- Distrusted --> E["False greens or false reds"]
+    E --> E2["Fix reproducibility and provenance,<br/>retire broken tests"]
+```
+*Each symptom traces to a different root cause, so the fix is diagnosis first, not more hardware, retries, or gates.*
 
 The highest compliment in this business is that shipping is boring. Not that it is fast, not that it is fully automated, but that it is predictable, reliable, and uneventful. Boring deploys mean the system is working as designed. Exciting deploys mean something is wrong with the system.
 

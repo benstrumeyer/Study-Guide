@@ -48,6 +48,14 @@ When `test` declares `needs: build`, Actions will not start the `test` runner un
 
 `needs` can take a single job name (string) or an array of names. A job can depend on multiple parents; it waits for *all* of them. The resulting execution graph is a DAG — no cycles are allowed (and Actions will reject the file if you create one).
 
+```mermaid
+flowchart TD
+    Build[build] --> Test[test]
+    Build --> Deploy[deploy]
+    Test --> Deploy
+```
+*deploy has two parents in the DAG, so it waits for both build and test to complete.*
+
 **Important:** `needs` only enforces ordering and wait semantics. It does not automatically move files from one job to another. For that you need artifacts (see Lesson 5) or job outputs (below).
 
 ### Job outputs: structured data passing between jobs
@@ -73,6 +81,18 @@ jobs:
 ```
 
 The chain is: step writes to `GITHUB_OUTPUT` → job declares it in `outputs:` → downstream job reads it via `needs.<job>.outputs.<name>`. Skip any link and the value is empty.
+
+```mermaid
+sequenceDiagram
+    participant Step as "Compute version" step
+    participant Build as build job outputs block
+    participant Deploy as deploy job
+
+    Step->>Step: echo "value=$VERSION" >> GITHUB_OUTPUT
+    Step->>Build: exposed as steps.tag.outputs.value
+    Build->>Deploy: read as needs.build.outputs.image_tag
+```
+*Break any link in this chain, most often a missing step id, and the value arrives downstream as an empty string.*
 
 **Constraint:** Job outputs are strings. If you need to pass structured data (JSON, arrays), serialize it to a string with `toJSON()` in the producing job and `fromJSON()` in the consuming job.
 
@@ -151,6 +171,20 @@ A concurrency group is a named mutex. When a new workflow run starts and finds a
 - If `cancel-in-progress: false` (the default): the new run queues and waits for the existing one to finish.
 
 The group name is just a string — any string. The expression above is the canonical pattern: scope by workflow name and ref so that two different workflows, or the same workflow on two different branches, don't interfere with each other.
+
+```mermaid
+sequenceDiagram
+    participant RunA as Run "commit 1"
+    participant Group as Concurrency group
+    participant RunB as Run "commit 2"
+
+    RunA->>Group: start, claim group
+    Note over RunA: build, test in progress
+    RunB->>Group: start, same group
+    Group-->>RunA: cancel-in-progress true, cancelled
+    Group-->>RunB: proceeds
+```
+*A second commit on the same branch cancels the still-running pipeline from the first.*
 
 **When to use each:**
 - `cancel-in-progress: true` — CI builds and PRs. You want the latest commit. Old runs are waste.

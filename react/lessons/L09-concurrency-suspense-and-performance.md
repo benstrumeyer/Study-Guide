@@ -55,6 +55,26 @@ function handleSearch(query: string) {
 
 What happens under the hood: React commits the urgent update (the controlled input value) immediately. Then it begins rendering the transition update (the new results list) in the background. If the user types another character before that render finishes, React abandons the in-progress background render and starts fresh with the newer value. The user never experiences a lag on their keystrokes.
 
+```mermaid
+sequenceDiagram
+    participant User
+    participant Input
+    participant React
+    participant List
+
+    User->>Input: type "a"
+    Input->>React: setInputValue("a"), urgent
+    React->>Input: commit immediately
+    React->>List: begin background render, query="a"
+    User->>Input: type "ab" (before render finishes)
+    Input->>React: setInputValue("ab"), urgent
+    React->>Input: commit immediately
+    React->>React: abandon in-progress render for "a"
+    React->>List: begin background render, query="ab"
+    List-->>User: commit once render is ready
+```
+*Typing always commits immediately; the transition render is thrown away and restarted whenever a newer keystroke arrives.*
+
 ### `useDeferredValue`
 
 ```ts
@@ -64,6 +84,14 @@ const deferredQuery = useDeferredValue(query);
 `useDeferredValue` is the value-level complement to `useTransition`. You hand it a value that changes frequently; it gives you back a version of that value that lags slightly behind. Components that consume the deferred value will re-render only after React has time, without blocking the render that produced the original value.
 
 Use `useDeferredValue` when you do not control the state setter — for example, when the expensive component is deep in the tree and you cannot wrap its update in `startTransition` at the source. If you do control the setter, `useTransition` at the source is cleaner.
+
+```mermaid
+flowchart TD
+    Q{"Do you control the state setter?"}
+    Q -->|Yes| T["Use useTransition at the source"]
+    Q -->|"No, consumer is deep in the tree"| D["Use useDeferredValue at the consumer"]
+```
+*Same goal, different vantage point: wrap the setter if you can reach it, defer the value if you can't.*
 
 The deferred value is always the same type as the original value. During the transition, the component rendering the expensive list receives the old deferred value (showing stale results) while React prepares the new render in the background. You can detect this with `deferredQuery !== query` and apply a visual dimming effect.
 
@@ -95,6 +123,17 @@ Important behavior details:
 ```
 
 React does not ship a built-in `ErrorBoundary` component — you write a class component with `componentDidCatch` and `getDerivedStateFromError`, or use a library like `react-error-boundary`. The outer boundary catches both synchronous render errors and promise rejections that propagate past a Suspense boundary.
+
+```mermaid
+stateDiagram-v2
+    [*] --> Rendering
+    Rendering --> Suspended: child throws a Promise
+    Suspended --> Rendering: promise resolves, re-render subtree
+    Suspended --> Errored: promise rejects
+    Rendering --> [*]: render completes normally
+    Errored --> [*]: nearest ErrorBoundary shows fallback
+```
+*Suspense only handles the "waiting" branch; a rejection skips past it to the error boundary.*
 
 ### The `use()` API
 

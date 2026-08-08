@@ -47,6 +47,27 @@ When something happens in your repository — a commit is pushed, a PR is opened
 
 Each triggered run receives a snapshot of the event payload frozen at the moment the trigger fired. Steps can read that snapshot but cannot modify it.
 
+```mermaid
+sequenceDiagram
+    participant Dev as Developer
+    participant Repo as GitHub Repository
+    participant GH as GitHub Events
+    participant WF as Workflow Run
+
+    Dev->>Repo: git push
+    Repo->>GH: create event object
+    GH-->>WF: dispatch push event, payload frozen
+    Note over Repo: push completes immediately, does not block
+
+    Dev->>Repo: open pull request
+    Repo->>GH: create event object
+    GH-->>WF: dispatch pull_request event, payload frozen
+
+    Dev->>GH: click "Run workflow"
+    GH-->>WF: dispatch workflow_dispatch event, payload frozen
+```
+*Each trigger creates its own frozen event snapshot, and the workflow run starts asynchronously after it.*
+
 ### The `github` context object
 
 Inside any expression or `${{ }}` interpolation in your workflow, the `github` context is always available. The most useful fields:
@@ -164,6 +185,17 @@ The danger: if you use `pull_request_target` and then check out the PR's code (`
 - Use `pull_request_target` only for actions that need write permissions, and never check out the PR's code in those workflows.
 
 At this stage, you should simply default to `pull_request` and treat `pull_request_target` as a "here be dragons" sign until you need it and understand why.
+
+```mermaid
+flowchart TD
+    A["Need to react to a pull_request event"] --> B{"Does the job need write access<br/>or repository secrets?"}
+    B -->|No, just build or test the PR code| C["Use pull_request<br/>runs on head branch, read-only token, no secrets"]
+    B -->|Yes, e.g. post a comment| D["Use pull_request_target<br/>runs on base branch, write token, has secrets"]
+    D --> E{"Does the workflow check out<br/>the PR's head code?"}
+    E -->|Yes| F["Danger, untrusted code runs with privileged secrets"]
+    E -->|No| G["Safe, write access without running untrusted code"]
+```
+*`pull_request_target` is only safe when it never checks out the contributor's own code.*
 
 ### Activity types: narrowing within an event
 
@@ -366,6 +398,16 @@ This is the security mistake mentioned above. It's often done by copy-pasting an
 If you specify both `branches` and `paths` under a `push` event, _both_ conditions must be satisfied simultaneously. A push to `main` that only touches docs won't fire if your `paths` filter excludes docs. A push to a feature branch that touches `src/` won't fire if your `branches` filter only lists `main`.
 
 This is AND logic, not OR logic.
+
+```mermaid
+flowchart TD
+    A["Push happens"] --> B{"Branch matches<br/>branches filter?"}
+    B -->|No| X["Workflow does not fire"]
+    B -->|Yes| C{"Changed files match<br/>paths filter?"}
+    C -->|No| X
+    C -->|Yes| Y["Workflow fires"]
+```
+*Both conditions must pass — a branch match alone, or a path match alone, is not enough.*
 
 **Fix:** Review your filters as a conjunction. If you want "main pushes OR src changes," you would need two separate `push` entries — but note that the map form doesn't support duplicate keys. In practice, pick one primary filter and let the other be broad, or use `paths-ignore` to exclude non-triggering directories instead.
 

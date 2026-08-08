@@ -8,6 +8,23 @@ Here's the shape of the problem, stripped of SQL entirely. Picture a customs shi
 
 That is what a prepared statement is. The database receives the query's structure — `SELECT * FROM users WHERE email = $1` — and parses it, in full, *before* it ever sees your value. Then your value arrives on a separate channel and fills exactly one blank, as a value, never as text to be re-parsed. It cannot add a `UNION SELECT`, cannot close a quote early, cannot comment out the rest of the query, because by the time it arrives the form is already printed.
 
+```mermaid
+sequenceDiagram
+    participant App
+    participant Driver
+    participant DB as Database
+
+    App->>Driver: query text, "$1" placeholder
+    Driver->>DB: send query structure
+    DB-->>Driver: parsed, plan cached
+    App->>Driver: value, email
+    Driver->>DB: bind value on separate message
+    Note over DB: value fills the blank as data,<br/>never reparsed as syntax
+    DB-->>Driver: execute, return rows
+```
+
+*The value arrives only after the structure is already parsed and fixed.*
+
 The generalization this lesson asks you to make: **every interpreter that turns a string into instructions has a "form" and has "blanks," whether or not its client library calls that a prepared statement.** A MongoDB filter object has a shape your code writes and leaf values that fill it. A GraphQL document has fixed structure and a `variables` payload that fills it. An LDAP filter, expressed as an AST instead of a hand-built string, has the same split. Redis and the shell have it too (their full treatment lives in L06). Once you can see "structure channel" and "data channel" as two separate wires into every interpreter, you stop asking "does this ORM escape properly?" and start asking "can user input ever land on the structure wire?" — which is the only question that actually matters.
 
 ## What's actually happening
@@ -65,6 +82,19 @@ GraphQL:  query\s*{|mutation\s*{|`query|`mutation      (look for template
 ```
 
 **3. Classify every call site into one of four buckets.** (a) already structurally parameterized — verify it, don't just trust the library name; (b) escaping-only — a compensating fix that needs auditing for correctness and coverage; (c) raw string/object concatenation — unsafe, rewrite now; (d) the interpreter has no parameterized API available in this ecosystem — needs a documented structural substitute, not ad hoc escaping.
+
+```mermaid
+flowchart TD
+    A["Call site reaching an interpreter"] --> B{"Structure and data<br/>on separate channels?"}
+    B -->|Yes| C["Bucket a<br/>verify, don't just trust the library name"]
+    B -->|No| D{"Special characters<br/>escaped correctly?"}
+    D -->|Yes| E["Bucket b<br/>escaping-only, audit coverage"]
+    D -->|No| F{"Parameterized API<br/>exists for this interpreter?"}
+    F -->|No| G["Bucket d<br/>needs a structural substitute"]
+    F -->|Yes, unused| H["Bucket c<br/>raw concatenation, rewrite now"]
+```
+
+*Every call site lands in exactly one bucket, and the bucket determines the fix.*
 
 **4. Rewrite (b) and (c) using each interpreter's structural mechanism.**
 
@@ -131,6 +161,22 @@ const res = await fetch(gatewayUrl, {
 ```
 
 Say this part out loud because it's the point of the whole lesson: fixing this stops injection *into the GraphQL document*. It does nothing for what the `pricing` resolver on the other end does with `sku` once it has it. If that resolver drops `sku` straight into a raw SQL string or a Mongo `$where`, that's a brand-new sink with its own unmet obligation — parameterizing one interpreter boundary never parameterizes the next one downstream. This is L01's sink model showing up concretely: the value's journey doesn't end at the first fix.
+
+```mermaid
+sequenceDiagram
+    participant Client
+    participant Gateway
+    participant Resolver
+    participant SQLDB as SQL Database
+
+    Client->>Gateway: query document + variables, sku
+    Gateway->>Gateway: parse document structure, fixed
+    Gateway->>Resolver: sku value
+    Resolver->>SQLDB: raw SQL string with sku concatenated
+    Note over SQLDB: a new, unparameterized sink,<br/>the GraphQL fix never reached it
+```
+
+*Parameterizing the GraphQL document says nothing about what the resolver does with the value next.*
 
 **5. For true (d) cases with no library-level substitute,** centralize the escaping into one shared, tested, reviewed function — never let each call site hand-roll its own — and treat that function as security-critical code with its own test suite (L09), because it is now carrying the entire weight the structural fix would otherwise have carried for free.
 

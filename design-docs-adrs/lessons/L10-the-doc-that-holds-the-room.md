@@ -52,6 +52,13 @@ Navigability is the antidote to the graveyard. A navigable record set has a ligh
 
 The sequencing discipline means you think ahead. Before writing a record, you ask: what decision must be true before this one can be made? What decisions will this one unlock or constrain? The answers become explicit dependencies in the record. The record says "this decision presupposes ADR-007 (data storage strategy) and constrains ADR-012 (caching policy)." Now the set has structure. The graveyard grows vines; the cathedral has load-bearing walls.
 
+```mermaid
+flowchart LR
+    A007["ADR-007<br/>(data storage strategy)"] -->|constrains| A012["ADR-012<br/>(caching policy)"]
+    AOld["ADR-old<br/>(prior approach)"] -.->|superseded by| A007
+```
+*Explicit dependency and supersession links are what separate a navigable set from a graveyard.*
+
 ### Holding the room in person
 
 A doc that can hold a room in person is a qualitatively different artifact from a doc that gets approved asynchronously by people who didn't read it carefully.
@@ -79,6 +86,17 @@ The test is rung 2's framework: irreversibility, reach, and contention. A decisi
 The master-level move is to say: "This is a two-way door with low reach and no genuine contention. We will decide in the standup, implement it this sprint, and note the choice in the PR description. We are not writing a formal record." And then to say it in a way that cannot be read as laziness — specifically, to name the criteria you used, the factors that would flip the judgment (if the reach grows, if contention emerges, if we discover it's actually a one-way door), and the lightweight record you are leaving instead.
 
 The deliberately-undocumented decision is not a gap in the record. It is a positive choice. Including it in your dossier — as a paragraph that names the decision, names the criteria you used to judge it undocumented-worthy, and names the threshold at which you would revisit — is itself evidence of a mature practice. A record set that documents everything with equal weight has lost the ability to signal what matters.
+
+```mermaid
+flowchart TD
+    Q1{"One-way door?<br/>(hard to reverse)"} -->|Yes| WRITE["Write the full ADR"]
+    Q1 -->|No, two-way door| Q2{"High reach?<br/>(many people affected)"}
+    Q2 -->|Yes| WRITE
+    Q2 -->|No, low reach| Q3{"Genuine contention?"}
+    Q3 -->|Yes| WRITE
+    Q3 -->|No| SKIP["Decide informally,<br/>leave a lightweight record instead"]
+```
+*Irreversibility, reach, and contention are the three gates rung 2 uses to decide whether writing at all is the senior move.*
 
 ### The twelve-month standard
 
@@ -117,6 +135,19 @@ Header: title, status (proposed), date, decision owner, stakeholders. Context se
 **Step 5: Write the dissent-resolution record.**
 
 Before the decision is marked Accepted, document every blocking objection raised. Name the objector (or their role, if the record will be public and naming feels punitive). State the objection in its strongest form — steelman it, do not summarize it dismissively. State what accommodation was offered or considered. State the resolution: did the objector reach disagree-and-commit? Did the objection change the decision? Did the objection remain unresolved, and if so, does that affect the status? A dissent-resolution record that says "one senior engineer disagreed with the data storage consequence and was not persuaded; they have agreed to proceed under disagree-and-commit and will raise the question at the six-month review" is honest and durable. A record set with no dissent in it is a record set that was never contested, which means either the decisions were trivial or the dissent was erased.
+
+```mermaid
+stateDiagram-v2
+    [*] --> ObjectionRaised
+    ObjectionRaised --> AccommodationOffered
+    AccommodationOffered --> DisagreeAndCommit
+    AccommodationOffered --> DecisionChanged
+    AccommodationOffered --> Unresolved
+    DisagreeAndCommit --> [*]
+    DecisionChanged --> [*]
+    Unresolved --> [*]
+```
+*Every blocking objection lands in exactly one of these three resolved states, not left ambiguous.*
 
 **Step 6: Place the record in the set.**
 

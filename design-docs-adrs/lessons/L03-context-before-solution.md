@@ -53,6 +53,15 @@ The damage is real. Reviewers who read a solution-smuggled problem statement oft
 
 The fix is not complicated. Ask yourself: "If I delete the technology from this sentence, what pain remains?" That pain is the problem. "Reads time out under peak load" names a pain without smuggling a solution. "API calls that touch user data are slow enough that mobile clients time out, and about fifteen percent of session-startup requests fail on weekday mornings" is even better — it has a rate, a context, and a who. A reader holding only that sentence has genuine freedom to propose caching, connection pooling, a denormalized read model, a queue, an architecture change, or a half-dozen other things. That freedom is what makes the review valuable.
 
+```mermaid
+flowchart TD
+    A["Problem statement"] --> B["Delete the technology<br/>from the sentence"]
+    B --> C{"Does pain remain?"}
+    C -->|"No, sentence collapses"| D["Solution-smuggled<br/>rewrite around the pain"]
+    C -->|"Yes, pain still stands"| E["Genuine problem statement<br/>options stay open"]
+```
+*Deleting the named technology is the test for whether a "problem" is actually a solution in disguise.*
+
 ### The independent-arrival test
 
 Here is the most useful test for a context section: hand it to a colleague who was not in the conversations that led here, and ask them to stop reading after the context section. Before they see any options or proposed solutions, ask: "Based on what you've read, what approaches would you consider?"
@@ -60,6 +69,15 @@ Here is the most useful test for a context section: hand it to a colleague who w
 If they can form a genuine opinion — even a rough one — your context section is doing its job. If they say "I don't know, I'd need to understand the system better," ask yourself what they would need to know and whether it's in the section. If they immediately name the same approach you're proposing, you may have solution-smuggled. Their arrival at your answer without being pushed there is fine; their feeling that they had no other choice is a warning sign.
 
 The independent-arrival test is not a real gate you have to literally pass every doc through. It is a mental model for writing. Ask yourself, while writing: "Could a smart person read this and form their own opinion about what to do?" If no, your context section needs more. If yes, proceed.
+
+```mermaid
+flowchart TD
+    A["Colleague reads only<br/>the context section"] --> B{"Can they form<br/>a genuine opinion?"}
+    B -->|"No, need more info"| C["Context is thin,<br/>add what's missing"]
+    B -->|"Yes, they name your answer<br/>and feel it was the only choice"| D["Possible solution-smuggling,<br/>check the problem statement"]
+    B -->|"Yes, they reach a reasonable,<br/>independent view"| E["Context section<br/>is doing its job"]
+```
+*The test isn't whether they agree with you — it's whether they could have arrived somewhere on their own.*
 
 ### Requirements, constraints, and preferences — briefly
 
@@ -166,6 +184,14 @@ Fix: write the context section as if for a smart new hire on their first week. E
 **Pitfall 3: Listing preferences as hard constraints**
 The tell: a forces list where every item is framed as non-negotiable, but when you push on them in a conversation they turn out to be defaults or preferences. "Must use the existing database" is often a preference, not a constraint. "Must not require a new vendor relationship" is often a preference.
 Fix: for each item you call a constraint, ask: "What would happen if a solution violated this? Is there genuinely no path through?" If there is a path — even a costly one — it is a preference. Label it honestly. It gives reviewers room to propose options you hadn't considered.
+
+```mermaid
+flowchart TD
+    A["Item on your forces list"] --> B{"What happens if a solution<br/>violates this?"}
+    B -->|"No path through, at all"| C["Hard constraint,<br/>state why it's non-movable"]
+    B -->|"A path exists, even if costly"| D["Preference,<br/>label it honestly"]
+```
+*If you can't say why a "constraint" can't be violated, it's probably a preference wearing a disguise.*
 
 **Pitfall 4: Omitting current state**
 The tell: the context section explains the problem but doesn't describe the current system or process. The doc goes straight from "here's the pain" to "here are the options."

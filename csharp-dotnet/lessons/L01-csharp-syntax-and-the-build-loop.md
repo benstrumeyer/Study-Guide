@@ -46,6 +46,17 @@ Here is the pipeline that executes every time you build:
 
 This two-phase design is why .NET code is portable across operating systems — the IL is the same on Windows, Mac, and Linux; the JIT handles the final translation per-platform.
 
+```mermaid
+flowchart LR
+    A[".cs source files"] --> B["Roslyn compiler"]
+    B --> C["IL bytecode<br/>(.dll assembly)"]
+    C --> D["CLR loads assembly"]
+    D --> E["JIT compiles method<br/>on first call"]
+    E --> F["Native machine code"]
+```
+
+*Two phases: Roslyn compiles once to portable IL, the JIT compiles that IL to native code per-platform, per-method, on demand.*
+
 ### The Project File (.csproj)
 
 Every C# project is described by a `.csproj` file. In the modern **SDK-style format** (the default since .NET Core), this file is intentionally minimal:
@@ -117,6 +128,20 @@ var list2 = list1;
 list2.Add(4);
 Console.WriteLine(list1.Count); // 4 — list1 and list2 point at the same object
 ```
+
+```mermaid
+flowchart LR
+    subgraph valueTypes ["Value type: int a = 5; int b = a;"]
+        a["a = 5"]
+        b["b = 5<br/>(independent copy)"]
+    end
+    subgraph refTypes ["Reference type: list2 = list1"]
+        list1["list1"] --> obj["List object<br/>{1,2,3,4}"]
+        list2["list2"] --> obj
+    end
+```
+
+*Assigning a value type copies the data; assigning a reference type copies the pointer, so both variables see the same mutation.*
 
 `string` is a reference type, but it's **immutable** — once created, its content cannot change. Operations that appear to modify a string actually return a new string. This makes strings *behave* like value types in many practical ways, but the underlying mechanics are reference-type mechanics.
 
@@ -315,6 +340,14 @@ dotnet build
 ```
 
 Run this from the solution root (where `LearnDotnet.sln` lives). MSBuild resolves the dependency graph: `MathLib` compiles first, its output is copied into the right place, then `ConsoleApp` compiles referencing it. You never have to manage this order manually.
+
+```mermaid
+flowchart LR
+    Sln["dotnet build<br/>(reads LearnDotnet.sln)"] --> MathLib["Compile MathLib<br/>(ProjectReference target)"]
+    MathLib -->|"output copied in"| ConsoleApp["Compile ConsoleApp<br/>(references MathLib)"]
+```
+
+*MSBuild walks the `ProjectReference` graph and orders the build accordingly — you never declare the order yourself.*
 
 ### Step 10 — Add a test project (optional but recommended)
 

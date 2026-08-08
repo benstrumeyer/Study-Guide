@@ -18,6 +18,17 @@ There are four distinct ways a string can have more than one representation, and
 
 The general shape: **N** decode operations exist somewhere in the pipeline between "attacker input" and "sink." A validator that runs after *k* of those decodes only ever sees the string with *k* layers removed. Any encoding scheme the attacker applies beyond *k* layers is invisible to that validator, but very visible to the sink if the sink itself decodes further (browsers, shells, and filesystems are all promiscuous re-decoders).
 
+```mermaid
+flowchart TD
+    A["Raw input: %252e%252e%252f"] --> B["Decode pass 1<br/>(validator runs here)"]
+    B --> C{"Validator checks<br/>for literal ../"}
+    C -->|"No match, passes"| D["Decode pass 2<br/>(framework/proxy)"]
+    D --> E["Decode pass 3<br/>(sink itself)"]
+    E --> F["Sink sees: ../etc/passwd"]
+```
+
+*The validator only sees one decode layer; two more happen downstream, revealing the traversal it never checked.*
+
 Double-encoding shows up outside file paths too. A stored-XSS filter that rejects `<script>` in a form field can be bypassed with `&lt;script&gt;` if some later step (a "restore user-friendly formatting" pass, an email template renderer, a markdown-to-HTML converter) HTML-decodes the value before it reaches the browser — the filter checked the encoded form, the browser renders the decoded one.
 
 **2. Unicode normalization and confusables.** Unicode allows the same visual/semantic character to be represented by different code point sequences. "café" can be `café` (precomposed é) or `café` (e + combining acute accent) — visually identical, byte-for-byte different, and `===` returns false. That's NFC vs. NFD normalization mismatch, and it silently breaks equality checks, uniqueness constraints, and allowlist filters that were written against one form.
@@ -49,6 +60,21 @@ function isSafeUrl(urlString) {
 
 `isSafeUrl('http://2130706433/')` — the decimal form of `127.0.0.1` — will pass a hostname check written against dotted-quad or symbolic loopback patterns, because `parsed.hostname` returns the string `"2130706433"` verbatim; but the OS resolver and most HTTP clients still connect to `127.0.0.1`. This is the same "validator and sink disagree on meaning" shape as the path-traversal case, just at the DNS/IP-literal layer instead of the filesystem layer — the fix is the same discipline: resolve to a canonical IP address (`dns.lookup` or equivalent) *before* checking it against the private-range blocklist, using the exact resolution path the fetch call will use.
 
+```mermaid
+sequenceDiagram
+    participant Attacker
+    participant Filter as isSafeUrl filter
+    participant Client as HTTP client
+    Attacker->>Filter: http://2130706433/
+    Filter->>Filter: parse hostname as "2130706433"
+    Filter-->>Attacker: allowed, not a known loopback string
+    Attacker->>Client: fetch(http://2130706433/)
+    Client->>Client: resolve host to 127.0.0.1
+    Client-->>Attacker: connects to loopback
+```
+
+*The filter and the HTTP client each parse the same URL correctly by their own rules, and land on different hosts.*
+
 **4. Path and structural resolution.** `.` and `..` segments, symlinks, and mixed separators (`\` vs `/` on Windows, or a mix accepted by a lenient parser) all mean a path string doesn't tell you what file it resolves to until something walks it. `/var/uploads/../../etc/passwd` is a string with `uploads` in it — a naive substring check for allowed prefixes can pass it — but it doesn't *resolve* to anywhere under `/var/uploads`. A validator that checks the string form without resolving to a canonical absolute path is checking the wrong thing entirely.
 
 **The common thread in all four:** the validator and the sink must agree on what the string *means*, not just what bytes it contains. If they can disagree, an attacker's whole job is to find an input where the validator's meaning and the sink's meaning diverge.
@@ -72,6 +98,18 @@ The fix is always the same shape, applied at whichever boundary the sink actuall
 6. **Make re-decoding impossible downstream.** The sink should receive the already-canonical value and must not itself apply another decode pass that could reintroduce a mismatch. If the sink is a shell, use argv-array execution (L06) so there's no decode/parse step left to attack at all. If the sink is a filesystem, use the resolved path plus a containment check, not the original string.
 
 The order is non-negotiable: **decode/normalize/resolve → validate → use.** Any validator that runs before full canonicalization is checking a string the rest of the system doesn't agree with.
+
+```mermaid
+flowchart TD
+    A["Raw input"] --> B["1. Identify every decode/parse step"]
+    B --> C["2. Collapse decoding to one pass"]
+    C --> D["3. Normalize Unicode (NFC)"]
+    D --> E["4. Resolve paths to canonical absolute form"]
+    E --> F["5. Validate the canonical form"]
+    F --> G["6. Use canonical value, no further decoding"]
+```
+
+*Decode, normalize, and resolve happen once, in order, before the validator ever runs.*
 
 A quick reference for which canonicalization operation applies to which class of input:
 

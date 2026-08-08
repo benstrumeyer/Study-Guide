@@ -14,6 +14,27 @@ Most teams do not have a Git problem; they have a Git *workflow* problem. The co
 
 A shared repository is not a backup of your laptop — it is a meeting point where your local history and a remote history that other people are also changing must be reconciled. The everyday loop is fetch the latest, do your work, commit, and push — but the push can be rejected, and understanding *why* is the whole lesson. A push is rejected when the remote branch has moved since you last fetched: Git refuses to let you overwrite commits you have never seen. The fix is to integrate the remote's new work into yours first (pull, which is fetch plus integrate) and then push. The distinction between `git fetch` (download remote state into remote-tracking branches, change nothing of mine) and `git pull` (fetch then merge or rebase into my current branch) is the foundation everything else builds on, because it is the difference between *looking* at what the team did and *combining* it with what you did.
 
+```mermaid
+sequenceDiagram
+    participant Local as Your Clone
+    participant Remote as origin
+
+    Note over Local,Remote: git fetch, downloads only
+    Local->>Remote: fetch
+    Remote-->>Local: updates origin/main tracking branch
+
+    Note over Local,Remote: git pull, fetch plus integrate
+    Local->>Remote: pull
+    Remote-->>Local: new commits
+    Local->>Local: merge or rebase into current branch
+
+    Note over Local,Remote: push rejected when diverged
+    Local->>Remote: push
+    Remote-->>Local: rejected, remote has commits you have not seen
+    Local->>Local: pull to integrate, then push again
+```
+*`fetch` only looks; `pull` looks and combines; a rejected push means you must combine before you can push again.*
+
 Remote-tracking branches like `origin/main` are your local snapshot of where the remote was at your last fetch — they are how Git can tell you that you are "ahead" (you have commits the remote lacks), "behind" (the remote has commits you lack), or "diverged" (both, the dangerous case). Reading these states correctly is the difference between a calm reconcile and a panicked force-push that destroys a teammate's work.
 
 **Handle:** Simulate a two-person collision by cloning a repo twice, committing and pushing from clone A, then committing in clone B and watching the push get rejected — then narrate, using the ahead/behind/diverged language, exactly what state clone B is in and reconcile it cleanly without losing either commit.
@@ -52,6 +73,16 @@ The integration branch does not hold still while you work. Every commit your tea
 
 The choice is a real trade-off, not a style preference. Rebasing gives a clean linear history that reads well and bisects well, but it rewrites your local commit hashes (fine while the branch is private, dangerous once shared) and replays conflicts commit-by-commit. Merging never rewrites history and resolves conflicts once, but it sprays "Merge branch main into feature" commits across your history and produces a graph future readers must untangle. Most teams standardize on one for branch-updating; knowing which your team chose, why, and how to execute it cleanly — including the conflicts that surface — is the rung.
 
+```mermaid
+flowchart TD
+    A["Feature branch, behind main"] --> B{"Update how?"}
+    B -->|Rebase| C["Replay feature commits on top of main<br/>(linear history, hashes rewritten)"]
+    B -->|Merge| D["Merge main into feature<br/>(merge commit added, hashes unchanged)"]
+    C --> E["Clean, bisect-friendly log"]
+    D --> F["True history preserved, extra merge commits"]
+```
+*Same starting point, two different shapes of history at the end.*
+
 **Handle:** Set up a feature branch and let the integration branch advance with conflicting and non-conflicting commits, then update the branch *both* ways in separate clones — once by rebase, once by merge — and produce a side-by-side comparison of the two resulting history graphs with a written account of what a reviewer and a future bisect would see in each.
 
 ---
@@ -73,6 +104,13 @@ The deeper and more dangerous truth is that Git only detects *textual* conflicts
 **Cluster: Models distinguished by how long a branch lives**
 
 There is a small landscape of named branching models, and the way to understand it is to stop memorizing diagrams and find the single variable that actually separates them: *how long a branch lives before it integrates*, and therefore how much divergence and merge risk it accumulates. At one extreme, Git-Flow defines several long-lived branches — a develop branch, release branches, hotfix branches, and main — with elaborate rules for how work flows between them; it suits projects with explicit versioned releases and parallel maintenance of old versions, but it maximizes branch lifetime and merge complexity. In the middle, GitHub Flow keeps just main plus short feature branches that open a PR, get reviewed, and merge quickly. At the other extreme, trunk-based development pushes branch lifetime toward zero: everyone integrates to one trunk at least daily, branches live for hours, and the trunk is always releasable.
+
+```mermaid
+flowchart LR
+    A["Git-Flow<br/>(develop, release, hotfix branches)"] -->|shorter branch life| B["GitHub Flow<br/>(main + short feature branches)"]
+    B -->|shorter branch life| C["Trunk-Based Development<br/>(branches live hours, daily integration)"]
+```
+*The models differ on one axis: how long a branch is allowed to live before it integrates.*
 
 Each model is a fit for a context, not a verdict on quality. Git-Flow's overhead is justified when you genuinely ship discrete versions to customers who stay on old releases; it is pure ceremony for a team deploying a web app continuously. Trunk-based development's daily integration depends on a fast, trustworthy CI pipeline and a team disciplined about small batches; without those it degrades into a broken trunk. The skill is mapping a model to the real constraints — team size, release cadence, review culture, CI maturity — and, just as usefully, *diagnosing* which model a team is actually running (often by accident) from the shape of its branch graph.
 
@@ -97,6 +135,18 @@ The hard part is landing *large* work this way, because a big feature does not f
 **Cluster: Separating shipping code from exposing a feature**
 
 Feature flags are the keystone that makes trunk-based development practical, because they break a coupling people assume is fundamental: that deploying code and releasing a feature to users are the same event. A flag is a runtime conditional that decides whether a code path is active, controlled from outside the code (config, a flag service, a dashboard). With flags, you can merge unfinished work to the trunk behind a flag that is off — it ships *dark*, present in production but invisible — then turn it on for internal users, then for one percent of traffic, then for everyone, all without another deploy. This is what lets a half-built feature live on the trunk instead of on a long-lived branch, and it is what lets a risky change roll out gradually with a kill switch ready if something breaks.
+
+```mermaid
+stateDiagram-v2
+    [*] --> Off: merged to trunk, dark
+    Off --> Internal: enabled for internal users
+    Internal --> Percentage: gradual rollout begins
+    Percentage --> Full: 100% of traffic
+    Full --> Removed: flag cleanup
+    Removed --> [*]
+    Percentage --> Off: kill switch, rollback
+```
+*The flag, not the deploy, controls what users actually see at each stage.*
 
 But flags are inventory, and inventory has a carrying cost. Every live flag doubles a potential code path, and N flags create up to 2^N theoretical combinations that no test suite can fully cover — so flags left in after they have served their purpose are pure technical debt and a real source of bugs. The discipline is to know the *category* of each flag because categories have radically different lifespans: a release toggle should be removed within days of full rollout; an ops/kill switch may live for years by design; an experiment toggle dies when the experiment concludes; a permissioning toggle is effectively permanent. Treating a short-lived release toggle as if it were permanent infrastructure is how teams accumulate hundreds of stale flags and a codebase nobody can reason about.
 

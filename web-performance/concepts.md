@@ -27,6 +27,20 @@ Two more ideas belong at the ground floor. First, performance is measured in two
 
 A page does not appear all at once; it assembles through a sequence you can narrate. The browser requests the HTML and the server's first byte arrives (Time to First Byte, TTFB) — if that is slow, nothing downstream can start. The HTML streams in and the browser parses it top to bottom, building the DOM. As it parses it discovers links to CSS, scripts, and images and starts fetching them. CSS builds the CSSOM; the DOM and CSSOM combine into the render tree (only the things that will actually display); the browser computes where everything goes (layout) and fills in pixels (paint). Understanding this sequence is the spine of everything else, because every optimization is really "make an important byte arrive sooner" or "let the browser reach paint with less work."
 
+```mermaid
+flowchart TD
+    A["Browser requests HTML"] --> B["First byte arrives<br/>(TTFB)"]
+    B --> C["Parse HTML top to bottom"]
+    C --> D["Build DOM"]
+    C --> E["Discover CSS, scripts, images<br/>fetch in parallel"]
+    E --> F["Build CSSOM"]
+    D --> G["Render tree"]
+    F --> G
+    G --> H["Layout"]
+    H --> I["Paint"]
+```
+*Every optimization is really "make a byte arrive sooner" or "let the browser reach paint with less work."*
+
 The tool for seeing this is the network waterfall: a stack of horizontal bars, one per request, offset by when each started and how long it took. You should be able to look at one and pick out the HTML document, the stylesheets, the scripts, and the images, and read the rough order. Two patterns jump out immediately once you can read it: a long flat gap before anything happens (slow TTFB) and a staircase where each request only begins after a previous one finished (a request chain that serializes load). The waterfall is where the abstract "load story" becomes a concrete, measurable shape you can attack.
 
 **Handle:** Record a network waterfall for a real page, annotate it to label the HTML document, the render-blocking CSS, each script, and the LCP image, and mark where TTFB ends and parsing begins.
@@ -38,6 +52,15 @@ The tool for seeing this is the network waterfall: a stack of horizontal bars, o
 **Cluster: Why CSS blocks rendering; why sync scripts block parsing; async vs defer; the critical rendering path; request chains; inlining and deferring.**
 
 Some resources hold up the paint and some do not, and knowing which is the difference between a fast page and a blank one. CSS is render-blocking by design: the browser refuses to paint a flash of unstyled content, so it waits for the CSS that applies to the current view. A normal synchronous `<script>` is parser-blocking: because it might call `document.write` or rewrite the DOM being built, the browser stops parsing, downloads it, runs it, and only then continues. The two attributes that break this are `defer` (download in parallel, run after parsing finishes, preserve order — almost always what you want for app scripts) and `async` (download in parallel, run the instant it arrives regardless of order — right for independent third-party tags). Choosing the wrong one, or neither, is one of the most common causes of a needlessly delayed first paint.
+
+```mermaid
+flowchart TD
+    A{"What kind of script?"}
+    A -->|"App code, needs DOM + order"| B["defer<br/>(download in parallel,<br/>run after parsing, in order)"]
+    A -->|"Independent third-party tag"| C["async<br/>(download in parallel,<br/>run the instant it arrives)"]
+    A -->|"Neither attribute set"| D["sync script<br/>(blocks the parser until<br/>downloaded and executed)"]
+```
+*Picking the wrong one, or neither, is one of the most common causes of a needlessly delayed first paint.*
 
 The *critical rendering path* is the minimal chain of resources that must arrive and be processed before the page can render meaningful content. The whole game at this rung is shortening it: inline the small amount of CSS needed for the initial view so there is no extra round trip, defer or asynchronously load the rest, and move scripts off the blocking path. The enemy is the request chain — CSS that `@import`s more CSS, a script that fetches a config that fetches the real script — because each link adds a full round trip that cannot overlap with the others. You learn to flatten these chains and to ask of every resource, "does first paint actually need this?"
 
@@ -87,6 +110,15 @@ The crucial intuition is that priority is *zero-sum*. The browser has finite ban
 
 Everything so far was about getting the page on screen; this rung is about keeping it responsive afterward, where INP lives. The main thread is a single queue that handles script, layout, paint, *and* user input. When a piece of JavaScript runs for more than about 50 milliseconds it is a "long task," and during it the browser cannot react to a tap — the input event waits in line. INP decomposes into three parts you must be able to tell apart: input delay (the main thread was busy when the user acted), processing time (your handler itself ran too long), and presentation delay (the resulting render was expensive). The diagnostic tool is the DevTools Performance flame chart: record an interaction, find the long task, and walk the call tree down to the function responsible — distinguishing script execution from a forced style/layout recalculation from paint.
 
+```mermaid
+flowchart LR
+    A["User taps or types"] --> B["Input delay<br/>(main thread was busy)"]
+    B --> C["Processing time<br/>(handler itself runs)"]
+    C --> D["Presentation delay<br/>(render is expensive)"]
+    D --> E["Next paint"]
+```
+*INP is the sum of all three segments — a slow interaction can hide in any one of them.*
+
 The fixes follow from the diagnosis. To unblock the thread you *yield*: break a long task into chunks and hand control back to the browser between them (via `scheduler.postTask`, `scheduler.yield` where available, or older `setTimeout`/`isInputPending` patterns) so input can be serviced between slices; or move pure computation entirely off the main thread into a Web Worker. In a component framework the most common runtime cost is excessive re-rendering — an unstable callback or object identity recreated each render, state placed too high so a whole subtree re-renders on every keystroke, a list reconciled without stable keys. Memoization (memoized components, cached callbacks and values) is the tool, but it has its own cost and can make things slower when applied blindly; it is a deliberate fix for a measured problem, not a default sprinkle.
 
 **Handle:** Profile a slow interaction on a real app, capture the flame chart, attribute the latency to input delay / processing / presentation, and ship a fix (a yield, a worker, or a re-render reduction) with before/after interaction timing.
@@ -98,6 +130,15 @@ The fixes follow from the diagnosis. To unblock the thread you *yield*: break a 
 **Cluster: The style→layout→paint→composite pipeline; cheap (transform/opacity) vs expensive (width/top/shadow) animation; will-change, content-visibility, contain; layout thrashing and read/write batching; hydration cost; partial/progressive/selective hydration, islands, streaming SSR.**
 
 Below the JavaScript layer the browser runs a rendering pipeline — recalculate style, lay out geometry, paint pixels, composite layers — and which CSS property you touch decides how much of that pipeline reruns. Animating `transform` and `opacity` can be handled entirely by the compositor, off the main thread, which is why they are smooth; animating `width`, `top`, `margin`, or `box-shadow` forces layout or paint every frame and stutters. You wield `will-change`, `content-visibility`, and `contain` to give the browser permission to skip or isolate work — but each can backfire (too many `will-change` hints cause a layer explosion that eats memory; `content-visibility` on the wrong element hides nothing useful), so they are deliberate, measured tools. The signature main-thread anti-pattern here is layout thrashing: a loop that reads a layout property, writes a style, reads again — forcing the browser to synchronously recompute layout on every iteration. The fix is to batch all reads, then all writes.
+
+```mermaid
+flowchart TD
+    A["CSS property changes"] --> B{"Which property?"}
+    B -->|"transform, opacity"| C["Compositor only<br/>(off main thread, smooth)"]
+    B -->|"width, top, margin,<br/>box-shadow"| D["Style recalc"] --> E["Layout"] --> F["Paint"] --> G["Composite"]
+    C --> G
+```
+*Animating transform/opacity skips straight to composite; touching layout-affecting properties reruns the whole pipeline every frame.*
 
 For server-rendered apps there is one more cost that dominates INP and blocking time: hydration. The server sends HTML the user can *see* immediately, but the page is not *usable* until the JavaScript downloads and re-attaches event listeners to that markup — and the bigger the app, the longer that dead window where taps do nothing. The architectural responses all aim to reduce or reorder this cost: partial and progressive hydration hydrate only what is needed and in priority order; selective hydration and an islands architecture hydrate independent interactive regions separately while leaving static content as plain HTML; streaming SSR sends the page in chunks so content and interactivity arrive progressively. You should be able to reason about which applies when, and that none is free — they trade complexity for a faster time-to-interactive.
 

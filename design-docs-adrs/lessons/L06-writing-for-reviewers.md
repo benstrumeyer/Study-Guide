@@ -56,6 +56,17 @@ After the decision-and-rationale block, the rest of the document can follow a na
 
 Each layer down is less essential to the core decision and more detail for specific audiences. The engineering lead cares about the top three layers. The team doing the implementation cares about layer four. The future engineer reading this in eighteen months cares about all of it, including the appendices. Structure for the skim-then-drill pattern: quick readers stop where they have enough; deep readers drill wherever the summary raises a question.
 
+```mermaid
+flowchart TD
+    A["Decision and rationale<br/>(the lede)"] --> B["What this changes"]
+    B --> C["Options considered"]
+    C --> D["Consequences and tradeoffs"]
+    D --> E["Implementation notes"]
+    E --> F["Open questions"]
+    F --> G["Appendices"]
+```
+*Each layer down is less essential to the core decision and reaches a narrower slice of readers.*
+
 ### Concreteness: numbers over adjectives
 
 This is the single most consistently violated rule in design docs, and it does more damage to review quality than almost anything else.
@@ -101,6 +112,18 @@ The second version gives the platform team a concrete ask. It gives the author a
 
 If a musing can't be turned into an ask — if you genuinely can't name a decision, an owner, or a consequence — it probably belongs in a footnote or a risks section rather than the open questions list. Open questions are decisions waiting to be made. Musings are uncertainties that don't require a decision. Keep them separate.
 
+```mermaid
+flowchart TD
+    Q["Open question drafted"] --> D1{"Names a specific decision?"}
+    D1 -- No --> R["Move to risks/notes<br/>(it's a musing)"]
+    D1 -- Yes --> D2{"Names an owner?"}
+    D2 -- No --> R
+    D2 -- Yes --> D3{"States the consequence<br/>of not deciding?"}
+    D3 -- No --> R
+    D3 -- Yes --> A["Keep as an ask in<br/>Open Questions"]
+```
+*A musing that fails any of the three tests belongs in a footnote, not the open questions list.*
+
 ### The reviewer-ask: the most underused move in design docs
 
 Here is a failure mode that almost every engineer has experienced but few have named: you send a design doc for review. Three people respond. One writes four paragraphs about a typo in the options table and a mild preference for a different variable name. One approves with a heart emoji. One — the person whose architectural concerns could actually sink the project — says nothing.
@@ -118,6 +141,15 @@ The reviewer-ask move is simple: at the top of the doc, or at the top of each ma
 These categories serve everyone. The reviewer knows what's expected of them and can calibrate their effort accordingly. The author knows which responses can block progress and which can be incorporated later or set aside. The team watching the thread knows which comments are substantive objections and which are expressions of preference.
 
 The blocking-vs-optional distinction also changes the quality of blocking objections. When reviewers know that a blocking objection is a real escalation — that it will actually hold up the decision — they are more careful about raising one. They will not object lightly. They will make sure their objection is substantive. Conversely, they will feel more permission to raise a genuine blocking concern, because they know the mechanism exists and the author asked for it.
+
+```mermaid
+flowchart TD
+    Ask["Reviewer-ask assigned"] --> B{"Ask type?"}
+    B -- "Blocking objection" --> B1["Reviewer must flag flaws explicitly<br/>Doc does not proceed until resolved"]
+    B -- "Optional opinion" --> B2["Comment welcome<br/>Silence is fine, decision proceeds"]
+    B -- "FYI" --> B3["No feedback expected<br/>Reviewer just informed"]
+```
+*Naming the ask type up front tells each reviewer how much scrutiny is actually expected of them.*
 
 A reviewer-ask might look like this in the doc:
 

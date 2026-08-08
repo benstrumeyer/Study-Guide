@@ -29,6 +29,20 @@ React Navigation models your app as a tree. Every **navigator** is a node in tha
 
 You can nest these freely. A tab navigator can have a stack navigator as one of its tabs, and that stack navigator can contain a drawer navigator. The parent navigator owns the outer chrome (tab bar, drawer toggle); child navigators own their inner chrome (back button, stack header).
 
+```mermaid
+flowchart TD
+    NC[NavigationContainer] --> RootTab["Tab navigator<br/>(root)"]
+    RootTab --> ItemsTab["ItemsTab"]
+    RootTab --> ProfileTab["ProfileTab"]
+    RootTab --> SettingsTab["SettingsTab"]
+    ItemsTab --> ItemsStack["Stack navigator"]
+    ItemsStack --> List
+    ItemsStack --> Detail
+    ItemsStack --> Edit
+```
+
+*Each tab is a leaf until the Items tab, which nests its own stack of screens.*
+
 ### The NavigationContainer
 
 At the root of your app lives exactly one `NavigationContainer`. It:
@@ -117,6 +131,22 @@ const linking = {
 ```
 
 When the URL `myapp://items/42` arrives, React Navigation walks this config tree, extracts `itemId: '42'` (always a string from the URL; coerce it to a number yourself), and navigates to the Detail screen inside the Items tab's stack, bypassing the List screen. This works identically on cold start and warm start.
+
+```mermaid
+sequenceDiagram
+    participant User
+    participant OS
+    participant App
+    participant NC as NavigationContainer
+    User->>OS: open myapp://items/42
+    OS->>App: launch (cold start)
+    App->>NC: mount with linking config
+    NC->>NC: walk config tree, extract itemId "42"
+    NC->>NC: build Items stack as List underneath, Detail on top
+    NC-->>User: show Detail screen with itemId 42
+```
+
+*List is still on the stack underneath Detail, so the back arrow works, but the user never sees List rendered.*
 
 ---
 
@@ -533,6 +563,15 @@ Symptom: You edit an item, navigate back, then push to Detail again — but `rou
 Cause: React Navigation can cache the screen component and preserve its params. If you navigate with `navigate()` to a screen already in the stack, it goes back to that screen instance rather than pushing a new one.
 
 Fix: If you always want a fresh push, use `navigation.push('Detail', { itemId: newId })` instead of `navigate`. `push` always adds a new entry to the stack regardless of whether that screen is already present. `navigate` collapses to the existing instance.
+
+```mermaid
+flowchart TD
+    S["Stack: List, Detail"] --> Q{"Call navigate('Detail') or push('Detail')?"}
+    Q -->|navigate, Detail already on stack| Collapse["Reuse existing Detail instance<br/>old params/state remain"]
+    Q -->|push| NewEntry["Add new Detail instance<br/>Stack: List, Detail, Detail"]
+```
+
+*`navigate` jumps back to the existing screen instance; `push` always stacks a fresh one.*
 
 ---
 

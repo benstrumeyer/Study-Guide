@@ -40,6 +40,27 @@ Every design decision exists on a timeline that has at least three phases, and m
 
 Most teams manage only phase 1. Rung 8 is about managing all three.
 
+```mermaid
+stateDiagram-v2
+    [*] --> Writing
+    Writing --> Drift: time passes
+    Drift --> Reckoning: someone reads the doc and acts on it
+    Reckoning --> [*]
+
+    note right of Writing
+        Record is maximally accurate
+    end note
+    note right of Drift
+        Invisible — no alarm sounds,
+        no file changes
+    end note
+    note right of Reckoning
+        The gap becomes visible,
+        usually at the worst time
+    end note
+```
+*Most teams manage only phase 1 — drift and reckoning happen unwatched.*
+
 ### The forward half: revisit triggers
 
 A revisit trigger is a specific, observable condition you name in the doc at writing time that should prompt the team to reopen the decision.
@@ -76,6 +97,17 @@ When a revisit trigger fires — or when you revisit a decision for any reason a
 The new record is called a superseding record. It references the original by number or identifier, states what changed in the world since the original was written, explains why the prior reasoning no longer holds given those changes, and documents the new decision.
 
 The original record's status is updated to "Superseded by ADR-042" (or whatever identifier). The text of the original record does not change. Both records now coexist in the archive.
+
+```mermaid
+flowchart TD
+    A[Revisit trigger fires] --> B[Write new superseding record]
+    B --> C["Update original record's status field only<br/>(Superseded by ADR-042)"]
+    B --> D["New record references original,<br/>states what changed in the world"]
+    C --> E["Original text stays unmodified"]
+    D --> F[Both records coexist in the archive]
+    E --> F
+```
+*The old photo is never retouched — only its status label changes.*
 
 This feels counterintuitive to people who have been trained to keep documentation "up to date." The instinct is to go fix the old doc so readers don't get confused by outdated information. Resist this instinct. The instinct is wrong for several reasons that compound.
 
@@ -149,6 +181,15 @@ A periodic record audit — quarterly, semi-annually, whatever frequency fits yo
 **Safe to deprecate.** The record covers a decision that is no longer relevant — the system it governed has been decommissioned, the feature was removed, the context no longer exists. Deprecating a record is different from superseding it: deprecation signals "this is no longer applicable" rather than "this has been replaced with a better decision." The record should be marked deprecated and archived rather than deleted — the history of why the system existed and what governed it during its lifetime is still part of the record of the organization.
 
 The audit is most valuable when it is lightweight. A spreadsheet or a simple table works. File name, decision summary, date written, status (still valid / needs superseding / deprecate). Run through the list in a meeting, update statuses, assign superseding records to owners. This does not need to take more than an hour for a corpus of twenty or thirty records.
+
+```mermaid
+flowchart TD
+    A[Record in archive] --> B{"Trigger fired, or<br/>review date passed?"}
+    B -->|No| C[Still valid]
+    B -->|Yes — decision or reasoning changed| D[Needs superseding]
+    B -->|Yes — context no longer exists| E[Safe to deprecate]
+```
+*The audit's only job is to sort each record into one of these three bins.*
 
 ### Sustainable maintenance
 

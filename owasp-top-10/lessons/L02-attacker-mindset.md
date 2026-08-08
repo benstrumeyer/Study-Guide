@@ -34,6 +34,24 @@ This is not a theoretical threat requiring special tools. Anyone with browser de
 
 No exploit kit. No hacking expertise. Just copy, edit, paste. If your server trusts the values from that request without independent verification, the attacker has just done whatever the modified values authorized.
 
+```mermaid
+sequenceDiagram
+    participant U as Browser (attacker's machine)
+    participant JS as Client-side JS
+    participant S as Server
+
+    U->>JS: Load page, trigger action
+    JS->>JS: Enforce maxlength, disabled button, dropdown limits
+    JS->>S: POST request, values already checked
+    Note over U,S: Normal user path, JS runs first
+
+    U->>S: POST request, crafted directly with curl
+    Note over U,S: Attacker skips the browser entirely
+    S-->>U: 200 OK, if server trusts the values
+```
+
+*The JavaScript checks never run for a request the attacker builds by hand.*
+
 ### Client-side checks serve UX, not security
 
 JavaScript validation is genuinely valuable. It catches a mistyped email address before a round-trip to the server. It prevents a form submission that is obviously wrong. It tells the user immediately that a required field is blank. These are real user-experience wins.
@@ -72,6 +90,23 @@ The classic bug: a developer builds a feature, adds a login check — good, only
 
 Authentication and authorization must always be checked independently, at every action, by the server, for the specific resource being accessed.
 
+```mermaid
+sequenceDiagram
+    participant A as User A
+    participant S as Server
+
+    A->>S: GET /order/A123, session token for A
+    S->>S: Check session valid? Yes
+    S-->>A: Return order A123
+
+    A->>S: GET /order/B456, session token for A
+    S->>S: Check session valid? Yes
+    Note over S: No check that order.user_id equals session.user_id
+    S-->>A: Return order B456, belongs to another user
+```
+
+*The server confirmed who was asking but never confirmed they were allowed to see this specific order.*
+
 ### Trust is graded, not binary
 
 It is tempting to think of the world as "trusted" versus "untrusted" and be done with it. Reality is more nuanced, and the nuance matters when you are designing controls.
@@ -87,6 +122,16 @@ Consider the spectrum:
 **Privileged** — the principal carries elevated roles (admin, support agent, internal service). Even here, actions should be scoped and logged; privilege is not a blanket authorization to do anything.
 
 The mistake is collapsing multiple rungs into one. "They're logged in so they can access it" skips from authenticated to authorized-for-this-object without doing the work of the middle step. Your controls need to match the right rung, not the nearest approximation.
+
+```mermaid
+flowchart TD
+    A["Anonymous<br/>(no identity)"] --> B["Authenticated<br/>(valid session)"]
+    B --> C["Authorized for this object<br/>(confirmed permission on this resource)"]
+    C --> D["Privileged<br/>(elevated role, still scoped and logged)"]
+    B -.->|"Mistake: skip straight to acting"| X["Acts without object-level check"]
+```
+
+*Each rung needs its own check; jumping from authenticated straight to acting is the classic IDOR mistake.*
 
 ### The 'view source / open the API directly' move
 

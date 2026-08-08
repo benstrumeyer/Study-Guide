@@ -20,6 +20,16 @@ Before frameworks, there is the document. The browser parses HTML into the DOM �
 
 The browser turns the DOM and CSS into pixels through a pipeline: parse → build the DOM and CSSOM → layout (compute every box's geometry) → paint (fill in pixels) → composite (assemble layers onto the screen). Changing different things re-triggers different amounts of this pipeline: changing geometry forces *layout* (reflow, expensive); changing color forces *paint*; changing transform/opacity can be handled by the *compositor* alone (cheap). Why some UIs feel buttery and others janky is almost always a story about which stage you're forcing the browser to redo, and how often.
 
+```mermaid
+flowchart TD
+    A["Change geometry<br/>(e.g. top, left, width)"] --> B[Layout / Reflow]
+    B --> C[Paint]
+    C --> D[Composite]
+    E["Change color<br/>(e.g. background)"] --> C
+    F["Change transform / opacity"] --> D
+```
+*Geometry changes force the whole pipeline; transform and opacity changes skip straight to the compositor.*
+
 **Handle:** Take a simple animation done by animating `top`/`left` (which forces layout every frame) and rewrite it to animate `transform: translate` (compositor-only). Describe which pipeline stages each version triggers per frame and why one can hold 60fps while the other drops frames.
 
 ---
@@ -29,6 +39,17 @@ The browser turns the DOM and CSS into pixels through a pipeline: parse → buil
 **Cluster: Why the UI freezes, and how async really works**
 
 The browser runs your JavaScript on a single main thread that *also* does layout, paint, and event handling. That thread runs an event loop: pull a task, run it to completion, drain the microtask queue, maybe render, repeat. Two consequences dominate frontend life: (1) any long-running synchronous JS *blocks rendering and input* — the page freezes — because the thread can't paint while it's busy; and (2) async (promises, `await`, timers, fetch) doesn't mean parallel — it means "resume later on the same thread." Mastering the order of tasks, microtasks, and render frames is what lets you keep an interface responsive.
+
+```mermaid
+flowchart TD
+    A[Run current task to completion] --> B[Drain microtask queue]
+    B --> C{"More microtasks queued<br/>during drain?"}
+    C -->|Yes| B
+    C -->|No| D["Maybe render a frame<br/>(layout, paint)"]
+    D --> E[Pull next task from queue]
+    E --> A
+```
+*Every microtask, including ones queued by other microtasks, drains before the browser gets a chance to render a frame.*
 
 **Handle:** Predict the exact output order of a snippet mixing `console.log`, `setTimeout(…, 0)`, `Promise.resolve().then()`, and an `await`. Run it, reconcile any surprises, and write the rule you derived for task vs microtask ordering. Then identify one place in real code where a long synchronous loop would jank the UI, and how you'd break it up.
 
@@ -50,6 +71,21 @@ The central idea of modern UI: keep one authoritative copy of state, and treat w
 
 Imperative UI says *how* to mutate the DOM step by step ("find this node, change its text, toggle that class"). Declarative UI says *what* the UI should look like for the current state ("given state S, the screen is this"), and a runtime figures out the minimal DOM mutations to get there. That runtime job — diffing the desired output against the current DOM and applying only the differences — is *reconciliation* (the virtual-DOM diff, or a compiler's dependency tracking). Understanding reconciliation explains keys, why identity matters, why "derive don't mutate," and where re-render performance problems come from — across every framework that uses the idea.
 
+```mermaid
+flowchart TD
+    subgraph Before["Before reorder"]
+        B0["index 0: Row A<br/>(input focused)"]
+        B1["index 1: Row B"]
+    end
+    subgraph After["After reorder, keyed by index"]
+        A0["index 0: Row B<br/>(inherits the focus!)"]
+        A1["index 1: Row A"]
+    end
+    B0 -.->|"same key: 0"| A0
+    B1 -.->|"same key: 1"| A1
+```
+*The runtime matches nodes by key, not by identity, so with index keys the focus state jumps to whichever row now sits at index 0.*
+
 **Handle:** Explain, for a list that reorders, why a stable `key`/identity per item lets the runtime *move* nodes instead of destroying and recreating them — and construct a concrete case where using the array index as the key produces a visible bug (e.g., a focused input or checkbox state attaching to the wrong row).
 
 ---
@@ -59,6 +95,19 @@ Imperative UI says *how* to mutate the DOM step by step ("find this node, change
 **Cluster: The async truth that lives somewhere else**
 
 Most real UIs are windows onto state that lives on a server. That changes the problem: the truth is *remote, asynchronous, and can be stale*. "Server state" behaves differently from local UI state — it needs fetching, loading and error representations, caching, invalidation, and reconciliation with optimistic local changes. Conflating the two (storing server data in the same place and way as a toggle's on/off) is a major source of frontend complexity. The mature model separates *server cache* (fetched, cached, revalidated) from *client state* (ephemeral UI like "is this menu open"), and treats every fetch as a small distributed-systems problem with a happy path *and* loading/error/stale paths.
+
+```mermaid
+flowchart TD
+    Fetch[Fetch triggered] --> Loading[Loading]
+    Loading -->|"success, empty result"| Empty[Empty]
+    Loading -->|"success, has data"| HasData[Has data]
+    Loading -->|failure| Error[Error]
+    HasData -->|"data ages out"| Stale[Stale]
+    Stale -->|revalidate| Refetching[Refetching]
+    Refetching -->|success| HasData
+    Refetching -->|failure| Error
+```
+*A screen backed by server state has to represent all of these, not just "has data."*
 
 **Handle:** For one screen that loads remote data, enumerate every state it can be in beyond "has data": loading, empty, error, refetching, and stale-while-revalidating. Sketch what the UI shows in each. Then identify which of its state is genuinely *server cache* vs genuinely *client* state, and why mixing them would hurt.
 

@@ -35,6 +35,18 @@ React Native uses a subset of CSS Flexbox for all layout, but with different def
 
 React Native has no built-in router; the ecosystem standard is React Navigation, which composes navigators into a tree that mirrors your app's UX hierarchy. A stack navigator manages a push/pop history, a tab navigator renders sibling screens behind persistent tabs, and they nest: a tab bar whose first tab contains its own stack is the most common shell for a production app. Route params pass typed data between screens without lifting it into global state; deep links map external URLs to specific screens in the navigator tree so the OS can route a tap on a notification or a URL directly to the right place. Understanding that navigation state is itself React state — and that the navigator tree must be declared up front, not built imperatively — prevents a lot of architectural confusion later.
 
+```mermaid
+flowchart TD
+    Root["Tab Navigator"] --> Tab1["Tab: List"]
+    Root --> Tab2["Tab 2"]
+    Root --> Tab3["Tab 3"]
+    Tab1 --> S1["Stack: List screen"]
+    S1 --> S2["Stack: Detail screen"]
+    S2 --> S3["Stack: Edit screen"]
+```
+
+*A tab's first screen can itself be a stack, so pushes and pops happen inside that one tab.*
+
 **Handle:** Wire a three-tab app where one tab is a stack (list → detail → edit), pass an item id through route params, and make a deep link open the detail screen directly from a cold start.
 
 ---
@@ -44,6 +56,26 @@ React Native has no built-in router; the ecosystem standard is React Navigation,
 **Cluster:** Local component state vs shared app state, lifting state, async data fetching with loading / error / success states, a server-cache library for queries and mutations, optimistic updates, and local persistence (key-value and secure storage) for offline-friendly behavior.
 
 Most React Native apps need two distinct state layers: UI state that lives close to the component that uses it, and server state — remote data that must be fetched, cached, and kept fresh — which benefits from a dedicated library (React Query / TanStack Query is the current ecosystem standard) rather than hand-rolled `useEffect` chains. Every data-fetching surface needs explicit loading, empty, and error states; skipping any of them produces a screen that silently shows nothing or crashes when the network is slow. Optimistic updates — immediately reflecting a mutation in the UI and rolling back if the server rejects it — require careful coordination between your cache and your component state. For persistence across app restarts, AsyncStorage handles plain key-value data and a secure-storage library wraps the platform's encrypted credential store for sensitive values.
+
+```mermaid
+sequenceDiagram
+    participant UI as Component
+    participant Cache as Query Cache
+    participant Server
+
+    UI->>Cache: Apply optimistic update
+    Cache-->>UI: Re-render with new value
+    UI->>Server: Send mutation
+    alt Success
+        Server-->>Cache: Confirm
+        Cache-->>UI: Reconcile with server data
+    else Failure
+        Server-->>Cache: Reject
+        Cache-->>UI: Roll back to previous value
+    end
+```
+
+*The UI shows the change immediately and only reverts if the server later rejects it.*
 
 **Handle:** Build a screen that fetches a remote list with proper loading / empty / error UI, persists the user's last filter across app restarts, and performs one mutation with an optimistic update that rolls back on failure.
 
@@ -65,6 +97,17 @@ Most React Native apps need two distinct state layers: UI state that lives close
 
 iOS and Android diverge in ways that go beyond styling: the back gesture, permission dialogs, keyboard behavior, haptic APIs, and share sheets all work differently, and your app needs to respect each platform's conventions to feel native rather than ported. React Native provides `Platform.OS`, `Platform.select`, and the `.ios.js` / `.android.js` file-suffix convention for handling these splits at the code level. The Expo managed workflow handles native build tooling for you and is the fastest path to a working app, but it constrains which native libraries you can add; the bare workflow gives you full Xcode and Android Studio access at the cost of managing the native projects yourself. Config plugins and `expo prebuild` bridge that gap — they let you extend the managed workflow with native code without fully ejecting — and understanding what they do (and don't) cover is what makes the managed-vs-bare decision defensible rather than a guess.
 
+```mermaid
+flowchart TD
+    Q1{"Does the app need native code<br/>beyond what a config plugin covers?"}
+    Q1 -->|No| Managed["Managed workflow<br/>(Expo handles native tooling)"]
+    Q1 -->|Yes| Q2{"Can a config plugin<br/>add that native code?"}
+    Q2 -->|Yes| Prebuild["Managed + expo prebuild<br/>(config plugin extends it)"]
+    Q2 -->|No| Bare["Bare workflow<br/>(full Xcode / Android Studio access)"]
+```
+
+*Config plugins push the managed workflow's reach further, but past a point the tradeoff is full native control.*
+
 **Handle:** Write up a one-page decision record for a hypothetical app choosing managed vs bare — list the native capabilities it needs, map each to whether it's supported out of the box — then implement one screen that legitimately diverges in behavior between iOS and Android.
 
 ---
@@ -83,7 +126,27 @@ React Native's default `Animated` API drives animations from the JavaScript thre
 
 **Cluster:** The legacy bridge and its serialization cost, the new architecture (Fabric renderer, TurboModules, JSI, codegen), writing or binding a native module to reach platform APIs, and reasoning about where the JS/native boundary helps or hurts.
 
-The original React Native bridge serialized all JS-to-native communication to JSON strings and passed them asynchronously across a thread boundary — convenient but expensive for high-frequency calls. The new architecture replaces this with JSI (JavaScript Interface), a C++ layer that lets JS hold direct references to native objects and call native methods synchronously without serialization. TurboModules use JSI to load native modules lazily and call them with near-zero overhead; Fabric is the new renderer that integrates with JSI so layout and mounting happen synchronously when needed. Codegen takes TypeScript or Flow type annotations as the source of truth and generates the native-side boilerplate, reducing the surface area for type mismatches between JS and native. Writing your own TurboModule — or wrapping a third-party native SDK — forces you to understand where the boundary sits, what it costs, and how to keep it thin.
+The original React Native bridge serialized all JS-to-native communication to JSON strings and passed them asynchronously across a thread boundary — convenient but expensive for high-frequency calls. The new architecture replaces this with JSI (JavaScript Interface), a C++ layer that lets JS hold direct references to native objects and call native methods synchronously without serialization. TurboModules use JSI to load native modules lazily and call them with near-zero overhead; Fabric is the new renderer that integrates with JSI so layout and mounting happen synchronously when needed. Codegen takes TypeScript or Flow type annotations as the source of truth and generates the native-side boilerplate, reducing the surface area for type mismatches between JS and native.
+
+```mermaid
+sequenceDiagram
+    participant JS as JS Thread
+    participant Bridge as Bridge (JSON)
+    participant Native as Native Thread
+
+    Note over JS,Native: Legacy bridge
+    JS->>Bridge: Serialize call to JSON
+    Bridge->>Native: Async message
+    Native-->>Bridge: Serialize result to JSON
+    Bridge-->>JS: Async message
+
+    Note over JS,Native: New architecture (JSI)
+    JS->>Native: Direct synchronous call via JSI
+```
+
+*JSI lets JS hold a direct reference to a native object, skipping the JSON round trip entirely.*
+
+Writing your own TurboModule — or wrapping a third-party native SDK — forces you to understand where the boundary sits, what it costs, and how to keep it thin.
 
 **Handle:** Expose one piece of native functionality (for example, a device sensor or a third-party SDK) to JS through a TurboModule-style interface, and explain in plain English what JSI changed versus the old asynchronous bridge.
 

@@ -86,6 +86,18 @@ WCAG is organized as a strict hierarchy:
 
 Understanding the levels prevents two common mistakes: under-aiming (ignoring AA criteria because "only A is required") and over-aiming in a way that becomes an excuse to do nothing ("we can't meet AAA so we can't claim compliance anyway"). The practical standard is AA. Everything flows from that.
 
+```mermaid
+flowchart TD
+    P["Principles (POUR)<br/>conceptual, too broad to test"] --> G["Guidelines<br/>a goal under each principle"]
+    G --> SC["Success Criteria<br/>testable, met or not met"]
+    SC --> L{"Conformance level"}
+    L --> A["Level A<br/>minimum"]
+    L --> AA["Level AA<br/>practical target"]
+    L --> AAA["Level AAA<br/>aspirational"]
+```
+
+*Each level down the hierarchy narrows the abstraction until it becomes something you can actually test.*
+
 ### The current normative standard: WCAG 2.2
 
 The currently normative version of WCAG is 2.2. It builds on its predecessors (2.0 and 2.1) — everything in those earlier versions that is still current is inherited. WCAG 2.2 added several new success criteria, most notably around focus visibility (making the visible focus indicator meet a minimum size and contrast requirement at AA), authentication (requiring that login does not depend on cognitive function tests), and target size for pointer inputs.
@@ -110,6 +122,15 @@ When you encounter a criterion you haven't seen before, read it in three passes:
 
 **Third pass — decide how you'd test it.** Some criteria are fully automatable — a contrast ratio can be measured by a tool. Others require manual inspection — whether navigation is consistent across pages is a judgment call a tool cannot reliably make. Many require actual assistive technology testing — whether an error message is announced by a screen reader when the field triggers it. Knowing which type of test a criterion requires is half the work of building a test plan.
 
+```mermaid
+flowchart TD
+    SC["Unfamiliar success criterion"] --> P1["First pass<br/>paraphrase in plain English"]
+    P1 --> P2["Second pass<br/>identify who it protects"]
+    P2 --> P3["Third pass<br/>decide how you'd test it"]
+```
+
+*Three passes, always in this order — paraphrase before you decide who's affected, and identify who's affected before you decide how to test it.*
+
 ### Spectrums, not binaries
 
 One important nuance: most accessibility requirements exist on a spectrum of quality rather than as a pure pass/fail. You can have alt text that technically exists but is so unhelpful it might as well not. You can have error messages that are technically associated with their fields but are so cryptic they don't help anyone recover. WCAG sets a floor, not a ceiling. Passing a criterion is the beginning of the design work, not the end of it.
@@ -125,6 +146,17 @@ This is the mental routine to run whenever you notice an accessibility concern �
 1. **Name the concern concretely.** Not "this might be inaccessible" but "a user who cannot see this cannot tell what this icon does." The more specific the concern, the easier the next steps.
 
 2. **Route it to a POUR principle.** Which of the four rooms does this concern live in? If it's about receiving information: Perceivable. If it's about doing something: Operable. If it's about understanding the interface or recovering from errors: Understandable. If it's about whether AT can consume it correctly: Robust.
+
+```mermaid
+flowchart TD
+    C["Accessibility concern"] --> Q{"What is it about?"}
+    Q -->|"Receiving information"| Per["Perceivable"]
+    Q -->|"Doing something"| Op["Operable"]
+    Q -->|"Understanding the interface,<br/>or recovering from errors"| Und["Understandable"]
+    Q -->|"Whether AT can<br/>consume it correctly"| Rob["Robust"]
+```
+
+*Routing a concern is step two of seven — it tells you which room to search, not the answer itself.*
 
 3. **Find the relevant guideline.** Within your principle, which guideline most directly addresses this type of concern? (For an icon with no label: Perceivable > text alternatives.)
 

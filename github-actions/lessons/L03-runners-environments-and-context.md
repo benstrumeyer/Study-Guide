@@ -32,6 +32,17 @@ The key consequences:
 - **Steps within a job share a process environment and working directory** — but only if you pass data through the right mechanism. A regular shell `export` does not cross step boundaries the way you might expect.
 - **Every job gets its own clean checkout.** Your repository is cloned fresh each time.
 
+```mermaid
+stateDiagram-v2
+    [*] --> Provisioned : job starts
+    Provisioned --> Checkout : boot fresh OS image
+    Checkout --> RunningSteps : clone repo into workspace
+    RunningSteps --> RunningSteps : run next step in order
+    RunningSteps --> Destroyed : last step finishes or fails
+    Destroyed --> [*]
+```
+*Every job lives through this same fresh-to-destroyed cycle; nothing carries over to the next run.*
+
 ### Choosing an OS with `runs-on`
 
 Every job must declare which runner label it wants:
@@ -102,6 +113,16 @@ jobs:
 ```
 
 Narrower scope wins. A step-level variable shadows a job-level variable of the same name, which shadows a workflow-level one.
+
+```mermaid
+flowchart TD
+    W["Workflow env:<br/>visible to every job/step"] --> J["Job env:<br/>visible to all steps in that job"]
+    J --> S["Step env:<br/>visible to that one step"]
+    S --> R["Value the step actually sees"]
+    W -.->|"overridden if same name set at job or step"| R
+    J -.->|"overridden if same name set at step"| R
+```
+*The narrowest scope that sets a name wins; broader scopes only fill in when nothing narrower defines it.*
 
 ### Default environment variables
 
@@ -182,6 +203,22 @@ Use `GITHUB_ENV` when:
 - You're setting something that many later steps implicitly read from the environment (like a tool version or path modifier).
 
 Both mechanisms leave a paper trail in the runner logs, making them debuggable. Neither leaves data behind after the job ends.
+
+```mermaid
+sequenceDiagram
+    participant S3 as Step 3 (writer)
+    participant F as GITHUB_OUTPUT / GITHUB_ENV file
+    participant Runner
+    participant S4 as Step 4 (reader)
+
+    S3->>F: echo "key=value" >> file
+    Note over S3: subprocess exits, a plain export would die here
+    Runner->>F: read the file after the step completes
+    Runner->>Runner: load into steps.id.outputs, or inject as an env var
+    Runner->>S4: start a new subprocess with the updated context
+    S4->>S4: read via steps.id.outputs.key, or $KEY
+```
+*The file is the handoff, since a plain `export` never survives the subprocess boundary between steps.*
 
 ---
 

@@ -80,6 +80,20 @@ WHERE [c].[Id] = @p0
 
 Fifty orders, fifty extra queries. The application works. The page loads slowly. Nobody notices until load increases and the database connection pool exhausts.
 
+```mermaid
+sequenceDiagram
+    participant App
+    participant DB
+    App->>DB: SELECT TOP 50 orders
+    DB-->>App: 50 order rows
+    loop for each order
+        App->>DB: SELECT Customer WHERE Id = @p
+        DB-->>App: 1 customer row
+    end
+```
+
+*One query to load the orders, then fifty more fired one at a time as the loop touches each navigation property.*
+
 The "fix" people reach for is `.Include(o => o.Customer)`, which converts this to a single LEFT JOIN query. But then they add a second collection include and land in cartesian territory.
 
 ### Cartesian explosion
@@ -92,6 +106,16 @@ var orders = await db.Orders
 ```
 
 EF Core translates this to a single query joining Orders, LineItems, and Notes in one result set. If an order has 10 line items and 5 notes, that order contributes 50 rows (10 × 5) to the result set — EF Core then deduplicates in memory as it hydrates the entities. For a page of 20 orders with average 8 line items and 4 notes, you are pulling 20 × 8 × 4 = 640 rows to represent 20 + 160 + 80 = 260 actual records.
+
+```mermaid
+flowchart TD
+    A["Orders (1 order)"] --> J["Single JOIN query"]
+    B["LineItems (10 per order)"] --> J
+    C["Notes (5 per order)"] --> J
+    J --> R["Result set: 10 x 5 = 50 rows<br/>for 15 actual records"]
+```
+
+*Two independent collection joins multiply against each other instead of adding.*
 
 The fix is `.AsSplitQuery()`, which tells EF Core to issue separate queries per collection navigation instead of one giant join. The tradeoff is consistency: multiple round-trips means the data could change between them. For most read workloads this is acceptable. For financial reporting where you need a point-in-time snapshot, use a transaction or accept the single-query cartesian cost knowingly.
 
@@ -276,6 +300,15 @@ After fixing the N+1 and cartesian issues with EF Core, look at your query plan 
 - Needs to stay under a tight latency SLA
 
 ...then Dapper is the right tool. Write the SQL yourself, get the plan you intend, and keep EF Core for the write side and the less-critical reads.
+
+```mermaid
+flowchart TD
+    Q{"Flat projection, poor EF translation,<br/>high call volume, or tight latency SLA?"}
+    Q -->|yes| D[Move this read to Dapper]
+    Q -->|no| E[Keep it on EF Core]
+```
+
+*Any one of those conditions is reason enough to hand the query to Dapper.*
 
 ---
 

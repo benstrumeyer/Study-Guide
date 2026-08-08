@@ -68,6 +68,25 @@ When a client sends `Authorization: Bearer <token>`, the ASP.NET Core JWT bearer
 
 Note that step 7 says "only if the endpoint requires authentication." The middleware itself does not enforce anything — it only identifies the user. Enforcement is authorization's job.
 
+```mermaid
+sequenceDiagram
+    participant C as Client
+    participant M as JWT Bearer Middleware
+
+    C->>M: Authorization: Bearer token
+    M->>M: Validate signature
+    M->>M: Validate issuer (iss)
+    M->>M: Validate audience (aud)
+    M->>M: Validate expiry (exp, clock skew)
+    alt all checks pass
+        M->>M: Build ClaimsPrincipal from claims
+        M-->>C: HttpContext.User set, request continues
+    else any check fails
+        M-->>C: 401 Unauthorized, only if endpoint requires auth
+    end
+```
+*The middleware only identifies the caller — it never decides whether they're allowed to proceed.*
+
 ### Policy-Based Authorization
 
 The `[Authorize]` attribute, `RequireAuthorization()`, or `.RequireAuthorization("PolicyName")` are gates that trigger the authorization system. When a request reaches such a gate:
@@ -77,6 +96,17 @@ The `[Authorize]` attribute, `RequireAuthorization()`, or `.RequireAuthorization
 3. If every requirement is satisfied, the request proceeds. If any requirement fails, the response is 403 Forbidden (not 401 — because the user *is* authenticated, they just lack permission).
 
 The 401 vs 403 distinction is the clearest demonstration that authentication and authorization are separate. A 401 means "I don't know who you are." A 403 means "I know exactly who you are, and the answer is no."
+
+```mermaid
+flowchart TD
+    A["Request reaches an [Authorize] gate"] --> B{"Is HttpContext.User authenticated?"}
+    B -- No --> C[401 Unauthorized]
+    B -- Yes --> D["Evaluate each requirement in the named policy"]
+    D --> E{"All requirements satisfied?"}
+    E -- Yes --> F[Request proceeds]
+    E -- No --> G[403 Forbidden]
+```
+*Authentication only gets you past the first gate — the policy check happens after, and can still say no.*
 
 Policies are registered at startup, named, and composed from requirements:
 
@@ -330,6 +360,28 @@ curl -i http://localhost:5000/engineering-dashboard \
 ```
 
 Bob passes both desks. This three-case demonstration is the artifact. It proves that authentication and authorization are separate systems with distinct failure modes.
+
+```mermaid
+sequenceDiagram
+    participant Client
+    participant Auth as Authentication (security desk)
+    participant Authz as Authorization (patient services)
+
+    Note over Client,Authz: Case A, no token
+    Client->>Auth: GET /profile, no token
+    Auth-->>Client: 401 Unauthorized
+
+    Note over Client,Authz: Case B, valid token, wrong department
+    Client->>Auth: GET /engineering-dashboard, Bearer token (department=marketing)
+    Auth->>Authz: ClaimsPrincipal established
+    Authz-->>Client: 403 Forbidden
+
+    Note over Client,Authz: Case C, valid token, correct department
+    Client->>Auth: GET /engineering-dashboard, Bearer token (department=engineering)
+    Auth->>Authz: ClaimsPrincipal established
+    Authz-->>Client: 200 OK
+```
+*Same two desks, three outcomes — the badge alone never decides the last two cases.*
 
 **Case D: Validate startup validation**
 

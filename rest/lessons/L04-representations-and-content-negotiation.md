@@ -27,6 +27,15 @@ When you `GET /orders/1042`, the server:
 
 The key insight is that step 2 and step 3 are separate from the resource itself. The resource has a stable identity (its URI). Its representation is ephemeral, context-dependent, and can change without changing the resource.
 
+```mermaid
+flowchart TD
+    A["Client sends GET /orders/1042"] --> B["Server identifies the resource<br/>(order 1042)"]
+    B --> C["Server determines best representation<br/>given what the client asked for"]
+    C --> D["Server serializes the resource<br/>into that representation"]
+    D --> E["Server sends bytes with headers<br/>describing the representation"]
+```
+*The resource stays fixed at step 1; everything after it is negotiable.*
+
 ### The Content-Type Header
 
 Every response that has a body carries a `Content-Type` header. It tells the client how to parse the bytes it just received.
@@ -96,6 +105,17 @@ Vary: Accept, Accept-Encoding
 ```
 
 This prevents a cache from returning a JSON response to a client that asked for XML. L06 covers caching in depth; the key takeaway here is: if your server does content negotiation, set `Vary` correctly.
+
+```mermaid
+sequenceDiagram
+    participant Client
+    participant Server
+    Client->>Server: GET /orders/1042, Accept: application/json
+    Server->>Server: Pick best format from Accept list
+    Server-->>Client: 200 OK, Content-Type: application/json, Vary: Accept, Accept-Encoding
+    Note over Client,Server: Vary tells caches to key the response on the Accept header too
+```
+*The negotiation is invisible to most clients only because everyone defaults to JSON.*
 
 ---
 
@@ -182,6 +202,16 @@ Pick a policy and document it:
 - **Hybrid:** Include required fields always; omit optional fields when not applicable and use `null` when explicitly cleared.
 
 Whatever you choose, document it in your API reference so client developers do not have to reverse-engineer it from examples.
+
+```mermaid
+flowchart TD
+    Q1{"Is the field applicable<br/>to this resource instance?"}
+    Q1 -- No --> A["Omit the field entirely"]
+    Q1 -- Yes --> Q2{"Was it explicitly<br/>cleared or unset?"}
+    Q2 -- Yes --> B["Include the field, value null"]
+    Q2 -- No, it has a value --> C["Include the field with its value"]
+```
+*Same "falsy" surface in JavaScript, but structurally different in Go, Swift, or strict TypeScript.*
 
 ### Envelopes vs. Raw Bodies
 

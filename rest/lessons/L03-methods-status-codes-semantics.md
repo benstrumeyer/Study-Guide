@@ -53,6 +53,25 @@ Consider an order creation endpoint. The client sends `POST /orders` with a $500
 
 For PUT, the calculation is different. `PUT /orders/123` with a full order body: if it arrives twice, the second write simply overwrites the first with the same data. The result is the same. Retry logic can safely resend.
 
+```mermaid
+sequenceDiagram
+    participant C as Client
+    participant S as Server
+    C->>S: POST /orders ($500 charge)
+    Note over C,S: Network times out
+    C->>S: Retry, POST /orders ($500 charge)
+    S-->>C: 201 Created, second order
+    Note over C: Customer charged twice
+
+    C->>S: PUT /orders/123, full body
+    Note over C,S: Network times out
+    C->>S: Retry, PUT /orders/123, full body
+    S-->>C: 200 OK, same state
+    Note over C: Safe to retry
+```
+
+*POST retries can double-charge; PUT retries overwrite the same data and land on the same state either way.*
+
 ### Choosing the Right Method
 
 A heuristic: ask what the HTTP method says about your operation.
@@ -65,6 +84,18 @@ A heuristic: ask what the HTTP method says about your operation.
 - **Removing a resource?** DELETE.
 
 The most common mistake is using POST for everything because "it's the one that sends a body." That discards the entire behavioral contract the spec provides. If an operation is idempotent and you use POST, you've told every retry system in the world it's unsafe to retry — even though it actually is. Use the right method.
+
+```mermaid
+flowchart TD
+    A{"Read or write?"} -->|Read| GET["GET (or HEAD)"]
+    A -->|Write| B{"Creating, updating,<br/>or removing?"}
+    B -->|Removing| DELETE["DELETE"]
+    B -->|"Creating, server assigns ID"| POST["POST to the collection"]
+    B -->|"Creating or replacing,<br/>client controls ID"| PUT["PUT to the resource"]
+    B -->|"Updating some fields only"| PATCH["PATCH"]
+```
+
+*The method falls out of two questions: read or write, and if write, whose ID is it and how much of the resource changes.*
 
 ---
 
@@ -97,6 +128,18 @@ Content-Type: application/json
 **204 No Content** — Success, but there is no body to return. Use this for DELETE (you deleted it, there's nothing to send back) and sometimes for PUT/PATCH when the client already has all the information it needs. Do not return a body with 204 — the spec forbids it and some clients will error.
 
 **202 Accepted** — The request was received and will be processed asynchronously. Used for long-running operations. The response body or a Location header should point to a status resource the client can poll.
+
+```mermaid
+flowchart TD
+    A{"Processed asynchronously?"} -->|Yes| ACC["202 Accepted<br/>+ status URL to poll"]
+    A -->|No| B{"New resource created?"}
+    B -->|Yes| C["201 Created<br/>+ Location header"]
+    B -->|No| D{"Body to return?"}
+    D -->|Yes| E["200 OK"]
+    D -->|No| F["204 No Content"]
+```
+
+*Four success codes, one question each: is it async, did you create something, and is there a body to send back.*
 
 #### The 4xx Family: Client Errors, Precisely Named
 

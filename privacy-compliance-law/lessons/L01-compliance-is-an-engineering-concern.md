@@ -12,6 +12,28 @@ Picture a founding engineer at a research-panel company. They have just shipped 
 
 Six months later: an EU regulator requests a data audit after a panelist complaint. The company can produce the privacy policy but not a Record of Processing Activities. They cannot demonstrate what lawful basis was used for this specific processing activity. They cannot show that EU participant data stayed within the EU, because the analytics warehouse is in us-east-1. The DPA opens an inquiry.
 
+```mermaid
+sequenceDiagram
+    participant Eng as Engineering
+    participant Sys as Data systems
+    participant Panelist as Panelist
+    participant Reg as EU regulator
+    participant DPA as Data Protection Authority
+
+    Eng->>Sys: Ship streaming-hours feature, no compliance review
+    Note over Sys: Data flows to US-based analytics warehouse
+    Note over Eng,DPA: Six months later
+    Panelist->>Reg: Files complaint
+    Reg->>Eng: Requests data audit
+    Eng-->>Reg: Can produce privacy policy
+    Eng-->>Reg: Cannot produce Record of Processing Activities
+    Eng-->>Reg: Cannot show lawful basis used
+    Eng-->>Reg: Cannot show EU data stayed in EU
+    Reg->>DPA: Escalates findings
+    DPA->>Eng: Opens inquiry
+```
+*The gap wasn't a legal mistake, it was months of missing engineering artifacts surfacing all at once.*
+
 Nothing in this scenario required Legal to make a mistake. Legal reviewed what they were handed. The mistake was structural: the engineering team assumed compliance was Legal's problem to solve, not a set of technical requirements that shapes the architecture.
 
 ---
@@ -78,6 +100,26 @@ Does any new integration receive personal data? If yes: is there a signed DPA? I
 
 **Step 7: Flag for DPIA if high-risk.**
 Is this large-scale processing of sensitive data? Systematic monitoring? Profiling with significant effects? If yes, a DPIA is required before launch.
+
+```mermaid
+flowchart TD
+    S1["Step 1: Identify personal data"] --> S2{"Step 2: Which frameworks apply?"}
+    S2 -->|"EU users"| GDPR["GDPR"]
+    S2 -->|"CA users + threshold"| CCPA["CCPA/CPRA"]
+    S2 -->|"Under-13 possible"| COPPA["COPPA"]
+    GDPR --> S3{"Step 3: Lawful basis known?<br/>(GDPR only)"}
+    CCPA --> S4["Step 4: Define retention period"]
+    COPPA --> S4
+    S3 -->|"No"| Escalate["Escalate before building"]
+    S3 -->|"Yes"| S4
+    S4 --> S5["Step 5: Design deletion path"]
+    S5 --> S6["Step 6: Check third-party recipients"]
+    S6 --> S7{"Step 7: High-risk processing?"}
+    S7 -->|"Yes"| DPIA["DPIA required before launch"]
+    S7 -->|"No"| Ship["Ready to ship"]
+    DPIA --> Ship
+```
+*The checklist isn't purely linear, an unknown lawful basis or a high-risk use case forces a stop before shipping.*
 
 ---
 

@@ -36,6 +36,20 @@ HTTPS is not one item on the checklist; it is the floor the rest of the checklis
 
 The reason this rung sits early and demands respect is that HSTS is one of the few header decisions that is genuinely hard to reverse. A long `max-age` is a promise the browser keeps even if you later misconfigure a subdomain that cannot serve HTTPS — you have effectively taken it offline for returning visitors until the timer expires, and `preload` removal is slow. So the skill is not "turn it on" but "ramp it deliberately": start with a short max-age, confirm every host and subdomain serves clean HTTPS with no mixed content, then lengthen, then consider `includeSubDomains`, then preload. You must also understand the one gap HSTS cannot close on its own — the very first visit before any HSTS header has been seen — which is exactly what the preload list exists to cover.
 
+```mermaid
+sequenceDiagram
+    participant U as User's Browser
+    participant A as Attacker on the network
+    participant S as example.com
+
+    U->>A: GET example.com over plain HTTP
+    A->>S: forwards the request
+    S-->>A: 302 redirect to HTTPS
+    A-->>U: suppresses the redirect, returns plaintext page
+    Note over U,A: User never reaches HTTPS, attacker reads and rewrites everything
+```
+*SSL stripping keeps the user on plaintext by intercepting the redirect before it arrives.*
+
 **Handle:** Write a staged HSTS rollout plan for one real site: the initial short `max-age`, the checks you would run before lengthening it (every subdomain on HTTPS, no mixed content), the conditions for adding `includeSubDomains`, and the decision on `preload` with its rollback cost noted. State in one sentence the first-visit gap and how preload addresses it.
 
 ---
@@ -48,6 +62,21 @@ Clickjacking weaponizes the fact that one page can embed another in an iframe. T
 
 The judgment here is per-page, not global. Most application pages, especially anything that performs a state-changing action — login, payment, settings, OAuth consent — should not be frameable by foreign origins at all. But some pages are *meant* to be embedded (a widget, an intentional partner integration), and blanket `DENY` would break them, so you choose `frame-ancestors` with a specific allow-list instead. You also need to know how the two controls interact when both are sent and why `frame-ancestors` is the one to standardize on going forward, while keeping `X-Frame-Options` only as needed for older clients. This rung is your first taste of a recurring theme: the right header value is a decision about *this* resource's intended use, derived from the same-origin model on rung 2.
 
+```mermaid
+sequenceDiagram
+    participant V as Victim's Browser
+    participant AT as Attacker's Page
+    participant RS as Your Real Page (framed)
+
+    AT->>RS: loads your page in an invisible iframe
+    AT->>V: shows decoy content stacked on top
+    V->>AT: clicks what looks like a harmless button
+    AT->>RS: the click actually lands on your framed control
+    RS-->>V: action executes using the victim's real session
+    Note over V,RS: The victim's own genuine click is hijacked, nothing is injected
+```
+*The user's click is real; only its target was hidden from them.*
+
 **Handle:** For one application, list its pages into "must never be framed by others," "frameable only by us," and "intentionally embeddable by named partners." Write the exact `frame-ancestors` (and, where you would still include it, `X-Frame-Options`) value for each bucket, and note one state-changing page where clickjacking would be most damaging and why.
 
 ---
@@ -59,6 +88,22 @@ The judgment here is per-page, not global. Most application pages, especially an
 CORS — Cross-Origin Resource Sharing — is the most misunderstood item on the ladder because developers meet it as an error to silence rather than a wall to manage. The same-origin policy already blocks cross-origin reads by default; CORS is the mechanism by which *your server* chooses to grant a specific other origin permission to read your responses. You are not adding security when you add CORS headers — you are spending security, deliberately, in exchange for a needed cross-origin capability. The browser mediates this through response headers: `Access-Control-Allow-Origin` names who may read, `Access-Control-Allow-Credentials` says whether cookies/auth may ride along, and `-Allow-Methods` / `-Allow-Headers` / `-Max-Age` govern the rest. For requests that are not "simple," the browser first sends a *preflight* — an `OPTIONS` request carrying `Access-Control-Request-Method` and `-Headers` — and only proceeds if the server's response permits it.
 
 The catastrophe to internalize lives in one line. A lazy implementation reads the incoming `Origin` header and reflects it straight back into `Access-Control-Allow-Origin`, often while also sending `Access-Control-Allow-Credentials: true`. That combination tells every browser that *any* website may make credentialed requests to your API and read the authenticated responses — turning a logged-in user's visit to a malicious page into silent exfiltration of their private data. The specification forbids the wildcard `*` together with credentials precisely to make this harder, which is why attackers rely on reflection instead. The correct posture is an explicit allow-list: compare the request's `Origin` against a known set of permitted origins, echo back only an exact match, and send credentials only to origins that genuinely need them. Reflecting blindly, allowing `null`, or sloppy substring matching (`example.com.evil.com` passing a naive check) are the recurring failure modes.
+
+```mermaid
+sequenceDiagram
+    participant B as Browser
+    participant API as Your API
+
+    B->>API: OPTIONS preflight, Origin plus requested method/headers
+    API-->>B: Access-Control-Allow-Origin, -Methods, -Headers
+    alt origin matches the allow-list
+        B->>API: actual request, cookies attached if credentialed
+        API-->>B: response, plus matching Access-Control-Allow-Origin
+    else origin not permitted
+        B--xB: browser blocks the response, script never sees it
+    end
+```
+*The preflight only asks permission — a server that reflects any Origin grants it to everyone.*
 
 **Handle:** Take one API that real browsers call cross-origin and write its CORS policy: the explicit allow-list of permitted origins, whether credentials are needed and why, the allowed methods and headers, and the exact validation logic (exact-match against the list, never reflect-all). Then write the one-line misconfiguration that would exfiltrate data and explain in two sentences precisely how an attacker would abuse it.
 
@@ -83,6 +128,17 @@ Setting `SameSite` is one move in a larger cookie policy you assemble as a unit.
 Content-Security-Policy is the most powerful header here and the one most often deployed uselessly. Its job is to reduce the blast radius of XSS: even if an attacker injects markup, CSP can instruct the browser to refuse to execute scripts that did not come from approved sources, so an injection that would have run arbitrary code instead does nothing. You build a CSP from *source-list directives* that each govern a resource type — `script-src`, `style-src`, `img-src`, `connect-src` (where the page may send XHR/fetch/WebSocket), `frame-ancestors` (from rung 4), `base-uri`, `form-action` — with `default-src` as the fallback. The two values that quietly defeat the entire purpose are `'unsafe-inline'` (which re-permits exactly the inline injected script CSP exists to stop) and `'unsafe-eval'`. A policy stuffed with these is security theater. The modern way to keep *legitimate* inline script without the unsafe escape hatch is a per-response **nonce** (a random token on each allowed `<script>` matched by the policy) or a **hash** of the script's contents; `strict-dynamic` then lets trusted scripts load further scripts without enumerating every host.
 
 Engineering a real CSP is therefore a rollout discipline, not a one-liner. You begin in `Content-Security-Policy-Report-Only` mode with a `report-to`/reporting endpoint: the browser enforces nothing but tells you every resource the policy *would* have blocked, so you discover the real shape of your application — every inline handler, every third-party widget, every analytics beacon — without breaking production. You tighten iteratively, replacing `'unsafe-inline'` with nonces, narrowing source lists from broad to specific, until you can flip to enforcing mode with confidence. Throughout, you hold the discipline that CSP is the *second* layer: the primary fix for XSS is correct contextual output encoding, and CSP is what limits the damage when encoding fails. The expert can read someone else's CSP and state precisely what it stops, what it merely appears to stop, and what it ignores entirely.
+
+```mermaid
+flowchart TD
+    A[Deploy Content-Security-Policy-Report-Only] --> B[Collect violation reports]
+    B --> C{"Violations from real app code?<br/>(inline handlers, third-party widgets)"}
+    C -->|Yes| D["Add nonces or hashes, narrow source lists"]
+    D --> B
+    C -->|No, only genuine attacks blocked| E["Flip to enforcing Content-Security-Policy"]
+    E --> F[Keep monitoring for regressions]
+```
+*Report-only mode lets you discover your application's real shape before anything can break.*
 
 **Handle:** Author a starting CSP for one real page and document each directive's purpose, then write the report-only rollout plan: the reporting endpoint, what you would watch for, and the steps to replace any `'unsafe-inline'` with nonces and narrow each source list before enforcing. Finish by reviewing one existing CSP (yours or a public one) and listing what it does and does not actually prevent.
 

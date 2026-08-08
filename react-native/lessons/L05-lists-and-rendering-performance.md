@@ -23,6 +23,20 @@ Render economy means being miserly about two things: how many items exist in the
 
 React Native runs JavaScript on a dedicated JS thread. The UI is drawn on a separate native UI thread. Communication between them has historically gone through a serialized bridge (and increasingly through JSI/Fabric in the new architecture — covered in L08). The crucial implication: if you block the JS thread with heavy computation during a scroll gesture, the UI thread cannot receive new layout instructions in time, frames get dropped, and the scroll feels janky. Virtualization reduces JS-thread work per scroll event by limiting how many items it needs to diff and commit.
 
+```mermaid
+sequenceDiagram
+    participant JS as JS Thread
+    participant Bridge as Bridge / JSI
+    participant UI as UI Thread
+    JS->>Bridge: Layout instructions
+    Bridge->>UI: Apply updates
+    UI-->>JS: Render committed
+    Note over JS: Heavy computation blocks the JS thread
+    JS--xBridge: Layout instructions delayed
+    Note over UI: No new instructions arrive in time, frame dropped
+```
+*A blocked JS thread starves the UI thread of layout updates, so frames drop mid-scroll.*
+
 ### FlatList and its recycling window
 
 `FlatList` is a wrapper around `VirtualizedList`, which in turn wraps `ScrollView` with an internal windowing mechanism. It maintains:
@@ -33,6 +47,15 @@ React Native runs JavaScript on a dedicated JS thread. The UI is drawn on a sepa
 - **max render per batch** (`maxToRenderPerBatch`): how many items are added to the render window per scroll batch update.
 
 Items that scroll out of the render window are unmounted (their native views destroyed) and their slots become available for new items scrolling into view. This is the recycling — not view reuse in the Android RecyclerView sense (RN does not reuse native view instances), but React element creation is much cheaper than the initial native view creation, so it still wins.
+
+```mermaid
+flowchart TD
+    Scroll["User scrolls down"] --> Exit["Item leaves render window<br/>native view unmounted"]
+    Scroll --> Enter["New item enters render window<br/>React element created"]
+    Exit --> Freed["Slot freed"]
+    Enter --> Mounted["Item now visible on screen"]
+```
+*The render window slides with scroll position — items exiting it are unmounted, items entering it are freshly mounted.*
 
 ### Keys and reconciliation
 
@@ -61,6 +84,15 @@ Every render pass creates new heap allocations for inline arrow functions and ob
 ```
 
 The outer arrow function is new on every render. Inside it, the `() => handlePress(item.id)` is also new on every item render. If `ItemCard` is wrapped in `React.memo`, it still re-renders because `onPress` is a new reference every time.
+
+```mermaid
+flowchart TD
+    Render["Parent component re-renders"] --> NewFn["Inline renderItem creates<br/>a new onPress function reference"]
+    NewFn --> Check{"React.memo shallow-compares<br/>the onPress prop"}
+    Check -->|"Same reference"| Skip["Skip re-render"]
+    Check -->|"New reference"| Rerender["ItemCard re-renders<br/>even though item data is unchanged"]
+```
+*A memoized component still re-renders if a prop's reference changes, even when the underlying value didn't.*
 
 ```jsx
 // Also bad — inline style object

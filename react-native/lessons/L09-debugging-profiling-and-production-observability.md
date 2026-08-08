@@ -38,6 +38,24 @@ When you run your app in development, Metro (the bundler) serves your JS as an u
 
 In production, the bundle is minified and the source maps are typically not shipped inside the app — they're kept separately and uploaded to your crash reporting service. This is the core of production observability: the app sends a minified stack trace, the reporting service re-symbolizes it using the uploaded source map, and you see the original code location.
 
+```mermaid
+sequenceDiagram
+    participant Build as Build pipeline
+    participant App
+    participant User
+    participant Reporter as Crash reporting service
+
+    Build->>Reporter: Upload source map for release 47
+    Build->>App: Ship minified bundle, release 47
+    App->>User: Runs on device
+    User->>App: Triggers a crash
+    App->>Reporter: Send minified stack trace, tagged release 47
+    Reporter->>Reporter: Re-symbolize using the uploaded source map
+    Reporter-->>Build: Readable stack trace with original file/line
+```
+
+*The bundle sent to the device and the source map sent to the reporting service travel separately, and are reunited by the release tag.*
+
 ### Native crash reporting vs. JS error reporting
 
 There are two fundamentally different kinds of failures:
@@ -69,6 +87,17 @@ If it's a crash: follow the exact steps from the report or the crash log. If it'
 
 **Step 2: Classify the problem.**
 Ask: does the app crash (process termination) or stutter/hang (performance)? For crashes, ask: does it crash in JS (you see a red screen in dev) or natively (the app silently terminates)? Classification dictates your next tool.
+
+```mermaid
+flowchart TD
+    A["Bug report"] --> B{"Does the process terminate?"}
+    B -- "No, stutter/hang" --> C["Performance issue<br/>go to Phase 3 or 4"]
+    B -- "Yes, crash" --> D{"Red screen in dev?"}
+    D -- "Yes" --> E["JS exception<br/>go to Phase 2"]
+    D -- "No, silent termination" --> F["Native crash<br/>go to Phase 4"]
+```
+
+*Classification is the fork in the road: it decides which instrument you reach for next.*
 
 **Step 3: Add temporary logging.**
 In JS, `console.log` output appears in the Metro terminal and in the connected debugger console. For events with timing, use `console.time('label')` / `console.timeEnd('label')`. Don't over-log in production (it costs CPU and memory) — but in development, logs are your cheapest instrument.
@@ -142,6 +171,19 @@ class ErrorBoundary extends React.Component<Props, State> {
 
 **Step 8: Enable the Performance Monitor.**
 From the dev menu, enable "Show Perf Monitor." You'll see two numbers: JS FPS and UI FPS. A healthy app holds both near 60 (or the device's refresh rate). If JS FPS is low and UI FPS is high, the bottleneck is your JavaScript. If both are low, the native render pipeline is struggling.
+
+```mermaid
+flowchart TD
+    A["Read Perf Monitor"] --> B{"JS FPS"}
+    B -- "~60, healthy" --> C{"UI FPS"}
+    B -- "Low" --> D{"UI FPS"}
+    C -- "~60, healthy" --> E["No bottleneck"]
+    C -- "Low" --> F["UI thread jank<br/>native render pipeline struggling"]
+    D -- "High" --> G["JS thread is the bottleneck"]
+    D -- "Low" --> F
+```
+
+*Both numbers together tell you which thread to profile — a single low reading is ambiguous on its own.*
 
 **Step 9: Profile with the JS thread sampler.**
 In the dev menu, select "Start Profiling" (Hermes profiler). Perform the slow action. Stop profiling. The resulting profile can be loaded in Chrome DevTools (navigate to `chrome://inspect` and load the `.cpuprofile` file) or in the Flipper Hermes Debugger plugin. Look for:

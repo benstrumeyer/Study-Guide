@@ -34,6 +34,21 @@ Reflected XSS feels lower-impact than stored, but it is still serious. A single 
 
 The server's HTML is the payload's round-trip vehicle: it goes in as input, it comes back out as markup. If you are looking at reflected XSS in a code review, you are looking for paths where request data is interpolated directly into a response template without encoding.
 
+```mermaid
+sequenceDiagram
+    actor Attacker
+    actor Victim
+    participant Server
+
+    Attacker->>Victim: Sends crafted link with payload in the URL
+    Victim->>Server: GET /search?q=<payload>
+    Server-->>Victim: HTML response, payload echoed unencoded
+    Note over Victim: Browser parses response, executes payload
+    Victim->>Attacker: Cookie or session data exfiltrated
+```
+
+*The payload never leaves the request, so it exists only for as long as it takes the victim to click.*
+
 #### Stored XSS
 
 The higher-impact face. The payload is submitted once and persisted — in a database, a file, a log, a comment thread, a profile field, a ticket description. Later, whenever any user views the page that renders the stored content, the payload fires in that user's browser session.
@@ -44,6 +59,29 @@ Stored XSS is also harder to detect because the injection point and the executio
 
 When you are hunting stored XSS, the question is: every value that was written by a user at some point in the past and is now being rendered into HTML — is it being encoded?
 
+```mermaid
+sequenceDiagram
+    actor Attacker
+    participant Server
+    participant DB
+    actor Victim1
+    actor Victim2
+
+    Attacker->>Server: Submit comment containing payload
+    Server->>DB: Store comment as-is
+    Note over Attacker,DB: Attacker is done, no further action needed
+
+    Victim1->>Server: View page, sometime later
+    Server->>DB: Read stored comment
+    Server-->>Victim1: HTML with payload, executes in browser
+
+    Victim2->>Server: View same page, even later
+    Server->>DB: Read stored comment
+    Server-->>Victim2: HTML with payload, executes again
+```
+
+*The injection point and the execution point are separated in time, which is why write-path-only reviews miss it.*
+
 #### DOM-based XSS
 
 The third face is the most frequently missed, and it is categorically different from the other two because **the server's HTML is never involved**. The payload never touches the server-side template engine. It is not in the HTTP response body at generation time — at least not as executable content.
@@ -53,6 +91,22 @@ Instead, the attack unfolds entirely in the browser. Client-side JavaScript read
 Because a server-side security scan sees only the HTML template, and the HTML template is clean, DOM XSS is invisible to those tools. You have to trace JavaScript data flow — not HTTP request/response flow — to find it.
 
 A concrete scenario: a page has a "welcome back" banner that reads your name from `location.hash` (perhaps set by a single-page app router) and writes it with `document.getElementById('name').innerHTML = location.hash.slice(1)`. The server sends identical HTML to every user. There is no injection point in the template. But a link to `https://example.com/dashboard#<img src=x onerror=alert(1)>` executes script in the victim's browser the moment they load it, using nothing but the page's own JavaScript against them.
+
+```mermaid
+sequenceDiagram
+    actor Attacker
+    actor Victim
+    participant Server
+
+    Attacker->>Victim: Sends link with payload in the URL fragment
+    Victim->>Server: GET /dashboard, fragment is never sent to the server
+    Server-->>Victim: Clean HTML, no payload present anywhere
+    Note over Victim: Page JS reads location.hash, the source
+    Note over Victim: Page JS writes it to innerHTML, the sink
+    Note over Victim: Payload executes, server never saw it
+```
+
+*The server's response is identical for every visitor, so a template-only review finds nothing.*
 
 ### Sources and sinks
 

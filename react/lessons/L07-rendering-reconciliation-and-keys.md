@@ -36,6 +36,20 @@ React's work happens in two distinct phases, and conflating them causes a lot of
 
 This is why the rule "don't produce side effects in the render body" exists: the render phase may run more than once for a single committed output. React 18's Strict Mode intentionally double-invokes component functions in development to surface violations of this assumption.
 
+```mermaid
+flowchart TD
+    A["State, props, or context changes"] --> B["Render phase<br/>(pure, interruptible)"]
+    B --> C["Call component functions again"]
+    C --> D["Build new element tree"]
+    D --> E["Diff against previous tree"]
+    E --> F["Commit phase<br/>(cannot be interrupted)"]
+    F --> G["Apply DOM mutations"]
+    G --> H["Run useLayoutEffect synchronously"]
+    H --> I["Browser paints"]
+    I --> J["Schedule useEffect callbacks"]
+```
+*No DOM is touched until the commit phase begins.*
+
 ### Reconciliation: The Diffing Rules
 
 When React diffs the previous element tree against the new one, it uses a small set of heuristics that trade theoretical completeness for practical speed. Understanding these rules is the key to predicting behavior.
@@ -53,6 +67,18 @@ When React encounters a list of children with no `key` prop, it identifies each 
 
 **Rule 4: Keys give items stable identity.**
 When you supply a `key` prop, React uses it instead of position to match elements across renders. `<li key="alice">` in the new tree is the same element as `<li key="alice">` in the previous tree, regardless of where it moved in the array. React can now correctly track that Alice's row moved to a new position rather than that "position 3 changed content." The DOM node follows the identity, so uncontrolled state stays with the right item.
+
+```mermaid
+flowchart TD
+    A["Same position in previous vs new tree"] --> B{"Same element type?"}
+    B -- No --> C["Destroy old, mount new<br/>(all state lost)"]
+    B -- Yes --> D{"Has a key prop?"}
+    D -- No --> E["Match by index<br/>(index-key bug risk)"]
+    D -- Yes --> F["Match by key<br/>(stable identity)"]
+    F --> G["Update in place, state survives"]
+    E --> H["Update in place by position,<br/>state may attach to wrong item"]
+```
+*Type and key together decide whether React reuses a DOM node or throws it away.*
 
 ### Why Children Re-render When Parents Do
 
@@ -149,6 +175,14 @@ The React Compiler is a build-time Babel/SWC plugin that analyzes your component
 **What it does:** The Compiler proves, statically, which values in your component change between renders and which do not. It then emits code that caches those stable values, exactly as if you had manually written `useCallback` and `useMemo` throughout. You do not need to annotate your code or change your programming model.
 
 **What it does not do:** It does not fix genuinely incorrect code. If your component violates the Rules of Hooks, reads mutable refs during render, or mutates state directly, the Compiler will either refuse to optimize that file or produce incorrect output. The Compiler opts specific components out of optimization when it cannot prove safety. You can inspect which components were optimized in the React DevTools.
+
+```mermaid
+flowchart TD
+    A["Build-time: Compiler analyzes component"] --> B{"Follows Rules of React?<br/>(pure render, stable hook order, immutable state)"}
+    B -- Yes --> C["Insert memoization automatically<br/>(memo / useMemo / useCallback equivalent)"]
+    B -- No --> D["Opt component out of optimization<br/>(or produce incorrect output)"]
+```
+*The Compiler's silence on a component is itself a signal something violates the Rules of React.*
 
 **Prerequisites:** Your code must follow the Rules of React (immutable state, pure render functions, stable hook call order). The Compiler enforces these rules more strictly than the runtime — code that "worked" in production despite violations may fail Compiler analysis.
 

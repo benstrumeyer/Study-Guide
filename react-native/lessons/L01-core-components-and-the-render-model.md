@@ -36,6 +36,24 @@ When your React Native app renders, a few things happen in sequence:
 
 The result: a React Native app is, at the OS level, a real native app. Its scrolling is native scrolling. Its text rendering is native text rendering. Its images are decoded and displayed by the platform's own image pipeline. The user cannot tell the difference because there is no difference — they are looking at the same UIKit and Android widgets used in every other app on their device.
 
+```mermaid
+sequenceDiagram
+    participant JS as JavaScript Thread
+    participant Bridge as Bridge / JSI
+    participant Native as Native Thread
+    participant OS as Platform Renderer
+
+    JS->>JS: Run components, build virtual tree
+    JS->>JS: Diff new tree vs previous tree
+    JS->>Bridge: Send list of changes
+    Bridge->>Native: Deliver instructions
+    Native->>Native: Create, update, or destroy native views
+    Native->>OS: Hand off updated view tree
+    OS->>OS: Composite views into pixels
+```
+
+*Only the diff crosses the bridge — the native side never re-derives the whole tree from scratch.*
+
 ### The render loop
 
 A React Native component is a function that maps props and state to a description of UI. That is the entire contract:
@@ -48,9 +66,28 @@ Every time props change (parent re-renders and passes new values) or state chang
 
 This is called the **render loop**: describe → diff → patch → repeat. You never manually update a view. You update state, and the framework figures out what needs to change in the native view tree.
 
+```mermaid
+flowchart LR
+    A["Describe<br/>(props/state to UI description)"] --> B["Diff<br/>(compare to previous tree)"]
+    B --> C["Patch<br/>(send only the changes to native)"]
+    C --> A
+```
+
+*The loop has no exit — every state change re-enters at "Describe."*
+
 ### Why every visible thing must live in the component tree
 
 On the web, you can theoretically manipulate the DOM directly with `document.getElementById`. In React Native, there is no equivalent escape hatch for most purposes — the native view tree is owned and managed by the framework. If a view isn't described by a component in your tree, it doesn't exist. If you stop describing it (by conditionally omitting it), it gets destroyed. The component tree is the single source of truth for everything the user can see.
+
+```mermaid
+stateDiagram-v2
+    [*] --> Described: JSX includes the component
+    Described --> Rendered: native view created
+    Rendered --> Destroyed: component omitted from tree
+    Destroyed --> [*]
+```
+
+*There is no third state — a view is either described and present, or gone.*
 
 ### The core component catalog
 

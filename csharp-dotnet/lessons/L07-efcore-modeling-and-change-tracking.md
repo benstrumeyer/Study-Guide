@@ -41,6 +41,19 @@ Every tracked entity has a state:
 
 You can read any entity's state with `context.Entry(entity).State`. You can also set it explicitly, which is an escape hatch — but in normal coding you rarely need to.
 
+```mermaid
+stateDiagram-v2
+    [*] --> Detached
+    Detached --> Unchanged: query loads entity
+    Detached --> Added: ctx.Add(entity)
+    Unchanged --> Modified: property changed<br/>(detected at SaveChanges)
+    Added --> Unchanged: SaveChanges<br/>(INSERT emitted)
+    Modified --> Unchanged: SaveChanges<br/>(UPDATE emitted)
+    Unchanged --> Deleted: ctx.Remove(entity)
+    Deleted --> Detached: SaveChanges<br/>(DELETE emitted)
+```
+*Every tracked entity sits in exactly one state; `SaveChanges` is what moves it and emits the matching SQL.*
+
 ### How tracking actually detects changes
 
 When you query through EF Core (e.g., `context.Orders.FirstAsync()`), it:
@@ -50,6 +63,29 @@ When you query through EF Core (e.g., `context.Orders.FirstAsync()`), it:
 3. Returns the live object to you.
 
 When you call `SaveChanges()`, EF Core calls `DetectChanges()` internally. This walks every tracked entity, compares current property values against the snapshot, and flips the state from `Unchanged` to `Modified` if anything differs. Because this diff happens at save time, not assignment time, you can do as many assignments as you like between load and save and EF Core still only emits one `UPDATE`.
+
+```mermaid
+sequenceDiagram
+    participant App as Your code
+    participant Ctx as DbContext
+    participant Tracker as Change tracker
+    participant DB as Database
+
+    App->>Ctx: Authors.FirstAsync()
+    Ctx->>DB: SELECT
+    DB-->>Ctx: row
+    Ctx->>Tracker: register entity + snapshot
+    Ctx-->>App: entity (State = Unchanged)
+    App->>App: loaded.Bio = "new value"
+    Note over Tracker: State still Unchanged,<br/>no diff has run yet
+    App->>Ctx: SaveChangesAsync()
+    Ctx->>Tracker: DetectChanges()
+    Tracker->>Tracker: compare current vs snapshot
+    Tracker-->>Ctx: State = Modified
+    Ctx->>DB: UPDATE
+    Ctx->>Tracker: reset snapshot, State = Unchanged
+```
+*The diff happens at `SaveChanges` time, not at the moment of assignment.*
 
 > **Performance note**: `DetectChanges` is O(n) over tracked entities. If you load thousands of objects in a single context and never intend to save them, tell EF Core to skip tracking: `context.Orders.AsNoTracking().ToListAsync()`. Read-only queries are significantly faster with `AsNoTracking`.
 
@@ -83,6 +119,15 @@ await context.Entry(order).Collection(o => o.Lines).LoadAsync();
 Use this when you conditionally need related data and want to avoid the join when it's not needed.
 
 **Lazy loading** — navigations load automatically the moment you access them. Requires either proxies or a special interception setup. It is convenient but dangerous in a web context because it hides N+1 query bugs — each navigation access becomes a round-trip. This lesson does not use lazy loading; treat it as a feature to understand before enabling.
+
+```mermaid
+flowchart TD
+    Q{"Do you know upfront<br/>which relations you need?"}
+    Q -->|Yes| Eager["Eager loading<br/>.Include() / .ThenInclude()<br/>one round-trip"]
+    Q -->|No, only sometimes| Explicit["Explicit loading<br/>context.Entry(x).Collection(...).LoadAsync()<br/>load on demand"]
+    Q -->|"Neither<br/>(want it automatic)"| Lazy["Lazy loading<br/>loads on first access<br/>hides N+1 bugs, not used in this lesson"]
+```
+*Pick the loading strategy by how much you already know about what you'll need.*
 
 ### Migrations as schema evolution
 

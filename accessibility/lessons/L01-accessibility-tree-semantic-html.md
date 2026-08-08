@@ -34,6 +34,16 @@ Simultaneously, the browser builds a second tree: the **accessibility tree**, al
 
 The key insight is that these two trees can diverge. You can have beautiful, elaborate DOM markup that produces an empty or misleading accessibility tree. You can also have sparse, minimal DOM markup that produces a rich, navigable accessibility tree. What matters to assistive technology users is the second tree, not the first.
 
+```mermaid
+flowchart LR
+    H["HTML you write"] --> D["DOM tree<br/>(styling, JS)"]
+    H --> A["Accessibility tree<br/>(role, name, state)"]
+    A --> O["OS accessibility API"]
+    O --> T["Assistive technology"]
+```
+
+*One document, two parsed trees — only the accessibility tree reaches assistive technology.*
+
 The accessibility tree is not pixel-level. It does not know that your div is visually styled to look like a button. It does not know that your `font-size: 1.5rem; font-weight: 700` text looks like a heading. The tree is populated from **semantics** — the meaning encoded in the element types and their attributes.
 
 ### What Every AX Node Contains
@@ -114,6 +124,20 @@ Suppose you write `<div class="btn" onclick="submit()">Submit</div>` instead of 
 
 That is five to six additional steps — any one of which might have a bug — to reproduce what `<button>` provided with zero effort. More code. More maintenance surface. More opportunity for bugs. More testing required.
 
+```mermaid
+flowchart TD
+    Start["div.btn with onclick"] --> S1["Add role=button<br/>(still no keyboard focus)"]
+    S1 --> S2["Add tabindex=0"]
+    S2 --> S3["Add keydown listener<br/>for Enter and Space"]
+    S3 --> S4["Add aria-label or<br/>rely on text content"]
+    S4 --> S5["Add aria-disabled handling"]
+    S5 --> S6["Test across browsers<br/>and screen readers"]
+    S6 --> End["Parity with native button"]
+    Native["button type=submit"] -->|"role, name, keyboard,<br/>and states included"| End
+```
+
+*Six steps to rebuild by hand what one native element gives for free.*
+
 This is not a philosophical argument for "best practices." It is a concrete engineering cost argument. Div-soup costs more. It ships with more bugs. It is harder to maintain. And it still produces a worse experience for assistive technology users even when you do everything right, because the native behaviors are more deeply integrated than any JavaScript layer you can build.
 
 ### alt Text: Your First Concrete Text Alternative
@@ -162,6 +186,19 @@ When you reach for an HTML element, ask in this order:
 4. **Check the accessibility tree in DevTools.** Verify role, name, state. Fix what is wrong before moving to CSS or JavaScript.
 
 5. **Only reach for ARIA after exhausting native options.** If you are building a custom widget that has no native HTML equivalent — a date picker, a tree view, a combobox — then ARIA roles, states, and properties allow you to describe it to the accessibility tree. But ARIA adds description; it does not add behavior. You still need keyboard handling. This is the subject of Rung 5.
+
+```mermaid
+flowchart TD
+    Q1{"Native HTML element<br/>for this thing?"} -->|Yes| Q2["Use it"]
+    Q2 --> Q3{"Needs extra naming info?<br/>(alt, label, aria-label)"}
+    Q3 -->|Yes| Q4["Supply it"]
+    Q3 -->|No| Q5["Check AX tree in DevTools"]
+    Q4 --> Q5
+    Q1 -->|No native equivalent| Q6["Use ARIA to describe it,<br/>then add keyboard handling yourself"]
+    Q6 --> Q5
+```
+
+*Native elements first; ARIA only covers description, never the behavior you still owe it.*
 
 ---
 

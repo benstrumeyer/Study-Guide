@@ -54,6 +54,13 @@ These are points on a coupling/locality tradeoff:
 - **Global store** is the loosest — anything can read/write — which is powerful and dangerous (the global-state coupling trap). 
 The skill is matching the mechanism to how truly shared the state is, rather than defaulting to the most global option because it's convenient.
 
+```mermaid
+flowchart LR
+    A["Prop drilling<br/>(explicit, but threads data through components that don't use it)"] --> B["Context / DI<br/>(deep consumers read directly)"] --> C["Global store<br/>(anything can read or write)"]
+```
+
+*Locality is tightest on the left; coupling gets looser moving right.*
+
 ---
 
 ## The Workflow (copy this)
@@ -88,9 +95,33 @@ The artifact is a **boundary redraw** of a bloated component. Worked example: a 
 - **`<PostList posts>`** — *presentational.* Renders posts (including its own empty state for "no posts"); doesn't fetch.
 - **`<EditProfileForm user onSave onCancel>`** — *presentational + local state.* Owns *only* its own draft state (genuinely local, lives at the lowest owner — the form). Calls `onSave` with the result; doesn't know how saving works.
 
+```mermaid
+flowchart TD
+    A["UserDashboardContainer<br/>(owns state, fetches)"] --> B["DashboardLayout<br/>(structural slots)"]
+    B --> C["UserHeader<br/>(user, onEdit)"]
+    B --> D["PostList<br/>(posts)"]
+    B --> E["EditProfileForm<br/>(user, onSave, onCancel)"]
+```
+
+*The container owns state and fetching; every component below it just renders what it's given.*
+
 **The prop contracts now:** each leaf takes the minimal data it renders plus callbacks for actions. `<UserHeader>`'s contract is "give me a user and an onEdit; I show the header." That's a clean interface (SE Rung 5), testable with a fake user object and no mocks.
 
 **The control-flag prop that composition removed (the deliverable's key point):** the original had `<UserDashboard ... mode="edit" | "view" />` (or an internal `isEditing` flag) that switched the whole component between rendering the profile and rendering the edit form — a **control flag** (SE Rung 3 control coupling): callers/internals had to know the "edit mode" exists and the component branched on it. With composition, there's no `mode` flag at all: the container simply *composes a different child* — it renders `<UserHeader>` normally and, when editing, renders `<EditProfileForm>` into the same content slot. The "mode" became *which component you compose*, not a flag a mega-component interprets. The conditional moved from inside a god-component (hidden, coupled) to an explicit composition choice in the container (visible, decoupled), and each rendered piece stays cohesive and independently testable.
+
+```mermaid
+flowchart TD
+    subgraph Before["Before: control-flag prop"]
+        M["UserDashboard<br/>mode='edit' | 'view'"] -->|"mode=view"| V["renders profile"]
+        M -->|"mode=edit"| E["renders edit form"]
+    end
+    subgraph After["After: composition"]
+        Ctr["Container"] -->|"editing=false"| H["compose UserHeader"]
+        Ctr -->|"editing=true"| F["compose EditProfileForm"]
+    end
+```
+
+*The conditional moves from a hidden internal flag to a visible composition choice in the container.*
 
 **Result:** ~400 tangled lines become one thin container plus four pure, reusable, individually-testable presentational components — lower coupling, higher cohesion, changeable without fear. Pure SE-fundamentals Rung 3, realized in components.
 

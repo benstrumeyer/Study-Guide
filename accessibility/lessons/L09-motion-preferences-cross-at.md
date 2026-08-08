@@ -75,6 +75,17 @@ This matters when you are driving animation via JavaScript (GSAP, React Spring, 
 
 What counts as essential motion? A video game where the motion is the product is obviously essential. A loading progress bar that shows actual progress (not just spinning decoration) conveys information that is lost if you freeze it. An animation that demonstrates a physical process — how a joint replacement works, how to fold origami — may be load-bearing enough that you should instead provide a text/static-image alternative rather than suppressing the video. These are judgment calls. Document them.
 
+```mermaid
+flowchart TD
+    A[Animation in the interface] --> B{"Does removing it lose information?"}
+    B -->|No, purely decorative| C["Remove or tame under<br/>prefers-reduced-motion: reduce"]
+    B -->|Yes| D{"Can the info be shown via<br/>text, badge, or static image?"}
+    D -->|Yes| E["Provide non-motion alternative,<br/>then reduce/remove the motion"]
+    D -->|No, motion is the content| F["Treat as essential,<br/>keep motion, document why"]
+```
+
+*Whether an animation survives `prefers-reduced-motion: reduce` depends on whether its information can travel by another channel.*
+
 ### Other OS preferences: contrast, colors, transparency, text size
 
 `prefers-reduced-motion` gets the most attention but it is one of a family of media features that express user preferences set at the OS level.
@@ -99,6 +110,17 @@ Similarly, custom focus indicators built entirely from `outline: none` plus a co
 **`prefers-reduced-transparency`** is a media query for users who find translucent or "frosted glass" UI elements visually confusing. Semi-transparent overlays can make text behind them harder to read. When this preference is set, replace semi-transparent surfaces with opaque equivalents.
 
 **OS text size and browser zoom** interact differently than many developers assume, and conflating them creates problems. OS text scaling (set in system accessibility settings) typically adjusts `rem` values without changing the viewport width. Browser zoom (Ctrl/Cmd + plus) scales the entire page, including layout, and effectively narrows the viewport. Both must produce readable, usable interfaces.
+
+```mermaid
+flowchart TD
+    A["User asks for larger text"] --> B{"OS text scaling<br/>or browser zoom?"}
+    B -->|OS text scaling| C["rem values grow,<br/>viewport width unchanged"]
+    B -->|Browser zoom| D["Whole page scales,<br/>effective viewport narrows"]
+    C --> E["Layout mostly unaffected"]
+    D --> F["Fixed-width and absolute-position<br/>elements can overflow or clip"]
+```
+
+*The two preferences change different things, so a fix that survives OS text scaling can still fail at 400% browser zoom.*
 
 ### Zoom and reflow: the geometry of accessibility
 
@@ -154,6 +176,15 @@ Given all of this, how do you design for reliability across the matrix without t
 **Second: choose well-supported patterns over cutting-edge ones.** The WAI-ARIA Authoring Practices Guide (APG) publishes patterns; not all of them have equal AT support in practice. A disclosure widget (a `<button>` that toggles `aria-expanded` on a sibling region) is simpler and more broadly supported than a full `menubutton` pattern. For navigation that can be implemented as either, the disclosure approach degrades more gracefully. Choose boring, well-supported ARIA over exciting, spec-new ARIA when your user base is broad.
 
 **Third: treat newer ARIA features as progressive enhancement.** If you use a new ARIA property that only some AT handle well, ensure the interface is still operable without that property. The additional information it provides when supported is a bonus. The core function should not depend on it. This is graceful degradation applied to AT support.
+
+```mermaid
+flowchart TD
+    A["Widget relies on a new<br/>or less-supported ARIA property"] --> B{"Is core function still operable<br/>if AT ignores that property?"}
+    B -->|Yes| C["Ship it, property is a bonus<br/>on top of a working baseline"]
+    B -->|No| D["Simplify the pattern or add a<br/>fallback before shipping"]
+```
+
+*A new ARIA property is safe to ship only when the widget still works for whoever's AT doesn't recognize it.*
 
 **Fourth: test the pairings your users actually run.** If your analytics suggest most of your AT users are on Windows (which is common — a large share of JAWS and NVDA users are there), test more thoroughly on those pairings. If your product is a mobile consumer app, TalkBack and VoiceOver-iOS may deserve the most testing time. Testing two or three real pairings in real browsers reveals the cross-AT gaps that automated tools cannot find. One passing pairing proves nothing about the others.
 

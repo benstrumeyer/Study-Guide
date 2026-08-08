@@ -58,6 +58,19 @@ State 2: (resumed after ReadAsStringAsync completes) return content
 
 Each time an `await`ed operation completes, the runtime schedules a call back into `MoveNext()` at the next state. The local variables (`response`, `content`) live in fields on the state machine object, not on the stack, which is why they survive across the suspension.
 
+```mermaid
+stateDiagram-v2
+    [*] --> State0
+    State0: State 0 - call GetAsync, save awaiter, yield
+    State1: State 1 - resumed, call ReadAsStringAsync, save awaiter, yield
+    State2: State 2 - resumed, return content
+    State0 --> State1: GetAsync completes
+    State1 --> State2: ReadAsStringAsync completes
+    State2 --> [*]
+```
+
+*The state machine doesn't run top to bottom — it re-enters `MoveNext()` at a different state each time an awaited operation completes.*
+
 You never write this state machine. The `async` keyword on the method signature is the signal to the compiler to generate it.
 
 ### Awaiting and Continuations
@@ -68,6 +81,18 @@ An **awaiter** is what you get when you call `.GetAwaiter()` on a `Task`. It imp
 2. If it is not done, the compiler registers the rest of the method (`MoveNext()` from the next state) as an `OnCompleted` callback — the **continuation**.
 3. The method returns an incomplete `Task` to its caller.
 4. When the awaited operation finishes, the continuation fires.
+
+```mermaid
+flowchart TD
+    A["await task"] --> B{"IsCompleted?"}
+    B -->|"Yes"| C["Continue synchronously, no suspension"]
+    B -->|"No"| D["Register rest of method as OnCompleted continuation"]
+    D --> E["Return incomplete Task to caller"]
+    E --> F["Awaited operation finishes later"]
+    F --> G["Continuation fires"]
+```
+
+*Most of an `await`'s behavior hinges on one check: is the task already done, or does the method need to suspend and come back later?*
 
 The continuation runs on a captured **synchronization context** (if one exists) or a thread-pool thread (if not).
 
@@ -137,6 +162,22 @@ Here is exactly what happens:
 4. The continuation needs to marshal back to the **synchronization context** (the thread that is currently blocked).
 5. That thread is blocked waiting for the continuation.
 6. **Deadlock.** Neither side can proceed.
+
+```mermaid
+sequenceDiagram
+    participant T1 as Calling Thread (T1)
+    participant FPA as FetchPageAsync
+    participant HTTP as HTTP call
+
+    T1->>FPA: call FetchPageAsync(...).Result
+    FPA->>HTTP: await GetAsync(...)
+    T1->>T1: .Result blocks, waiting for the Task
+    HTTP-->>FPA: response arrives, continuation ready to run
+    FPA->>T1: continuation needs to marshal back to T1
+    Note over T1,FPA: T1 is blocked waiting for .Result, continuation can never run, deadlock
+```
+
+*T1 is both the thread the continuation needs and the thread stuck blocking on `.Result` — neither can move.*
 
 The async version avoids this entirely because `await` does not block the calling thread. It registers a continuation and returns. The calling thread is free. When the HTTP call completes, the continuation runs. No thread is holding a lock on the synchronization context.
 

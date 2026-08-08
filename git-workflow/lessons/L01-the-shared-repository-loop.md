@@ -66,6 +66,19 @@ hint: not have locally.
 
 This rejection is a safety feature. The remote is saying: "I have commits you don't have. Go get them, reconcile, and try again." It is not an error. It is exactly the right behavior. The fix is not to force-push — that would discard your colleague's commits. The fix is to fetch, integrate, and then push the combined result.
 
+```mermaid
+sequenceDiagram
+    participant Local as Your local main
+    participant Remote as origin/main
+
+    Note over Remote: A colleague already pushed
+    Local->>Remote: git push origin main
+    Remote-->>Local: rejected (non-fast-forward)
+    Note over Local: Your commit is not a descendant<br/>of the remote's current tip
+```
+
+*The remote refuses to advance because your history and its history have already diverged.*
+
 ### Ahead/behind/diverged: reading your position on the spectrum
 
 After you fetch, `git status` gives you a one-line summary of your relationship to the remote-tracking branch. Understanding this line tells you exactly what to do next.
@@ -79,6 +92,19 @@ After you fetch, `git status` gives you a one-line summary of your relationship 
 **"Your branch and 'origin/main' have diverged, and have M and N different commits each, respectively."** Both you and the remote have commits the other doesn't have. This is the full collision scenario. You must fetch (if you haven't), integrate the remote's commits into your history, and only then push. The push will succeed as a fast-forward of the newly merged or rebased result.
 
 Diverged is not a disaster. It is the normal, expected state when two people are working in the same repo. The workflow below walks you through it step by step.
+
+```mermaid
+flowchart TD
+    A["git fetch origin"] --> B["git status"]
+    B --> C{"Your branch is..."}
+    C -->|"up to date"| D["push freely"]
+    C -->|"ahead by N"| D
+    C -->|"behind by N"| E["integrate remote's commits<br/>(rebase or merge)"]
+    C -->|"diverged (M and N)"| E
+    E --> F["git push origin main"]
+```
+
+*Only two of the four positions let you push immediately, the other two require integrating first.*
 
 ---
 
@@ -155,6 +181,26 @@ This is the everyday loop. Follow it every time you're about to push.
 ## Produce the artifact
 
 Below is the two-clone collision walkthrough — a fenced command sequence you can run on any machine to see the whole scenario play out in your own terminal — followed by a cheat-sheet you can keep open while you work.
+
+```mermaid
+sequenceDiagram
+    participant Alice as Clone A (Alice)
+    participant Remote as origin
+    participant Bob as Clone B (Bob)
+
+    Alice->>Remote: push, Add Alice's notes
+    Remote-->>Bob: clone (has Alice's first commit)
+    Alice->>Remote: push, Expand Alice's notes
+    Bob->>Bob: commit, Add Bob's notes (no fetch)
+    Bob->>Remote: push origin main
+    Remote-->>Bob: rejected (non-fast-forward)
+    Bob->>Remote: fetch origin
+    Bob->>Bob: rebase origin/main
+    Bob->>Remote: push origin main
+    Remote-->>Bob: accepted (fast-forward)
+```
+
+*Bob's push fails because he never fetched Alice's second commit, fetching and rebasing puts him back on a fast-forward path.*
 
 ### Two-clone collision walkthrough
 

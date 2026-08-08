@@ -38,6 +38,18 @@ Rung 4 introduced state as the single source of truth, and Rung 6 separated clie
 
 Architectural discipline is assigning each piece of state to exactly one of these quadrants and not drifting across them.
 
+```mermaid
+flowchart TD
+    A["New piece of state"] --> B{"Is it a local copy<br/>of remote data?"}
+    B -- Yes --> SC["Server cache<br/>(React Query / SWR)"]
+    B -- No --> C{"Must it survive refresh<br/>and be shareable as a link?"}
+    C -- Yes --> URL["URL state"]
+    C -- No --> D{"Used by multiple<br/>unrelated components?"}
+    D -- Yes --> Shared["Shared client state<br/>(context or store)"]
+    D -- No --> Local["Local component state"]
+```
+*Each piece of state gets assigned to exactly one quadrant, not scattered across them.*
+
 ### Data-flow discipline at scale
 
 Rung 6's lesson was that the async truth living on the server is different from local UI truth. At scale, data-flow discipline extends to how that truth moves through the component tree.
@@ -63,6 +75,17 @@ These are the two failure modes at opposite ends of the same spectrum.
 **Prop drilling** — threading a piece of state through five layers of intermediaries that don't use it — couples those intermediaries to data they shouldn't know about, making every refactor cost more (Rung 7). The fix is lifting state to the right owner, using context for genuinely shared values, or restructuring the component tree so the consumer and the producer are closer.
 
 **Premature over-abstraction** — building a generic, configurable, twelve-prop system before you have two concrete use cases — produces the wrong abstraction. Abstractions extracted too early optimized for a set of variations that didn't turn out to be the real ones, and now you're locked into the wrong shape. The rule: duplicate once, extract on the third case, once the right boundary is visible. This is the frontend application of YAGNI, and it is especially important for component primitives in the design system: add to the system what has proven common, not what might someday be needed.
+
+```mermaid
+flowchart TD
+    Start["State needs to reach a distant component"] --> Q1{"Passing through layers<br/>that don't use it?"}
+    Q1 -- Yes --> PD["Prop drilling<br/>(couples intermediaries to data they don't need)"]
+    PD --> Fix1["Fix, lift state to the right owner<br/>or use context"]
+    Q1 -- No --> Q2{"Building a generic,<br/>configurable component<br/>before two real use cases exist?"}
+    Q2 -- Yes --> OA["Premature over-abstraction<br/>(wrong shape, locked in early)"]
+    OA --> Fix2["Fix, duplicate once,<br/>extract on the third case"]
+```
+*Two failure modes at opposite ends of the same spectrum, with different fixes.*
 
 ### Feature-based structure
 
@@ -121,6 +144,23 @@ The artifact is a **one-page frontend architecture sketch** for a non-trivial ap
 **Team-ownership seams:** Three product teams map to three feature directories: `features/catalog/` (search + PDP), `features/cart-checkout/`, `features/account/`. Shared infrastructure lives in `shared/` and `packages/ui/`. Inter-team dependencies go through documented interfaces — `catalog` exports a `<ProductCard>` that `cart` can use, but `cart` cannot import from `catalog`'s internals.
 
 **The conflict and reconciliation:** The cart's shared client state (item count for the badge) and the server-cache cart (the authoritative list of items) are related but distinct. Storing the full cart in context (to avoid a fetch in the nav for the badge) would merge server cache into shared client state — the quadrant violation from the state model. The reconciliation: the nav badge reads from the server-cache query directly (React Query makes this a lightweight subscriber, not a new fetch), so the count is always the server truth, and no context is needed. One decision, made explicitly, preventing a common drift.
+
+```mermaid
+sequenceDiagram
+    participant Nav as Nav badge
+    participant RQ as Server-cache query
+    participant Server
+    participant Cart as Cart page
+
+    Cart->>RQ: subscribe to cart query
+    Nav->>RQ: subscribe to same cart query
+    RQ->>Server: fetch cart, once
+    Server-->>RQ: cart items
+    RQ-->>Cart: cart data
+    RQ-->>Nav: cart data, same source
+    Note over Nav,Cart: Both read one server-cache subscription, no duplicate context needed
+```
+*Rejected option: mirror the cart into context for the badge, that would duplicate the server cache as shared client state.*
 
 ---
 

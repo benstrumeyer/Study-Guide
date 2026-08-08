@@ -59,6 +59,17 @@ Implementing a trap means listening to `keydown` on the dialog container, interc
 
 If you skip this step, focus is left somewhere undefined. Sometimes it drops to the body element, which means the user's position in the page is lost — they must start over from the top. For a screen reader user, this is the equivalent of someone hanging up the phone mid-conversation and making you call back from scratch.
 
+```mermaid
+stateDiagram-v2
+    [*] --> Closed
+    Closed --> Open: trigger activated<br/>save activeElement, focus moves in
+    Open --> Open: Tab / Shift+Tab, trapped inside dialog
+    Open --> Closed: Escape, Cancel, or Confirm<br/>focus returns to saved trigger
+    Closed --> [*]
+```
+
+*The four moments — open, trap, close, return — are the complete contract; skipping any one breaks it for someone.*
+
 ### Making the background inert
 
 Returning focus is necessary but not sufficient. While the dialog is open, a keyboard user who manages to Tab out of the trap (if you have a bug) should not be able to interact with the background. More importantly, a screen reader in browse/virtual mode can navigate the entire DOM without using Tab — by arrow keys, by headings, by landmarks. A focus trap doesn't stop that.
@@ -102,6 +113,15 @@ The screen reader is responsible for reading the change to `aria-activedescendan
 The trade-off: browser and screen reader support for `aria-activedescendant` is sometimes inconsistent. Some combinations do not reliably announce the newly active descendant. You are also responsible for managing the visible highlight entirely in CSS/JS, because DOM focus no longer drives it. If you implement `aria-activedescendant` without visually highlighting the active descendant, keyboard-only users get no feedback at all.
 
 The practical guidance: use roving tabindex as your default. Use `aria-activedescendant` for comboboxes and search inputs where the input itself must retain focus while a popup listbox of suggestions is navigated — that's the case where `aria-activedescendant` is genuinely the right tool.
+
+```mermaid
+flowchart TD
+    Q{"Must an input keep DOM focus<br/>while items are navigated?"}
+    Q -->|"No (tablist, menu, toolbar, tree)"| R["Roving tabindex<br/>DOM focus moves to each item"]
+    Q -->|"Yes (combobox, search suggestions)"| A["aria-activedescendant<br/>focus stays on the container"]
+```
+
+*Roving tabindex is the default; aria-activedescendant is reserved for the one case where focus can't leave the input.*
 
 ### State truthfulness
 
@@ -160,6 +180,22 @@ Menu keyboard contract from the APG:
 - **Tab** closes the menu and moves focus to the next element in the page tab order (the menu is a single tab stop).
 
 The trigger button has `aria-haspopup="menu"` — this tells AT there is a menu popup. `aria-expanded` tracks whether the menu is open. `aria-controls` links to the menu element (though `aria-controls` support in AT is inconsistent, it's still a good practice to include).
+
+```mermaid
+sequenceDiagram
+    participant U as User
+    participant B as Trigger button
+    participant M as Menu
+
+    U->>B: Enter or Space
+    B->>M: open, focus moves to first menuitem
+    U->>M: Down Arrow
+    M->>M: move focus to next menuitem
+    U->>M: Escape
+    M->>B: close, focus returns to trigger
+```
+
+*Whichever path closes the menu, focus lands back on the button that opened it.*
 
 The menu itself should not be in the DOM tab order while closed. Either remove it from the DOM, or use `hidden`/`display:none` when closed, so Tab does not reach it.
 

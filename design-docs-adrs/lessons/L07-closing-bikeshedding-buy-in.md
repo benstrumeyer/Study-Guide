@@ -37,6 +37,14 @@ A design doc that wants to close a contested decision does this in sequence:
 3. Present options as responses to those criteria, not as free-standing proposals.
 4. Record the decision and the reasoning that connects criteria to choice.
 
+```mermaid
+flowchart TD
+    A["State problem and constraints"] --> B["State decision criteria explicitly"]
+    B --> C["Present options as responses to criteria"]
+    C --> D["Record decision and the reasoning that connects criteria to choice"]
+```
+*Criteria come before options — the sequence is what keeps the argument on tradeoffs instead of taste.*
+
 Steps 1–2 are where most of the real work happens. Criteria are things like: "must be operationally manageable by a team of three with no specialized expertise," "must degrade gracefully rather than fail hard under load," "must be reversible within ninety days if the assumption about traffic turns out to be wrong." These are not the same as requirements (which are binary pass/fail constraints); they are the axes of the tradeoff evaluation. Explicitly writing them gives reviewers something to push back on before options appear — which is the right time to argue, because changing criteria later is much cheaper than re-evaluating options or, worse, relitigating after a decision.
 
 Once criteria exist in writing and have been tentatively accepted, the structure of the document carries normative weight. A reviewer who wants to object to the recommended option has to either (a) show that the option fails to satisfy a stated criterion, (b) argue that a criterion was misstated or weighted wrong, or (c) introduce a new criterion the author missed. All three are legitimate and productive. "I just don't like this approach" is still possible as a feeling, but it cannot do work in a written review unless it becomes one of those three.
@@ -48,6 +56,14 @@ Not every decision deserves the same weight of process. The right dial is revers
 A **two-way door** is a decision you can walk back without catastrophic cost. Choosing a feature flag name, picking the initial timeout value, selecting a logging format — these are two-way doors. You can open the door, realize you want to be back in the previous room, and return. The cost is bounded. For two-way doors, ceremony should be minimal: a short record, a quick async review, a fast call. Elaborate deliberation on a reversible decision wastes everyone's time and often produces worse outcomes by encouraging over-analysis.
 
 A **one-way door** is a decision where going back is expensive enough that you effectively can't. Migrating to a new database engine, retiring a public API, restructuring a core data model — these are one-way doors, or close to it. The cost-of-change curve has a step function in it: cheap before the door, very expensive after. For one-way doors, full deliberation earns its cost. You want the full criteria-before-options structure, multiple reviewers, explicit objection handling, and a durable record.
+
+```mermaid
+flowchart TD
+    Q{"Can this decision be reversed at reasonable cost?"}
+    Q -->|Yes| TW["Two-way door<br/>Short record, quick async review, fast call"]
+    Q -->|No| OW["One-way door<br/>Criteria-before-options, multiple reviewers,<br/>explicit objection handling, durable record"]
+```
+*The dial that decides how much ceremony a decision deserves.*
 
 The failure mode is applying equal ceremony to both types. A team that runs every minor config change through a full ADR process will burn out on documentation and start cutting corners on the decisions that actually warrant it. A team that treats every decision as a two-way door will eventually make an irreversible call too casually and live with the consequences.
 
@@ -82,6 +98,18 @@ There are two different things a reviewer can mean when they object to a recomme
 "This is wrong" means: there is a factual error, a missed constraint, a violated requirement, or an unresolved risk that will cause the approach to fail. This is a blocking objection that must be resolved before the decision closes. It's not a matter of weighing preferences — if the claim is accurate, the recommendation is invalid and must change.
 
 The distinction matters because the appropriate response is different. For disagreement, the author's job is to acknowledge the concern, explain the reasoning behind the weight they gave it, and either update the recommendation or document why they didn't. For a claim of wrongness, the author's job is to either correct the error or demonstrate it isn't an error — and if they can't do either, the decision should not close.
+
+```mermaid
+flowchart TD
+    O["Reviewer raises an objection"] --> T{"What kind of objection is it?"}
+    T -->|"I disagree - I'd weigh the tradeoffs differently"| Dis["Author acknowledges, weighs against criteria,<br/>updates recommendation or explains why not"]
+    T -->|"This is wrong - factual error, missed constraint, violated requirement"| Wr["Author corrects the error,<br/>or demonstrates it isn't an error"]
+    Dis --> LogD["Objection Log: Disagreement"]
+    Wr --> Fixed{"Resolved?"}
+    Fixed -->|Yes| LogB["Objection Log: Blocking - resolved"]
+    Fixed -->|No| Block["Decision does not close"]
+```
+*Disagreement is an input to weigh; wrongness is a blocker that must be resolved before the decision closes.*
 
 A good review culture preserves this distinction. It treats legitimate disagreement with respect without treating it as equivalent to a blocking issue. It takes claims of wrongness seriously without letting every expression of preference become a blocker. The doc is the right place to make this distinction visible: an objection log that records each raised concern and classifies it as "addressed by updating recommendation," "noted as disagreement — decision stands with added context," or "resolved as non-applicable" is doing real work.
 

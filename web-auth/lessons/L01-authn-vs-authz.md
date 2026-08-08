@@ -38,6 +38,21 @@ Authorization asks: *Is this authenticated entity permitted to perform this spec
 
 These two questions are completely separable, and in well-designed systems they are handled by separate layers of code. You authenticate once, early in the request lifecycle. You authorize on every action, potentially many times per request.
 
+```mermaid
+sequenceDiagram
+    participant U as Browser
+    participant S as Server
+    U->>S: Login with credential
+    S-->>U: Identity established (authn, once)
+    U->>S: Request action A
+    S->>S: Authorize action A
+    S-->>U: Response A
+    U->>S: Request action B
+    S->>S: Authorize action B
+    S-->>U: Response B
+```
+*Authentication runs once at ingress; authorization is re-checked fresh for every action.*
+
 **The cost of conflating them is high.** A system that checks permissions in a way that secretly re-checks identity will get confused in systematic ways. If a user is legitimately authenticated but has lost a particular permission, a conflated check might deny them in a way that looks like an authentication failure — forcing them to log in again rather than showing a clean "you don't have access to this" message. Worse, if you write authorization logic that assumes "if the user is logged in, they can do this," you have skipped authorization entirely and are relying on authentication as a proxy for permission. That is a privilege-escalation vulnerability waiting to happen: any authenticated user, regardless of role, gets access.
 
 The habit to build early: before writing any guard or check, ask yourself out loud — am I checking *who this is*, or am I checking *what they may do*? Name it. The naming forces clarity.
@@ -53,6 +68,13 @@ What kind of proof can you carry? A few options exist, and they form a spectrum 
 - **Re-send the credential every request.** Basic Authentication does this — the browser sends your username and password, encoded, on every single request. This works but is costly and risky: the credential is in flight constantly.
 - **Present a reference to server-held state.** After login, the server records a session, hands you an opaque ID, and you present that ID on every subsequent request. The server looks it up. This is the classic session cookie approach.
 - **Present a self-contained proof.** The server issues you a signed token that contains your identity claims. You present it on each request; the server verifies the signature without needing to look anything up. This is the JWT approach.
+
+```mermaid
+flowchart LR
+    A["Re-send credential<br/>every request"] --> B["Present a reference to<br/>server-held state (session)"]
+    B --> C["Present a self-contained<br/>signed proof (token)"]
+```
+*All three carry proof forward across stateless requests, trading exposure and cost differently.*
 
 All of these are answers to the same problem: making the amnesiac bouncer remember you. Rungs 2 through 5 dig into each of these in detail. For now, the important thing is understanding *why* the problem exists.
 
@@ -83,6 +105,16 @@ These three concepts form the vocabulary for the rest of the guide, so it is wor
 **Token**: A self-contained proof of identity or authorization, typically signed by the server. Unlike a session ID, a token carries claims directly — "this is user 42, with these roles, valid until this timestamp." The server does not need to look anything up; it just verifies the signature and reads the claims. Tokens are *stateless* from the server's perspective. The downside is that you cannot easily revoke a token that has not yet expired — there is no record to delete.
 
 The spectrum these form is: **one-time proof** (credential, used once at login) → **ongoing proof by reference** (session ID, requires server lookup) → **ongoing proof by value** (token, self-verifying). Each step along the spectrum trades server-side control for scalability. The right choice depends on your system's requirements — a theme rung 5 explores in depth.
+
+```mermaid
+flowchart TD
+    A["Ongoing proof needed"] --> B{"Server holds state?"}
+    B -->|"Yes - session ID"| C["Look up session record<br/>on every request"]
+    B -->|"No - token"| D["Verify signature locally,<br/>no lookup"]
+    C --> E["Easy to revoke immediately"]
+    D --> F["Cannot revoke before expiry"]
+```
+*The session/token choice is really a choice about where the state — and the revocation power — lives.*
 
 ---
 

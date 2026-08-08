@@ -38,6 +38,23 @@ Where it breaks down:
 
 **The LCP image hidden in CSS.** If your hero image is set as `background-image` in a stylesheet, the preload scanner sees only the CSS URL, not the image URL. The image URL is not discovered until the browser downloads the CSS, parses it, constructs the CSSOM, and queries it. That is potentially several hundred milliseconds of avoidable delay.
 
+```mermaid
+sequenceDiagram
+    participant Parser as HTML Parser
+    participant Scanner as Preload Scanner
+    participant CSS as CSSOM Builder
+    participant Net as Network
+
+    Parser->>Scanner: Begin parsing HTML
+    Scanner->>Net: Request stylesheet.css
+    Net-->>Scanner: stylesheet.css bytes
+    Scanner->>CSS: Parse CSS, build CSSOM
+    CSS->>CSS: Discover background-image url
+    CSS->>Net: Request hero.jpg, medium priority, late
+    Note over Scanner,Net: The preload scanner never saw hero.jpg,<br/>only the CSS file that references it
+```
+*The LCP image doesn't enter the queue until the CSSOM is built, hundreds of milliseconds after HTML parsing starts.*
+
 **A critical web font.** Fonts loaded via `@font-face` in an external stylesheet are not discovered until the CSSOM is built. Even a font that is immediately needed for above-the-fold text is invisible to the preload scanner until late, meaning the first contentful text may flash through FOUT or FOIT.
 
 **The LCP `<img>` competing with lower-priority resources.** An `<img>` is assigned medium-low priority. If you have three analytics tags and two non-critical scripts executing before the browser gets to the LCP image, those scripts (even deferred ones) and their dependent fetches can crowd out your hero.
@@ -98,6 +115,16 @@ Use `dns-prefetch` when:
 - The origin is a low-priority third party that just needs slightly warmer DNS.
 
 A practical pattern is to `preconnect` your top two origins (fonts, main analytics) and `dns-prefetch` everything else on your third-party inventory. This keeps the socket budget under control while still shaving DNS latency off every origin.
+
+```mermaid
+flowchart TD
+    A["Third-party origin on the page"] --> B{"Top 2-3 highest-confidence origins?<br/>(font CDN, main analytics)"}
+    B -->|"Yes"| C["preconnect<br/>DNS + TCP + TLS warmed"]
+    B -->|"No, unsure or low priority"| D{"Will this page definitely use it?"}
+    D -->|"Uncertain"| E["dns-prefetch<br/>DNS only, cheap"]
+    D -->|"Rarely or never"| F["Leave it alone"]
+```
+*Preconnect spends real socket and TLS budget, so it's reserved for the two or three origins you're sure about.*
 
 ### modulepreload: early-fetch for ES module graphs
 
@@ -183,6 +210,14 @@ If the LCP image is a `background-image` in CSS, add:
 <link rel="preload" as="image" href="/hero.jpg" crossorigin>
 ```
 If it is an `<img>` in the HTML that the preload scanner already sees, do not preload it — instead add `fetchpriority="high"` directly on the `<img>`.
+
+```mermaid
+flowchart TD
+    A["LCP element identified"] --> B{"Is it referenced in raw HTML?<br/>(img src, not CSS or script)"}
+    B -->|"No, discovered via CSS or script"| C["Add rel=preload<br/>with as= and crossorigin"]
+    B -->|"Yes, scanner already sees it"| D["Do not preload<br/>add fetchpriority=high instead"]
+```
+*Preloading a resource the scanner already found just adds a redundant queue entry; the fix there is priority, not discovery.*
 
 If there is a critical web font, add:
 ```html

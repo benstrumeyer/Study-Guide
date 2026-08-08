@@ -89,6 +89,14 @@ The most important: **`flexDirection` defaults to `column`**. Children stack ver
 </View>
 ```
 
+```mermaid
+flowchart TD
+    Root["Root View<br/>flex: 1"] --> Header["Header<br/>height: 56 (fixed)"]
+    Root --> Scroll["ScrollView<br/>flex: 1 (fills remaining space)"]
+    Root --> Footer["Bottom bar<br/>height: 80 (fixed)"]
+```
+*The fixed header and footer claim their own space; the scrollable middle gets whatever is left over.*
+
 **`justifyContent`** controls distribution along the main axis (vertical by default).
 **`alignItems`** controls alignment along the cross axis (horizontal by default).
 
@@ -194,6 +202,17 @@ When you receive a design and need to build a layout:
 6. **Test on two simulators at once.** Run the small phone (e.g., iPhone SE — a 4.7" form factor) and a tablet (e.g., iPad Pro) side by side. Any hardcoded pixel value that looks fine on one will usually break on the other.
 
 7. **Extract styles into `StyleSheet.create`.** Inline styles are fine for prototyping. Before committing, move them into a `StyleSheet` at the bottom of the file for validation and readability.
+
+```mermaid
+flowchart TD
+    A["1. Identify structural regions"] --> B["2. Sketch the box tree on paper"]
+    B --> C["3. Root View gets flex: 1"]
+    C --> D["4. Scrollable region gets flex: 1,<br/>not a fixed height"]
+    D --> E["5. Add SafeAreaView / insets<br/>at screen edges"]
+    E --> F["6. Test on small phone<br/>and tablet side by side"]
+    F --> G["7. Extract styles into<br/>StyleSheet.create"]
+```
+*Each step assumes the ones before it are already in place — skip the root's `flex: 1` and everything downstream breaks.*
 
 ---
 
@@ -450,6 +469,15 @@ scrollContent: {
 **Why it happens:** The bar has a fixed `height` that already accounts for the indicator, and then `paddingBottom: insets.bottom` is added on top.
 
 **Fix:** Decide on one mechanism. The cleaner approach is: use a design height for the visible content (e.g., 48pt for the button), add `paddingBottom: insets.bottom` to push the content up, and let the container's total height grow naturally.
+
+```mermaid
+flowchart TD
+    Start["Bottom bar needs to clear<br/>the home indicator"] --> Wrong["Fixed height already sized<br/>for the indicator, PLUS<br/>paddingBottom: insets.bottom"]
+    Start --> Right["Fixed height for content only,<br/>paddingBottom: insets.bottom<br/>added on top, container grows"]
+    Wrong --> WrongResult["Bar renders twice as tall"]
+    Right --> RightResult["Bar renders the correct height"]
+```
+*Picking one mechanism, not both, for the inset is what keeps the bar's height correct.*
 
 ---
 

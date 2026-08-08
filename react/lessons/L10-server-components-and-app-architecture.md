@@ -26,6 +26,21 @@ When a browser requests a page, the framework (Next.js, or any RSC-capable route
 
 Client Components appear in this payload as *placeholders* with their props. The browser receives the payload, bootstraps the client runtime, and hydrates — filling in the placeholders with the JavaScript bundles for those Client Components. The Server Component tree itself never ships as JavaScript. That is why RSCs have zero bundle cost: their code is erased from the client payload at build time.
 
+```mermaid
+sequenceDiagram
+    participant Browser
+    participant Server
+    participant Tree as Server Component Tree
+
+    Browser->>Server: Request page
+    Server->>Tree: Render tree
+    Tree-->>Server: RSC payload (serialized tree, Client Component placeholders)
+    Server-->>Browser: HTML + RSC payload
+    Browser->>Browser: Bootstrap client runtime
+    Browser->>Browser: Hydrate, fill placeholders with Client Component JS
+```
+*The Server Component tree's code never ships, only its rendered output and the placeholders for Client Components survive the trip.*
+
 ### The Component Taxonomy
 
 | | Server Component | Client Component |
@@ -97,6 +112,25 @@ const [optimisticPosts, addOptimisticPost] = useOptimistic(
 
 You call `addOptimisticPost(newPost)` immediately on submission. The UI shows the new item instantly. When the server action resolves and the component re-renders with real data, `optimisticPosts` snaps to the confirmed list. If the action throws, the optimistic update evaporates automatically.
 
+```mermaid
+sequenceDiagram
+    participant User
+    participant Form as NewPostForm (Client)
+    participant Action as createPost (Server Action)
+
+    User->>Form: submit
+    Form->>Form: addOptimisticPost(draft), UI shows draft now
+    Form->>Action: formAction(formData)
+    alt action succeeds
+        Action-->>Form: confirmed data
+        Form->>Form: optimisticPosts snaps to real list
+    else action throws
+        Action-->>Form: error
+        Form->>Form: optimistic update evaporates
+    end
+```
+*The draft appears before the server has confirmed anything, and quietly disappears if the action fails.*
+
 ### Streaming and Suspense on the Server
 
 In an RSC framework, Suspense boundaries on the server trigger *streaming*: the framework flushes the initial HTML shell immediately, then streams chunks of HTML as each suspended subtree resolves. This means time-to-first-byte is immediate; slow data fetches do not block the entire page.
@@ -145,6 +179,21 @@ This is the procedure for architecting any new feature in an RSC-capable framewo
    - Does this component need to *react to user input* or read *browser-only APIs* (localStorage, window, event handlers)?
    - Does this component need to *fetch data* or access *server-only resources* (DB, secrets)?
    - Verify: nothing that answers yes to both questions exists. If it seems to, split it into a server fetcher + a client presenter.
+
+```mermaid
+flowchart TD
+    Q1{"Needs user input or<br/>browser-only APIs?"}
+    Q2{"Also needs to fetch data or<br/>access server-only resources?"}
+    SC["Server Component"]
+    CC["Client Component"]
+    Split["Split it, server fetcher + client presenter"]
+
+    Q1 -->|No| SC
+    Q1 -->|Yes| Q2
+    Q2 -->|No| CC
+    Q2 -->|Yes| Split
+```
+*Answering yes to both questions is the one outcome the model does not allow, so the component gets split instead.*
 
 **2. Draw the component tree with boundaries annotated.**
    Use a simple diagram or bulleted tree. Mark each node SC (Server Component) or CC (Client Component). Mark the `'use client'` fence explicitly — it propagates down through all imports.

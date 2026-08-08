@@ -71,6 +71,26 @@ A cache in a CI pipeline is a blob of filesystem state — typically a directory
 1. If the exact key was not found during restore (i.e., this run produced a new cache state), serialize the target directory and store it under the computed key.
 2. If the exact key was found, skip saving — nothing changed.
 
+```mermaid
+flowchart TD
+    A["Job starts"] --> B["Compute cache key from inputs"]
+    B --> C{"Exact key found in storage?"}
+    C -->|yes, cache hit| D["Extract blob into target directory"]
+    D --> E["Install step runs fast<br/>or is skipped"]
+    C -->|no, cache miss| F{"Restore key prefix<br/>partial match found?"}
+    F -->|yes| G["Warm-start from partial match"]
+    F -->|no| H["Cold start"]
+    G --> I["Install step runs, tops up cache"]
+    H --> I
+    E --> J["Expensive step runs"]
+    I --> J
+    J --> K{"Was exact key found<br/>during restore?"}
+    K -->|yes| L["Skip save, nothing changed"]
+    K -->|no| M["Serialize target directory,<br/>store under computed key"]
+```
+
+*Restore first, then save only if the run produced a new cache state.*
+
 What is worth caching:
 
 - **Dependency installs**: the `node_modules` directory, the Go module cache, the Maven local repository, the pip cache. These are large, slow to download, and change only when the lockfile changes.
@@ -140,6 +160,20 @@ Even if `lint` runs in parallel with `unit-tests`, the critical path is:
 = 2 + 4 + 6 + 3 + 2 = **17 minutes**
 
 No amount of optimization on `lint` will reduce total pipeline time below 17 minutes. Optimizing lint is wasted effort from a wall-clock perspective. To move the needle, you must either speed up one of the jobs on the critical path or restructure the graph so fewer of those jobs are sequential.
+
+```mermaid
+flowchart LR
+    I["install<br/>2 min"] --> L["lint<br/>1 min"]
+    I --> U["unit-tests<br/>4 min"]
+    U --> IT["integration-tests<br/>6 min"]
+    IT --> B["build<br/>3 min"]
+    B --> P["push-image<br/>2 min"]
+
+    classDef critical fill:#f9d3d3,stroke:#c0392b,stroke-width:2px
+    class I,U,IT,B,P critical
+```
+
+*Lint hangs off `install` in parallel with `unit-tests`; it never touches the 17-minute critical path (shaded).*
 
 Finding the critical path is step one. Most CI platforms render a visual graph of job execution with timing. If yours doesn't, draw it manually on a whiteboard — it takes five minutes and immediately shows you where time is actually going.
 
@@ -259,6 +293,24 @@ Fix: key on the actual lockfile content hash. Use a built-in hash function (`has
 **Pitfall 2: The over-narrow key that never hits**
 The tell: the cache never hits. Every run is a cold start. You check the key and find it includes something that changes on every run — a timestamp, a run ID, the current branch name with a counter.
 Fix: scope the key to only the inputs that should bust the cache. If you need branch isolation, put the branch name in the key but combine it with the lockfile hash, and use a cross-branch restore key as a fallback.
+
+```mermaid
+flowchart TD
+    Q{"What does the key<br/>change on?"}
+    Q -->|"day of week,<br/>hardcoded string"| A["Over-broad key"]
+    Q -->|"timestamp, run ID,<br/>branch + counter"| B["Over-narrow key"]
+    Q -->|"lockfile content hash"| C["Correctly-keyed"]
+
+    A --> A1["Always hits, even after<br/>a dependency update"]
+    A1 --> A2["Stale packages used silently"]
+
+    B --> B1["Never hits, every<br/>run is cold"]
+    B1 --> B2["No speed benefit, wasted cache infra"]
+
+    C --> C1["Hits when lockfile unchanged,<br/>busts when it changes"]
+```
+
+*The key must move exactly when the inputs move — no more, no less.*
 
 **Pitfall 3: Treating the cache as a trusted build input**
 The tell: your build step reads from a cached directory without verifying integrity. You rely on the cache being correct rather than treating it as a warm-start optimization that the package manager should verify.

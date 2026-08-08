@@ -52,6 +52,24 @@ The fundamental reason broken access control is so prevalent is that it is check
 
 This means a middleware or interceptor that sits on every route, requires a declared permission for each handler, and defaults to deny if no permission is declared. The engineer's job is to declare "this endpoint requires the `read:invoice` permission for the owning tenant" — not to remember to call `checkOwnership()` halfway down the handler. The platform rejects the request before the handler runs if the permission isn't satisfied.
 
+```mermaid
+sequenceDiagram
+    participant Client
+    participant Middleware as Auth Middleware
+    participant Handler
+
+    Client->>Middleware: Request to /invoices/42
+    Middleware->>Middleware: Look up declared permission for this route
+    alt Permission declared and satisfied
+        Middleware->>Handler: Forward request
+        Handler-->>Client: 200 response
+    else No permission declared, or check fails
+        Middleware-->>Client: 403 Forbidden
+    end
+```
+
+*The handler never runs unless the middleware's default-deny check passes first.*
+
 The key design requirement is that this layer cannot be bypassed without a visible opt-out. If engineers can skip it by registering a route differently, or by calling a different HTTP framework primitive, the guarantee is gone. The linter should flag any route registration that doesn't go through the centralized layer. CI should fail if any endpoint is reachable without an authorization declaration.
 
 Object-level authorization (IDOR prevention) is the harder case because it requires knowing the resource owner at runtime, not just the permission class. The architectural pattern is a data-access wrapper that always joins to the ownership table and filters by the current principal's tenant or user ID. Engineers call `invoiceRepository.findByIdForCurrentUser(id)` rather than `db.query('SELECT * FROM invoices WHERE id = ?', [id])`. The wrapper bakes in the ownership filter; bypassing it requires calling the lower-level API, which is linted.
@@ -61,6 +79,17 @@ Object-level authorization (IDOR prevention) is the harder case because it requi
 Application-layer SSRF prevention is inherently fragile. URL validation, blocklisting, hostname checks — all of these can be evaded by URL encoding, DNS rebinding, redirects, and IPv6 representations. The structural solution is to make the server incapable of reaching unintended destinations at the network layer, not the application layer.
 
 This means two things. First, an egress proxy: outbound HTTP/HTTPS traffic from the application server leaves only through a proxy that enforces a destination allow-list. If a user-supplied URL resolves to the cloud metadata endpoint, the proxy rejects it. The application code doesn't need to know about metadata endpoints at all. Second, network segmentation: the application server has no route to internal services other than what it legitimately needs. The metadata endpoint is unreachable by routing policy, not by application logic.
+
+```mermaid
+flowchart TD
+    A[Application server] -->|user-supplied URL| B[Egress proxy]
+    B --> C{"Destination on allow-list?"}
+    C -->|Yes| D[Allowed destination, e.g. CDN origin]
+    C -->|No| E[Request rejected]
+    A -.->|No route exists| F["Cloud metadata endpoint (unreachable by network policy)"]
+```
+
+*The metadata endpoint isn't blocked by a check — there's no path to it at all.*
 
 The application-layer controls (URL parsing, allow-listed hostname patterns, blocking private IP ranges) are still worth having — they catch mistakes early and provide defense in depth. But they are compensating controls layered on top of the structural network-level controls, not the primary defense.
 
@@ -121,6 +150,18 @@ For each control from Step 2, identify the CI check that enforces it. A linter r
 Name the risks that remain after the structural controls and CI checks are in place. For each residual risk, score it on exploitability and blast radius qualitatively (high/medium/low for each axis), compute a priority (high/high = immediate, high/low or low/high = next sprint, low/low = backlog), and write a one-sentence justification. The justification is the valuable part — it forces you to be specific about the threat model rather than using generic severity labels.
 
 Sort the table by priority. The top entry is the next thing to fix if something goes wrong.
+
+```mermaid
+flowchart TD
+    A{"Exploitability?"} -->|High| B{"Blast radius?"}
+    A -->|Low| C{"Blast radius?"}
+    B -->|High| P1["Priority: Immediate"]
+    B -->|Low| P2["Priority: Next sprint"]
+    C -->|High| P2
+    C -->|Low| P3["Priority: Backlog"]
+```
+
+*Priority comes from the exploitability × blast radius pair, not from a scanner's severity label.*
 
 **Step 5: Name one control you refused as theater.**
 

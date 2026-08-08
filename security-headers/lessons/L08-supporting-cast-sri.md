@@ -28,6 +28,13 @@ For a marketing landing page at `https://example.com/pricing`, the `Referer` val
 
 `Referrer-Policy` is the knob that controls how much of the current URL the browser includes. The spectrum runs from `no-referrer` (send nothing, ever) through `strict-origin-when-cross-origin` (the current browser default — send the full URL within your own origin, but only the bare origin when crossing to a third party) to `unsafe-url` (always send the full URL, the worst option, the name is a clue).
 
+```mermaid
+flowchart LR
+    A["no-referrer<br/>(send nothing, ever)"] --> B["strict-origin-when-cross-origin<br/>(browser default: full URL same-origin,<br/>bare origin cross-origin)"] --> C["unsafe-url<br/>(always send the full URL)"]
+```
+
+*Least leakage on the left, most on the right — the browser default sits in the middle, not at either end.*
+
 For most applications the right choice is `strict-origin-when-cross-origin`, because it preserves useful analytics signals within your own domain while stripping query strings and paths from any cross-origin destination. Applications that handle particularly sensitive URLs — healthcare portals, financial tools, anything with tokens in query strings — should consider `no-referrer-when-downgrade` or `strict-origin`, which further limit what leaks. `no-referrer` is the maximally private option and is appropriate for highly sensitive applications that do not need cross-origin referral analytics at all.
 
 The important point is that you should be choosing consciously, not inheriting whatever the browser defaults happen to be at the moment your users run their browser version.
@@ -66,6 +73,23 @@ Browsers have a longstanding habit of trying to be helpful when a server returns
 
 The canonical attack: your application allows users to upload image files. The server stores them and serves them from a URL like `/uploads/avatar-12345.png`. An attacker uploads a file that begins with valid PNG header bytes but contains HTML and JavaScript in its body. The server sends `Content-Type: image/png` — correct per the stated filename. But older browsers, in certain circumstances, notice the HTML content and re-interpret the file as text/html, executing the embedded script in the context of your origin.
 
+```mermaid
+sequenceDiagram
+    participant A as Attacker
+    participant S as Server
+    participant B as Browser
+    A->>S: Upload file, PNG header bytes + HTML/JS body
+    S->>S: Store as avatar-12345.png
+    Note over S: Serves with Content-Type, image/png
+    B->>S: GET /uploads/avatar-12345.png
+    S-->>B: 200, Content-Type image/png, body contains HTML/JS
+    B->>B: Sniff first bytes, notice HTML content
+    B->>B: Re-interpret as text/html, execute embedded script
+    Note over B: Script now runs with your origin's authority
+```
+
+*Without `nosniff`, the browser's own helpfulness is the vulnerability.*
+
 `X-Content-Type-Options: nosniff` is a single-value header with no configuration — either it is present (and has the value `nosniff`) or it is not. When present, the browser must trust the declared `Content-Type` and refuse to re-interpret it. The browser will also refuse to load a script resource if its `Content-Type` is not a JavaScript MIME type, and refuse to load a stylesheet if its type is not CSS.
 
 This means the header has two preconditions to be useful: the server must actually send it, and the server must be sending correct `Content-Type` values for its responses. A server that sends `nosniff` but serves every resource as `application/octet-stream` has solved one problem by creating another — browsers will refuse to execute scripts served with that type. The discipline required is: serve every resource type with the correct content type, and then add `nosniff` to prevent the browser from second-guessing you.
@@ -79,6 +103,24 @@ Every third-party script tag on your page represents an implicit trust decision:
 Supply-chain attacks of this exact shape have happened repeatedly and at scale. An attacker who controls what your CDN-hosted jQuery or analytics library returns controls arbitrary JavaScript executing in your users' sessions with your origin's full authority.
 
 Subresource Integrity (SRI) is the mechanism that breaks this trust dependency. Instead of trusting the host implicitly, you declare the exact cryptographic hash of the file you expect, as an `integrity` attribute on the `<script>` or `<link>` tag. The browser fetches the resource, computes its hash, and compares it against your declaration. If they do not match — because the file was tampered with, replaced, or is a different version than you pinned — the browser refuses to execute it, just as if the request had failed entirely.
+
+```mermaid
+sequenceDiagram
+    participant P as Your Page
+    participant CDN as CDN
+    participant Br as Browser
+    P->>Br: script tag, src + integrity hash + crossorigin=anonymous
+    Br->>CDN: GET library.min.js (CORS request)
+    CDN-->>Br: 200, file bytes, Access-Control-Allow-Origin
+    Br->>Br: Compute SHA-384 hash of received bytes
+    alt hash matches integrity attribute
+        Br->>Br: Execute script normally
+    else hash does not match
+        Br->>Br: Refuse to execute, treat as failed request
+    end
+```
+
+*The comparison happens entirely in the browser — the CDN never knows whether it passed or failed.*
 
 ```html
 <script

@@ -27,6 +27,16 @@ React Native apps have two release tracks that behave completely differently:
 
 Both tracks require distinct tooling, credentials, and mental models. Confusing them is the single most common architectural mistake at this level.
 
+```mermaid
+flowchart TD
+    A["Code change"] --> B{"Does it touch native code,<br/>native modules, or permissions?"}
+    B -->|Yes| C["Native binary track<br/>build, sign, submit to stores"]
+    B -->|"No, JS-only"| D["JavaScript bundle track<br/>OTA push"]
+    C --> E["Store review, hours to days"]
+    D --> F["Live within minutes"]
+```
+*The same bug fix takes a completely different path depending on whether it crosses the native boundary.*
+
 ### Signing: what it is and why it cannot be skipped
 
 Every binary that runs on iOS or Android must be cryptographically signed. The signature tells the OS and the store that the binary came from a known author and has not been tampered with since signing. The credentials involved are:
@@ -107,6 +117,21 @@ OTA works like this:
 5. If the update crashes on launch, `expo-updates` automatically rolls back to the previous bundle.
 
 The "runtime version" (or `runtimeVersion` in Expo, `binaryVersion` in CodePush) is the linchpin. It ties a JS bundle to the native binary it was built against. You must increment the runtime version whenever you ship a native change. Mismatching — sending a bundle that expects a native module that is not present — causes crashes.
+
+```mermaid
+sequenceDiagram
+    participant Dev
+    participant EAS as EAS Update
+    participant App as expo-updates (device)
+    Dev->>EAS: eas update --branch production
+    EAS->>EAS: bundle JS/assets, sign manifest, store on CDN
+    App->>EAS: check update endpoint on launch
+    EAS-->>App: compatible update available
+    App->>App: download update
+    App->>App: apply on next launch
+    App->>App: if crash on launch, roll back automatically
+```
+*The store never sees this exchange — it happens entirely between the device and EAS's CDN.*
 
 **What OTA can fix:** JS logic bugs, UI layout problems, text copy, feature flags, non-native-module library updates.
 
@@ -325,6 +350,19 @@ jobs:
 - Monitor Android Vitals: crash rate, ANR rate, rating changes.
 - Increase rollout manually via the console or via the Play Developer API.
 - You can halt a rollout; users who already received the update keep it, but no new users get it.
+
+```mermaid
+stateDiagram-v2
+    [*] --> InitialRollout: submit at low percent
+    InitialRollout --> Monitoring
+    Monitoring --> IncreasedRollout: metrics healthy
+    Monitoring --> Halted: crash rate spikes
+    IncreasedRollout --> Monitoring
+    IncreasedRollout --> FullRollout: reach 100%
+    Halted --> [*]
+    FullRollout --> [*]
+```
+*A rollout is a single build in exactly one state at a time — you cannot be both "increasing" and "halted."*
 
 **Target metrics before full rollout:**
 - Crash-free sessions above your baseline (typically > 99.5% for stable apps; adjust for your category).

@@ -62,6 +62,23 @@ Endpoints (controllers / minimal APIs)
 
 Each position has a reason. `ExceptionHandler` must be first so it can catch exceptions thrown anywhere downstream. `Routing` must come before `Authorization` because authorization checks depend on knowing which endpoint was matched. `Authentication` must come before `Authorization` because authorization needs to know who the caller is. Getting any of these wrong produces bugs that are hard to reproduce and easy to miss in testing.
 
+```mermaid
+flowchart TD
+    Req[Incoming request] --> A[ExceptionHandler]
+    A --> B[HSTS / HTTPS Redirection]
+    B --> C[Static Files]
+    C --> D[Routing]
+    D --> E[Authentication]
+    E --> F[Authorization]
+    F -->|"next() not called"| SC[Short-circuit response]
+    F -->|"next() called"| G[Your custom middleware]
+    G --> H[Endpoint handler]
+    H --> Resp[Response travels back through the chain]
+    SC --> Resp
+```
+
+*Authorization is the last gate before your code runs — skip a step out of order and this chain breaks in ways tests rarely catch.*
+
 ### The DI Container and Service Lifetimes
 
 The built-in container (Microsoft.Extensions.DependencyInjection) resolves services by type. When a controller or middleware declares a constructor parameter of type `IMyService`, the container finds the registered implementation, creates it (or retrieves a cached instance), and injects it.
@@ -76,7 +93,47 @@ Three lifetimes govern how long an instance lives:
 
 The container creates a new *scope* for each HTTP request. Scoped services are created and stored in that scope; when the scope ends (request finishes), they are disposed. Singleton services live in the root scope.
 
+```mermaid
+sequenceDiagram
+    participant R1 as Request 1
+    participant Container
+    participant R2 as Request 2
+
+    R1->>Container: resolve ISingletonCounter
+    Container-->>R1: instance A (created once, app lifetime)
+    R1->>Container: resolve IScopedRequestId
+    Container-->>R1: instance S1 (new for this request)
+    R1->>Container: resolve ITransientStamp
+    Container-->>R1: instance T1 (new every resolve)
+    Note over R1: Request 1 ends, scope disposed, S1 and T1 gone
+
+    R2->>Container: resolve ISingletonCounter
+    Container-->>R2: instance A (same instance again)
+    R2->>Container: resolve IScopedRequestId
+    Container-->>R2: instance S2 (fresh instance)
+    R2->>Container: resolve ITransientStamp
+    Container-->>R2: instance T2 (fresh instance)
+```
+
+*The singleton survives both requests unchanged; the scoped instance is new each request; the transient is new on every single resolve.*
+
 **The captive dependency bug** is the most consequential mistake you can make with lifetimes. It happens when a singleton holds a reference to a scoped service. The singleton was created once and lives forever. But the scoped service was designed to live only for one request — it may hold a database connection, a user identity, or other per-request state. Captured inside a singleton, it never gets a new instance and never gets disposed properly. A `DbContext` captured this way will serve stale data, accumulate uncommitted changes, and eventually corrupt your application state.
+
+```mermaid
+sequenceDiagram
+    participant Singleton
+    participant Req1 as Request 1 scope
+    participant Req2 as Request 2 scope
+
+    Req1->>Singleton: first resolve captures scoped instance S1
+    Note over Singleton: Singleton now holds a reference to S1 forever
+    Req1->>Req1: request ends, scope should dispose S1
+    Note over Singleton: S1 is not disposed, the singleton still holds it
+    Req2->>Singleton: read the captured dependency
+    Singleton-->>Req2: returns stale S1, not a fresh instance for Request 2
+```
+
+*The scoped service never gets recreated or disposed once a singleton is holding onto it.*
 
 The framework detects this at startup in the development environment (scope validation) and throws an `InvalidOperationException`. Never disable scope validation just to make the error go away; fix the lifetime mismatch instead.
 

@@ -22,6 +22,21 @@ The mental model to lock in early is the difference between a credential (a long
 
 The oldest and still most robust web-auth pattern is the server-side session. On successful login the server generates a large random opaque session ID, stores the user's session state in a server-side store keyed by that ID, and sends the ID to the browser in a `Set-Cookie` header. The browser then attaches that cookie to every subsequent request to the site automatically, and the server looks up the session to know who is calling. The cookie holds no secrets itself — just an unguessable pointer — which is exactly why it is hard to abuse if the attributes are set correctly. Those attributes are the whole game: `HttpOnly` hides the cookie from JavaScript, `Secure` restricts it to HTTPS, `SameSite` controls whether it rides along on cross-site requests, and `Path`/`Domain`/expiry scope it in time and space.
 
+```mermaid
+sequenceDiagram
+    participant B as Browser
+    participant S as Server
+
+    B->>S: POST /login, credentials
+    S->>S: Hash password, compare to stored hash
+    S->>S: Create session, store state by session ID
+    S-->>B: Set-Cookie, HttpOnly Secure SameSite
+    B->>S: GET /profile, Cookie: session ID
+    S->>S: Look up session by ID
+    S-->>B: 200 OK, user data
+```
+*The cookie carries only an unguessable pointer — the session state itself never leaves the server.*
+
 Two subtleties separate a working session from a safe one. First, session *fixation*: if an attacker can set or predict a victim's session ID before they log in, they can ride the authenticated session afterward — so you must regenerate (rotate) the session ID at the moment of login and at privilege changes. Second, session lifetime: a session cookie dies when the browser closes, while a persistent cookie has an explicit expiry, and you need to decide idle-timeout vs absolute-timeout policy deliberately. Get this rung right and you already have a secure auth system for a huge class of apps — everything above this is about scale, third parties, and stateless tokens.
 
 **Handle:** Implement (or fully specify) a login that creates a server-side session, sets a cookie with `HttpOnly`, `Secure`, and an explicit `SameSite` value, and regenerates the session ID on login. Write a short table: each cookie attribute, what attack or problem it addresses, and what you chose for it and why.
@@ -35,6 +50,16 @@ Two subtleties separate a working session from a safe one. First, session *fixat
 You cannot make good auth decisions without a threat model, and in the browser two attacks dominate. Cross-site scripting (XSS) is attacker JavaScript running inside your origin — if it runs, it can read anything your JavaScript can read, including tokens in `localStorage` and any non-`HttpOnly` cookie. Cross-site request forgery (CSRF) is a malicious site causing the victim's browser to make an authenticated request to your site by exploiting the fact that browsers attach cookies automatically — the attacker never reads the cookie, they just trigger its use. These two attacks pull in opposite directions, which is why token storage is a genuine tradeoff rather than a settled best practice.
 
 The crux: an `HttpOnly` cookie is invisible to JavaScript, so XSS cannot steal it — but it is sent automatically, so it is exposed to CSRF (mitigated by `SameSite` and anti-CSRF tokens). Storing a token in `localStorage` is the mirror image: it is never sent automatically so CSRF is moot, but any XSS reads it instantly and exfiltrates it. "Just put the JWT in localStorage" — the most common SPA default — quietly trades a hard-to-exploit attack (CSRF, well-mitigated by modern defaults) for a catastrophic one (token theft via XSS). Understanding this tradeoff is what later motivates the BFF pattern. Defense in depth matters too: a Content Security Policy reduces XSS reach, and input/output handling reduces injection in the first place.
+
+```mermaid
+flowchart TD
+    Q1{"Where does the token live?"}
+    Q1 -->|"HttpOnly cookie"| A["Invisible to JS<br/>(XSS cannot read it)"]
+    Q1 -->|"localStorage"| B["Only sent when JS attaches it<br/>(CSRF is moot)"]
+    A --> A2["Sent automatically<br/>exposed to CSRF, mitigate with SameSite + anti-CSRF token"]
+    B --> B2["Readable by any script<br/>exposed to XSS, exfiltrated instantly if XSS runs"]
+```
+*Neither storage location is safe by default — each one trades away the other attack.*
 
 **Handle:** Produce a one-page threat-model comparison: a two-column table of "token in HttpOnly cookie" vs "token in localStorage," with rows for XSS exposure, CSRF exposure, the mitigation each needs, and the failure mode if that mitigation is absent. End with your default recommendation and the one condition that would change it.
 
@@ -70,6 +95,25 @@ The mature view is that this is rarely binary. The dominant real-world pattern i
 
 OAuth2 is not a login system — it is a *delegated authorization* framework, and internalizing that prevents a year of confusion. Its reason to exist is the password antipattern: in the old world, to let App A read your data in Service B, you would hand App A your Service B password. OAuth2 replaces that with scoped, revocable, password-free delegation. It defines four roles: the resource owner (you, the user), the client (the app wanting access), the authorization server (which authenticates the user and issues tokens), and the resource server (the API holding the protected data). The flow that ties them together for web apps is the authorization-code grant: the client redirects the browser to the authorization server, the user authenticates and consents, the authorization server redirects back to the client's registered redirect URI carrying a short-lived authorization code, and the client exchanges that code at the token endpoint for an access token.
 
+```mermaid
+sequenceDiagram
+    participant U as Resource Owner
+    participant C as Client
+    participant AS as Authorization Server
+    participant RS as Resource Server
+
+    U->>C: Clicks "Login with Google"
+    C->>AS: Redirect, client_id, redirect_uri, scope, state
+    AS->>U: Authenticate and consent
+    U->>AS: Approves
+    AS-->>C: Redirect to redirect_uri, code, state
+    C->>AS: POST /token, code, client_secret
+    AS-->>C: access_token
+    C->>RS: Request with access_token
+    RS-->>C: Protected data
+```
+*The code passes through the browser, but it is only ever redeemed for a token server-to-server.*
+
 Several supporting concepts make this safe and legible. Scopes bound what the access token can do, so the client requests only what it needs (least privilege). The `state` parameter is a client-generated random value echoed through the redirect to defend against CSRF on the callback. The distinction between confidential clients (a server that can keep a secret) and public clients (a SPA or mobile app that cannot) shapes everything above it — and explains why the once-common implicit grant and resource-owner-password grant are now discouraged in favor of authorization-code with PKCE. This rung is the conceptual spine; the next makes it bulletproof.
 
 **Handle:** Draw the authorization-code grant as a sequence diagram with all four roles and every redirect/exchange labeled, including where `state` and `scope` appear. Beside it, write three sentences: what problem OAuth2 solves that a password could not, why the code is exchanged server-to-server rather than returned directly, and what a confidential vs public client changes.
@@ -92,7 +136,23 @@ OAuth2 only gets you authorization — an access token says "this bearer may cal
 
 **Cluster: Managing tokens after issuance — and treating theft, not just expiry, as the design driver.**
 
-Issuing a token is the easy half; the lifecycle is where security is won or lost. Access tokens should be short-lived so a leaked one expires fast, which means a refresh token does the long-term work of minting new access tokens without re-prompting the user. The critical refinement is refresh-token *rotation with reuse detection*: every time a refresh token is redeemed, it is invalidated and a new one issued, and if an already-used refresh token is ever presented again, that is the signature of theft — the server then revokes the entire token family, locking out both the attacker and the victim's stolen copy. This turns a silent compromise into a detectable, contained event. Alongside this, asymmetric tokens require fetching the issuer's signing keys from a JWKS endpoint, selecting by `kid`, caching them, and handling key rotation gracefully so verification does not break when the provider rolls keys.
+Issuing a token is the easy half; the lifecycle is where security is won or lost. Access tokens should be short-lived so a leaked one expires fast, which means a refresh token does the long-term work of minting new access tokens without re-prompting the user. The critical refinement is refresh-token *rotation with reuse detection*: every time a refresh token is redeemed, it is invalidated and a new one issued, and if an already-used refresh token is ever presented again, that is the signature of theft — the server then revokes the entire token family, locking out both the attacker and the victim's stolen copy. This turns a silent compromise into a detectable, contained event.
+
+```mermaid
+sequenceDiagram
+    participant C as Client
+    participant AS as Authorization Server
+
+    C->>AS: Redeem refresh token RT1
+    AS-->>C: New access token, new refresh token RT2, invalidate RT1
+    Note over C,AS: Attacker steals RT1 before it is used again
+    C->>AS: Redeem refresh token RT1, already used
+    AS->>AS: Detects reuse of an invalidated token
+    AS-->>C: Revoke entire token family
+```
+*A refresh token presented a second time is not a lookup miss, it is the signature of theft.*
+
+Alongside this, asymmetric tokens require fetching the issuer's signing keys from a JWKS endpoint, selecting by `kid`, caching them, and handling key rotation gracefully so verification does not break when the provider rolls keys.
 
 Logout is genuinely hard precisely because stateless tokens were designed not to need a server consultation. Real logout is a layered operation: clear the session/cookie on your side, revoke the refresh token at the authorization server so it cannot mint more access tokens, and accept that an already-issued short-lived access token may remain valid until it expires (which is the argument for keeping it short). In an SSO world there is more: OIDC RP-initiated logout ends the session at the identity provider, and front-channel/back-channel logout propagate a single logout across the other apps sharing that identity session. Designing this means asking "what happens when a token is stolen?" as seriously as "what happens when it expires?"
 

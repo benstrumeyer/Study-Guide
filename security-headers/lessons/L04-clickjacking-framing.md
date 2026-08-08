@@ -49,6 +49,22 @@ The `iframe` is invisible: `opacity: 0`. It is absolutely positioned so the "Con
 3. Routes the click into the `iframe`.
 4. The bank's `/transfer` endpoint receives a form submission from the victim's authenticated session.
 
+```mermaid
+sequenceDiagram
+    participant Victim
+    participant Bait as free-prizes.example
+    participant Browser
+    participant Bank as yourbank.example
+
+    Victim->>Bait: Clicks "Claim Now"
+    Bait->>Browser: Click lands at screen coordinates
+    Browser->>Browser: Finds topmost element at that point (the invisible iframe)
+    Browser->>Bank: Routes click into the frame, submits transfer form
+    Bank->>Browser: Processes transfer using the victim's authenticated session
+```
+
+*The victim clicks the decoy, but the browser routes the click to whatever sits on top at that coordinate — the invisible bank frame.*
+
 The victim sees "Claim Now" and clicks it. The bank sees a legitimate POST from a logged-in user. The attacker needed no password, no session token, no code injection. They needed only that the bank's page could be loaded in a frame by a foreign origin.
 
 ### What the browser doesn't do by default
@@ -96,6 +112,15 @@ You can combine `'self'` with additional origins: `frame-ancestors 'self' https:
 ### How they interact when both are present
 
 Here is where teams stumble: some browsers implement `X-Frame-Options`, some implement `frame-ancestors`, and some implement both but with different precedence rules. Modern browsers that understand CSP treat `frame-ancestors` as authoritative and ignore `X-Frame-Options` when both are present. Older browsers that do not understand CSP fall back to `X-Frame-Options`.
+
+```mermaid
+flowchart TD
+    A["Response carries both<br/>frame-ancestors and X-Frame-Options"] --> B{"Does the browser<br/>understand CSP?"}
+    B -->|Yes, modern browser| C["frame-ancestors is authoritative<br/>X-Frame-Options is ignored"]
+    B -->|No, old browser| D["Falls back to X-Frame-Options"]
+```
+
+*Modern and old browsers read different headers, so both must express the same intent.*
 
 This means the safe pattern for teams who need backward compatibility is to send **both headers**, where `frame-ancestors` is the primary rule and `X-Frame-Options` is the fallback for browsers that do not understand CSP. They should express the same intent. If you intend DENY, send both `X-Frame-Options: DENY` and `CSP: frame-ancestors 'none'`. The modern browser uses the CSP rule; the old browser uses the `X-Frame-Options` rule; they agree.
 
@@ -170,6 +195,20 @@ Using the consequence and embeddability findings:
 - Low-consequence + no embedding need → **self-only** (`frame-ancestors 'self'`) as a safe default
 - Any consequence + named partner list → **named-partner** (`frame-ancestors 'self' <partner-origins>`)
 - Read-only + public embed need → **public** (`frame-ancestors *`) with documented justification
+
+```mermaid
+flowchart TD
+    A{"High-consequence action<br/>if click is hijacked?"}
+    A -->|Yes| B{"Named partner<br/>embedding need?"}
+    B -->|No| C["never-framed<br/>frame-ancestors 'none'"]
+    B -->|Yes| D["named-partner<br/>frame-ancestors 'self' + partner origins"]
+    A -->|No| E{"Embedding need?"}
+    E -->|None| F["self-only<br/>frame-ancestors 'self'"]
+    E -->|Named partner| D
+    E -->|Public, read-only| G["public<br/>frame-ancestors *"]
+```
+
+*When in doubt, the "no embedding need" branch on the high-consequence side is the default landing spot: never-framed.*
 
 When in doubt, default to never-framed. Loosening is easy; tightening after something breaks is stressful.
 

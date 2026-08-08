@@ -80,6 +80,18 @@ The one important exception is that roles can change when state changes dramatic
 
 These are not set-and-forget. Every time the visible state of the UI changes, the corresponding ARIA state must update in the same JavaScript event handler. If a user clicks a disclosure button and the panel expands, `aria-expanded` must flip from `"false"` to `"true"` at the same moment. Lag, omission, or forgetting to update on close are the most common ARIA bugs in production code.
 
+```mermaid
+stateDiagram-v2
+    [*] --> Collapsed
+    Collapsed --> Expanded: user activates control
+    Expanded --> Collapsed: user activates control again
+    Expanded --> Collapsed: programmatic close
+    note right of Collapsed: aria-expanded="false"
+    note right of Expanded: aria-expanded="true"
+```
+
+*The ARIA state has exactly two values and must flip in the same handler that changes the visible UI, on every transition.*
+
 **Properties** describe more static relationships and supplementary information. They tend not to change during interaction:
 
 - `aria-label` — an invisible name string, applied directly to the element
@@ -113,6 +125,26 @@ That mechanism is the live region.
 **`aria-atomic="true"`** tells the browser to announce the entire region's content when any part of it changes, rather than announcing only the changed fragment. This matters for regions where partial announcements would be confusing — a "3 items in cart" counter where announcing just "3" without context is meaningless.
 
 The single most common live region bug is adding the region to the DOM at the same time as the content change. Live regions must exist in the DOM — already present and already marked up with `aria-live` — before content is injected into them. If you create the region, inject content into it, and append it all in one operation, many screen readers will not announce it because they haven't had time to register the region as live. The pattern is: render the live region container (empty or with placeholder text) on page load, then update its content later when announcements are needed.
+
+```mermaid
+sequenceDiagram
+    participant JS as JavaScript
+    participant DOM as DOM
+    participant AT as Screen Reader
+
+    Note over JS,AT: Broken - created and populated together
+    JS->>DOM: Create div with aria-live, fill content, append
+    DOM-->>AT: Region appears already populated
+    AT--xAT: Never registered as live, no announcement
+
+    Note over JS,AT: Correct - region exists before content
+    JS->>DOM: Render empty live region on page load
+    DOM-->>AT: Region registered as live
+    JS->>DOM: Update text content later
+    DOM-->>AT: Change detected, announcement queued
+```
+
+*Same end state, different order — the screen reader only hears the update if the region existed first.*
 
 ### `aria-hidden`: removing noise from the tree
 
@@ -164,6 +196,17 @@ Use this process whenever you are reviewing or building a component that uses AR
    - Is its state (`aria-expanded`, `aria-checked`, etc.) updated synchronously every time the visible state changes?
    - Does every interactive element have an accessible name?
    - Does no `aria-hidden` element contain or be a focusable element?
+
+```mermaid
+flowchart TD
+    A["ARIA attribute in component"] --> B{"Native HTML element<br/>provides this semantics?"}
+    B -->|Yes| C["Delete ARIA, use the native element"]
+    B -->|No| D{"Can you implement<br/>the full contract?<br/>(keyboard, state sync, name)"}
+    D -->|Yes| E["Keep + complete the ARIA"]
+    D -->|No| F["Simplify the component,<br/>or use no ARIA at all"]
+```
+
+*Every attribute gets one of three fates: replaced, completed, or removed — never left half-implemented.*
 
 4. **Check live regions separately.** Confirm that live region containers are present in the DOM on initial render, not inserted with content. Confirm polite vs assertive is appropriate for the urgency of each update. Confirm `aria-atomic` is set where partial announcements would be confusing.
 

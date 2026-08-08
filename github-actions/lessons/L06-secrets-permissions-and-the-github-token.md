@@ -38,6 +38,16 @@ The token's *permissions* — what it's actually allowed to do — come from two
 
 When no `permissions:` key is present and the repo default is "read and write," your token has broad write access: it can push commits, create releases, comment on issues, delete packages. That's the master key card.
 
+```mermaid
+flowchart TD
+    A["Repo Settings -> Actions:<br/>default token permissions"] --> B{"permissions: key<br/>present in workflow YAML?"}
+    B -->|No| C["Job token uses the<br/>repo/org default"]
+    B -->|"Yes, workflow-level"| D["Applies to every job<br/>unless overridden"]
+    B -->|"Yes, job-level"| E["Overrides the workflow-level<br/>value for that job only"]
+```
+
+*The repo-wide default is only used when the workflow says nothing; a job-level block always wins.*
+
 ### The permissions map
 
 The `permissions:` key accepts a map of *scope names* to *access levels* (`read`, `write`, or `none`). The full list of scopes includes things like:
@@ -106,9 +116,34 @@ This is why CI workflows for open-source projects follow a specific pattern: the
 
 The one exception is the `GITHUB_TOKEN` itself: even in fork PRs it exists, but it only has read permission on public repositories and effectively no useful permissions on private ones.
 
+```mermaid
+flowchart TD
+    T["pull_request event fires"] --> F{"PR opened from a fork?"}
+    F -->|Yes| R["GITHUB_TOKEN: read-only<br/>No repository secrets available"]
+    F -->|"No, same repo"| N["Token permissions per permissions: block<br/>Repository secrets available"]
+```
+
+*Forked PRs get a read-only token and zero secrets, no matter what the `permissions:` block requests.*
+
 ### How secrets are injected
 
 When you reference `${{ secrets.MY_SECRET }}` in a step, GitHub's runner injects the value as an environment variable or directly into the field you referenced, just before the step runs. The value never touches your workflow YAML file on disk — it's resolved at runtime by the runner daemon.
+
+```mermaid
+sequenceDiagram
+    participant Y as Workflow YAML
+    participant R as Runner daemon
+    participant S as Step process
+
+    Y->>R: References secrets.MY_SECRET
+    R->>R: Resolves value at run time
+    R->>S: Injects value just before step runs
+    S->>R: stdout, may contain the value
+    R->>R: Replaces the value with ***
+    R-->>Y: Log shows ***, not the secret
+```
+
+*The value is resolved and injected at the last possible moment, then scrubbed from anything the runner echoes back.*
 
 The same pattern applies when you pass a secret to an action via `with:`:
 

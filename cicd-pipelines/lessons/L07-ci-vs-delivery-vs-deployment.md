@@ -18,6 +18,26 @@ In a relay, four runners carry a baton around a track. The whole point of a rela
 
 **Continuous Deployment is the baton passing itself.** The mechanism is automated end to end. When the baton crosses the final exchange zone, it moves to the finish line on its own with no human decision point. A green build is not just releasable — it releases. If the runner stumbles, the system catches it automatically, pulls the baton back, and re-routes. No human hand is in the loop.
 
+```mermaid
+flowchart TD
+    subgraph CI["Continuous Integration"]
+        A1[Merge to shared branch] --> A2[Pipeline builds and tests]
+        A2 --> A3[Merge accepted or rejected]
+    end
+    subgraph CD1["Continuous Delivery"]
+        B1[Green build] --> B2[Artifact packaged and ready]
+        B2 --> B3{Human decides to deploy}
+        B3 -->|"Yes, click deploy"| B4[Deploy to production]
+        B3 -->|"Not yet"| B2
+    end
+    subgraph CD2["Continuous Deployment"]
+        C1[Green build] --> C2[Artifact packaged]
+        C2 --> C3[Deploy to production automatically]
+    end
+```
+
+*No human decision point separates a green build from production in Continuous Deployment.*
+
 The three practices are a progression. Each one adds a new precondition on top of the last. You can have CI without Continuous Delivery. You can have Continuous Delivery without Continuous Deployment. But you cannot honestly claim Continuous Deployment if you haven't built the foundation of the two practices beneath it.
 
 ---
@@ -69,6 +89,20 @@ This is a meaningful difference in organizational posture, not just a pipeline c
 - **Very high automated confidence.** The test suite, the static analysis, the integration verification — all of it needs to be demonstrably good at catching the failure modes that matter. This is not a hard line ("must have 95% coverage") but a judgment: does the team have evidence that this pipeline catches regressions before they reach users? Flaky tests actively undermine this — a test that sometimes passes and sometimes fails for no code-related reason either gets muted (eroding confidence) or causes false alarms (eroding trust in the pipeline).
 
 - **Fast automatic rollback.** When something does slip through — and it will — the system must detect it quickly (through error rate monitoring, latency signals, or automated smoke tests after deploy) and roll back automatically, or at minimum alert in a way that a human can respond within minutes. Without automatic rollback, continuous deployment is betting that the test suite has zero blind spots. It doesn't. Rung 8 covers the mechanics of environment promotion and rollback strategy; this lesson intentionally points there rather than re-teaching it.
+
+```mermaid
+sequenceDiagram
+    participant P as Pipeline
+    participant Prod as Production
+    participant M as Monitoring
+    P->>Prod: Deploy green build automatically
+    M->>Prod: Watch error rate and latency
+    M-->>M: Anomaly detected
+    M->>Prod: Trigger automatic rollback
+    Prod->>Prod: Revert to previous known-good artifact
+```
+
+*Without this loop, continuous deployment is betting that the test suite has zero blind spots.*
 
 - **Blast radius management.** Not every service should auto-deploy. A payment processing service, a service touching medical records, a service that writes irreversible state — these may be appropriate candidates for Continuous Delivery (human decision) rather than Continuous Deployment (automatic), regardless of test quality. The practice you adopt should match the cost of a production incident.
 
@@ -144,6 +178,18 @@ Does a green build reliably mean shippable? Can a deploy be triggered by a singl
 
 **Step 5: Assess the Continuous Deployment precondition.**
 Do deploys happen automatically on green, with no human gate? Does the system detect and roll back failures without a human initiating it? Is the blast radius of a bad deploy survivable at that speed? Mark: ContinuousDeploy met / not met / not appropriate.
+
+```mermaid
+flowchart TD
+    Q1{"CI precondition met?"} -->|No| R1[Practice: periodic integration with automation]
+    Q1 -->|Yes| Q2{"CD precondition met?"}
+    Q2 -->|No| R2[Practice: Continuous Integration only]
+    Q2 -->|Yes| Q3{"Continuous Deployment precondition met?"}
+    Q3 -->|No| R3[Practice: Continuous Delivery]
+    Q3 -->|Yes| R4[Practice: Continuous Deployment]
+```
+
+*Naming the practice you actually follow is a matter of walking down this chain, not reading the pipeline config.*
 
 **Step 6: Name the practice you actually follow.**
 Based on what you observed, not what your tooling is configured to do, name the practice: Continuous Integration only, Continuous Delivery, or Continuous Deployment.

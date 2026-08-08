@@ -30,6 +30,20 @@ When state changes, the runtime re-runs your description function, producing a n
 
 Different frameworks compute the delta differently — React diffs a virtual DOM at render time; Svelte compiles your description into targeted update code ahead of time; Solid/signals track exactly which DOM bits depend on which state and update only those. The *strategy* differs, but the *contract* is identical: you declare, it finds and applies the minimal change.
 
+```mermaid
+flowchart TD
+    A["State changes"] --> B["Re-run description function"]
+    B --> C["New desired tree"]
+    C --> D{"Reconcile against previous tree"}
+    D --> E["Same node: update attrs/text"]
+    D --> F["New node: create and insert"]
+    D --> G["Missing node: remove"]
+    E --> H["Minimal DOM operations"]
+    F --> H
+    G --> H
+```
+*You describe the whole tree; reconciliation finds the delta and applies only that.*
+
 ### Matching is the crux — and it needs identity
 
 The heart of reconciliation is *matching*: for each node in the new description, which node in the old one is "the same node, changed"? For a fixed structure this is easy — match by position. But for **lists** that can reorder, insert, or remove items, position is ambiguous. If the old list was `[A, B, C]` and the new one is `[B, C]`, did the first item (A) get its content changed to B and the last removed? Or was A removed and B, C kept? Both produce the right final text, but they do *wildly* different DOM work and — critically — treat *node state* differently.
@@ -75,6 +89,21 @@ The artifact is an **identity explanation + a concrete index-key bug.**
 - **With `key={item.id}`:** the runtime matches by id. It sees keys `3,1,2` are the *same three items* as before, just reordered, so it **moves** the existing DOM nodes (and their inputs, with whatever text was typed, and focus) into the new order. Three node *moves*, zero destroy/create. Every row's input keeps its value and focus, because the node followed its data.
 - **Without keys / with `key={index}`:** the runtime matches by position. Position 0 was "Ada's row," now it's "Cy's row" — same key (0), so it *reuses* Ada's node and just rewrites its content to Cy. It does this down the list: it never moves anything, it rewrites three nodes in place. The DOM nodes stayed put while the data slid through them.
 
+```mermaid
+flowchart TD
+    subgraph Keyed["key = item.id"]
+        K1["Old order: Ada(1), Bo(2), Cy(3)"] --> K2["New order: Cy(3), Ada(1), Bo(2)"]
+        K2 --> K3["Matched by id: 3, 1, 2 are the same items"]
+        K3 --> K4["Move 3 existing nodes, inputs and focus preserved"]
+    end
+    subgraph Indexed["key = index"]
+        I1["Old order: Ada(1), Bo(2), Cy(3)"] --> I2["New order: Cy(3), Ada(1), Bo(2)"]
+        I2 --> I3["Matched by position: 0, 1, 2"]
+        I3 --> I4["Rewrite content of 3 existing nodes in place"]
+    end
+```
+*Same reorder, opposite outcome: identity produces moves, position produces rewrites.*
+
 **The concrete visible bug:** Render a todo list with a checkbox per row, keyed by index:
 ```jsx
 {todos.map((todo, i) => (
@@ -89,6 +118,18 @@ The checkbox's checked state is *DOM node state*, not in your data. Steps:
 3. User deletes the first item, "Buy milk." Data is now `[Walk dog, Pay rent]`, re-keyed `0,1`.
 4. Reconciliation by index: key 0's node (previously "Buy milk," *unchecked*) is reused, its text rewritten to "Walk dog." Key 1's node (previously "Walk dog," ***checked***) is reused, its text rewritten to "Pay rent."
 5. **Result:** the check mark that the user put on "Walk dog" is now sitting on "Pay rent." The node state stayed at position 1 while the data moved up. A user just had the wrong item checked by deleting an unrelated row.
+
+```mermaid
+flowchart TD
+    S1["List: Buy milk(0), Walk dog(1), Pay rent(2)"] --> S2["User checks the box on Walk dog, node at position 1 is checked"]
+    S2 --> S3["User deletes Buy milk"]
+    S3 --> S4["Data becomes: Walk dog(0), Pay rent(1)"]
+    S4 --> S5{"Reconcile by index"}
+    S5 --> S6["Key 0 node reused, text rewritten to Walk dog, stays unchecked"]
+    S5 --> S7["Key 1 node reused, text rewritten to Pay rent, stays checked"]
+    S7 --> S8["Bug: the checkmark ends up on Pay rent, not Walk dog"]
+```
+*The checked state never moved with the data, because index keys never told it to.*
 
 **The fix** is one character of intent: `key={todo.id}`. Now key follows item: when "Buy milk" is deleted, the runtime removes *its* node, and "Walk dog"'s node (still checked, correctly) moves up with its data. The deliverable's whole point: the bug isn't random — it's the exact, predictable consequence of telling reconciliation that position is identity when it isn't.
 

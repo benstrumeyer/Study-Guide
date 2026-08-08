@@ -55,6 +55,18 @@ Two severity levels are useful during rollout.
 
 **Error** means the gate blocks the merge. Use error only after warn has been stable for several weeks with no false alarms, and only when you are confident the threshold is derived from a real measured baseline.
 
+```mermaid
+flowchart TD
+    PR["Pull request opened"] --> Measure["CI runs measurement tool"]
+    Measure --> Compare{"Result vs budget?"}
+    Compare -->|"Under budget"| Pass["Check passes"]
+    Compare -->|"Over budget"| Sev{"Gate severity?"}
+    Sev -->|"Warn"| WarnPath["Comment posted,<br/>PR can still merge"]
+    Sev -->|"Error"| ErrorPath["Merge blocked"]
+```
+
+*A warn gate teaches the team what a budget means before an error gate is trusted to block anyone.*
+
 The tooling options are multiple and the landscape changes; what matters is the principle: a performance measurement tool runs in CI (Lighthouse CI, bundler analysis scripts, purpose-built bundle-size checkers), its output is compared against budget configuration, and the result gates the PR. The exact tool is an implementation decision, not a cultural one.
 
 ### Owned weight versus third-party weight
@@ -68,6 +80,19 @@ The fix is to separate what you own from what you cannot directly change.
 **First-party weight** — your application code, your images, your fonts — should be gated with error severity. You own it. You can fix it.
 
 **Third-party weight** — marketing analytics, A/B testing libraries, chat widgets, tag manager payloads — should be tracked and warned on, but should not block a PR for a feature that did not add them. Instead: measure third-party payload size on a cadence (weekly is reasonable), make it visible in a dashboard, and assign someone — typically engineering leadership or a platform team member — to review it. When third-party weight crosses a threshold, that triggers a conversation with marketing or product about what the tag is buying and what it is costing, not an automated PR block.
+
+```mermaid
+flowchart TD
+    Weight["New weight added to bundle"] --> Owner{"First-party or third-party?"}
+    Owner -->|"First-party<br/>(app code, images, fonts)"| FP["Gated at error severity,<br/>PR blocked until fixed"]
+    Owner -->|"Third-party<br/>(analytics, A/B tests, widgets)"| TP["Tracked on a cadence,<br/>warned only"]
+    TP --> Dashboard["Visible in dashboard"]
+    Dashboard --> Threshold{"Crosses threshold?"}
+    Threshold -->|"Yes"| Conversation["Owner opens conversation<br/>with marketing/product"]
+    Threshold -->|"No"| NoAction["No action"]
+```
+
+*The gate only blocks what the PR's author can actually fix; everything else becomes a tracked conversation instead of a merge failure.*
 
 This distinction also applies to field metrics. If your field p75 LCP is failing and the investigation shows the bottleneck is backend latency — a slow TTFB from a database query under load — that is not a frontend performance problem. Hand it to the backend team with the attribution data showing TTFB as the driver. Chasing a 3.2-second TTFB with frontend tricks is borrowing against future complexity to avoid a real fix.
 
@@ -162,6 +187,19 @@ The loop runs like this.
 **Confirm the field actually moved.** After the fix has been in production long enough to collect meaningful field data — typically two to four weeks for a high-traffic route — check the field p75 again. If it moved in the predicted direction, the loop succeeded. If it did not move, the mechanism you identified was wrong, or there is a confounding factor you missed.
 
 **Re-budget based on the new baseline.** If the field p75 for a route improved significantly, tighten the CI budget to match the new baseline. A budget that was correct six months ago may be too loose today if the product has improved. A budget that never tightens is a budget that never advances.
+
+```mermaid
+stateDiagram-v2
+    [*] --> MeasureField
+    MeasureField --> FindMechanism
+    FindMechanism --> FixMechanismAndSystem
+    FixMechanismAndSystem --> ShipBehindBudget
+    ShipBehindBudget --> ConfirmFieldMoved
+    ConfirmFieldMoved --> RebudgetBaseline
+    RebudgetBaseline --> MeasureField : next quarter
+```
+
+*Each pass through the loop both fixes the current regression and tightens the budget that guards against the next one.*
 
 This quarterly cadence is what separates a performance culture from a performance project. The loop is the cultural practice. It does not require a new initiative; it requires scheduled time and clear ownership.
 

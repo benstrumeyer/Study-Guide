@@ -59,7 +59,26 @@ The library ships an attribution build (imported from `web-vitals/attribution`) 
 
 **LCP attribution** includes `element` (a CSS selector identifying the LCP node), `url` (if it is an image, the image URL), `timeToFirstByte` (how long the document TTFB took), `resourceLoadDelay` (the gap between TTFB and when the LCP resource started loading — often caused by the preload scanner missing a dynamically injected image), `resourceLoadDuration` (how long the image itself took to download), and `elementRenderDelay` (how long after the resource loaded before the element actually painted — often caused by main-thread contention). These four numbers sum to the total LCP value, and each one points at a different fix.
 
+```mermaid
+flowchart LR
+    A["Navigation start"] --> B["Time to First Byte<br/>(timeToFirstByte)"]
+    B --> C["Resource Load Delay<br/>(resourceLoadDelay)"]
+    C --> D["Resource Load Duration<br/>(resourceLoadDuration)"]
+    D --> E["Element Render Delay<br/>(elementRenderDelay)"]
+    E --> F["LCP painted"]
+```
+*The four attribution components sum to the total LCP value, and each one points at a different fix.*
+
 **INP attribution** includes `interactionTarget` (a CSS selector for the element that was interacted with), `interactionType` (pointer or keyboard), and the three INP time components: `inputDelay` (how long the main thread was busy before the handler started), `processingTime` (how long the event handler ran), and `presentationDelay` (how long the render triggered by the interaction took). The attribution also includes `longAnimationFrameEntries`, which are the long animation frames that contributed to the delay — these point directly at the scripts running during the interaction, including third-party scripts.
+
+```mermaid
+flowchart LR
+    A["User interaction<br/>(click or keypress)"] --> B["Input Delay<br/>(main thread busy)"]
+    B --> C["Processing Time<br/>(handler runs)"]
+    C --> D["Presentation Delay<br/>(render appears)"]
+    D --> E["Next paint"]
+```
+*Each of the three phases names a different suspect, from main-thread contention to a slow handler to slow rendering.*
 
 **CLS attribution** includes `largestShiftTarget` (the DOM node that moved the most), `largestShiftValue` (its contribution to the score), `largestShiftTime` (when it happened), and `loadState` (whether the shift happened during initial load or later, e.g. after a lazy-loaded element arrived). Knowing the exact node that shifted and whether it happened during load or in response to a late-arriving resource is usually sufficient to identify the fix immediately.
 
@@ -227,6 +246,20 @@ Follow this sequence in full. Starting at step 4 without completing steps 1–3 
 9. **Write your diagnosis.** One written paragraph: the metric, the route, the device class, the responsible element or interaction, whether it is first- or third-party, the phase breakdown, the specific function or script responsible, and the proposed fix. This is the artifact.
 
 10. **Fix and verify in field.** Ship the fix. Wait 48–72 hours. Verify the p75 in the same slice moved in the right direction. Repeat.
+
+```mermaid
+flowchart TD
+    S1["1. Install web-vitals<br/>attribution build"] --> S2["2. Instrument beacon<br/>(sendBeacon on visibilitychange)"]
+    S2 --> S3["3. Collect 48-72+ hours"]
+    S3 --> S4["4. Find worst metric + slice"]
+    S4 --> S5["5. Open DevTools<br/>with a hypothesis"]
+    S5 --> S6["6. Reproduce field failure<br/>in a trace"]
+    S6 --> S7["7. Walk the flame chart"]
+    S7 --> S8["8. Run third-party<br/>isolation test"]
+    S8 --> S9["9. Write diagnosis"]
+    S9 --> S10["10. Fix and verify in field"]
+```
+*Starting at step 4 without completing steps 1-3 is the most common expert mistake.*
 
 ---
 

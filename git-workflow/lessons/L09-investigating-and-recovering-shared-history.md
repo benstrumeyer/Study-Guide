@@ -49,6 +49,21 @@ abc1234 is the first bad commit
 
 At that point, `git bisect reset` returns you to the branch you started on, with the bisect session cleaned up. The variable `abc1234` is the commit that introduced the regression. Read it carefully — subject line, body, diff — before doing anything else.
 
+```mermaid
+flowchart TD
+    A["git bisect start"] --> B["mark bad ref"]
+    B --> C["mark good ref"]
+    C --> D["Git checks out midpoint commit"]
+    D --> E{"Test result?"}
+    E -->|"good"| F["git bisect good"]
+    E -->|"bad"| G["git bisect bad"]
+    F --> H{"Range narrowed to one commit?"}
+    G --> H
+    H -->|"no"| D
+    H -->|"yes"| I["First bad commit reported"]
+```
+*Each answer halves the remaining range until Git converges on the single introducing commit.*
+
 A few important subtleties:
 
 **The graph is not always linear.** Git bisect works on the commit graph, not a simple list. If your history has merge commits, the midpoint calculation respects the graph topology. This usually works correctly, but a heavily interleaved merge history can produce surprises. Squash-merging per-PR (rung 6) keeps the graph close to linear and makes bisect more predictable.
@@ -75,6 +90,27 @@ The script you pass must follow a strict exit-code contract:
 - Exit `125` — **skip** this commit (cannot be tested).
 
 Git will run your script at each midpoint, read the exit code, and advance the bisect automatically. When it converges, it prints the first bad commit and cleans up. You never touch the keyboard.
+
+```mermaid
+sequenceDiagram
+    participant U as You
+    participant G as Git
+    participant S as check-regression.sh
+    U->>G: git bisect run ./scripts/check-regression.sh
+    loop until converged
+        G->>G: checkout midpoint commit
+        G->>S: run script
+        alt exit 0
+            S-->>G: good
+        else exit 1-127, except 125
+            S-->>G: bad
+        else exit 125
+            S-->>G: skip
+        end
+    end
+    G-->>U: first bad commit
+```
+*Git drives the loop itself once the exit-code contract is in place, no manual good/bad calls.*
 
 This is where the hygiene investment really pays off. If your script is `npm test` and every commit in range has a passing build except for the exact commit that introduced the bug, bisect run completes in minutes and hands you a precise answer. If the test suite is flaky or several commits in the range have broken builds for unrelated reasons, bisect run either produces false positives or skips so many commits that the answer becomes a range rather than a point.
 
@@ -178,6 +214,20 @@ A note on garbage collection: immediately after a history rewrite, the old objec
 `--force-with-lease` tells Git: overwrite the remote ref, but only if it currently matches the ref I expect it to match — specifically, the ref I last fetched. If someone pushed after my last fetch, the lease check fails and the push is rejected with an error. You then fetch, inspect what you would overwrite, and decide consciously.
 
 In a coordinated rewrite, this is not just politeness — it is a guard against the race condition where someone pushed after the freeze announcement and before your push. Without the lease check, you would silently destroy their work. With it, you get an error and an opportunity to investigate.
+
+```mermaid
+sequenceDiagram
+    participant T as Teammate
+    participant R as Remote main
+    participant Y as You
+    T->>R: push new commit, after your last fetch
+    Y->>R: git push --force-with-lease
+    R-->>Y: rejected, ref moved since last fetch
+    Y->>R: git fetch
+    Y->>Y: inspect teammate's commit
+    Y->>R: git push --force-with-lease, informed retry
+```
+*force-with-lease fails loudly when the remote moved underneath you, instead of silently erasing the teammate's push.*
 
 The lease is "with" lease, not "always safe." If you fetch first and then force-push, the lease check passes even if there are commits you have seen but not incorporated. The safety is specifically: "I will not overwrite history I have never fetched." That is meaningful protection for the scenario described, and it is the only case where a force-push to a shared branch is ever appropriate.
 

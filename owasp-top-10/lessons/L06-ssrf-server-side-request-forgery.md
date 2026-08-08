@@ -58,7 +58,35 @@ The intuitive response to SSRF is: block the dangerous addresses. Refuse any URL
 
 **DNS rebinding.** This is the most important evasion to understand. When you validate a URL, you typically resolve the hostname to check it. But between your validation step and your actual fetch, DNS can return a different answer. An attacker registers a hostname they control, sets its TTL to near-zero, and configures their DNS server to return a benign public IP on the first query and an internal address on the second. Your blocklist check sees the benign IP. Your HTTP client re-resolves the hostname at connection time and gets the internal one. This is a TOCTOU (time-of-check to time-of-use) race at the DNS layer, and it defeats any approach that validates the hostname string rather than the resolved IP — and then connects by re-resolving.
 
+```mermaid
+sequenceDiagram
+    participant Server
+    participant DNS as Attacker's DNS
+    Server->>DNS: resolve evil.com (validation check)
+    DNS-->>Server: 203.0.113.9 (benign public IP)
+    Note over Server: passes blocklist check
+    Server->>DNS: resolve evil.com (connect time)
+    DNS-->>Server: 169.254.169.254 (internal IP, TTL near-zero)
+    Note over Server: connects to the internal address the check never saw
+```
+
+*The two DNS answers differ, so the address that gets checked is never the address that gets fetched.*
+
 **HTTP redirects.** A user supplies a URL that initially points to an external server you allow. That server redirects to `http://192.168.0.1/admin`. If your HTTP client follows redirects (which most do by default), the redirect destination is fetched using your server's network position, and it may never be checked by your blocklist at all. Even if your blocklist runs on the initial URL, redirect hops bypass it.
+
+```mermaid
+sequenceDiagram
+    participant Server
+    participant Allowed as allowed-external.com
+    participant Internal as 192.168.0.1/admin
+    Server->>Allowed: GET / (URL passed the check)
+    Allowed-->>Server: 302 Redirect to 192.168.0.1/admin
+    Server->>Internal: GET /admin (client follows automatically)
+    Internal-->>Server: admin panel response
+    Note over Server: the redirect hop was never re-checked
+```
+
+*The blocklist saw only the first hop; the client walked itself into the second.*
 
 **IPv6 and IPv4-mapped addresses.** Blocklists typically cover IPv4 private ranges. An attacker can represent the same address in IPv6 notation (`::1` for loopback, `::ffff:127.0.0.1` for IPv4-mapped loopback), in IPv6-mapped IPv4 private ranges, or as decimal, hex, or octal representations of the same integer. Libraries may normalize these inconsistently, so a blocklist regex that catches `127.0.0.1` might not catch `0x7f000001` or `2130706433` (the decimal representation of the same address).
 
@@ -81,6 +109,24 @@ For features that genuinely need to reach arbitrary external hosts (link preview
 **Step 3: Pin to that IP for the actual connection — or re-validate.** After you resolve and validate the IP, make your HTTP connection to that specific IP address, not by re-resolving the hostname. This closes the DNS rebinding window: even if the DNS changes between validation and connection, you're connecting to the IP you already checked. Alternatively, re-resolve and re-validate immediately before each connection (including redirect hops), but the pin approach is simpler and more reliable.
 
 **Step 4: Decide on redirects — explicitly.** Either disable redirect following entirely, or intercept each redirect and re-validate the redirect destination (hostname and resolved IP) before following it. Following redirects silently and transparently is what creates the redirect-to-internal evasion.
+
+```mermaid
+flowchart TD
+    A["User-supplied URL"] --> B{"Scheme is https<br/>(or explicitly permitted)?"}
+    B -- No --> R1["Reject"]
+    B -- Yes --> C["Resolve hostname to IP"]
+    C --> D{"Resolved IP in<br/>loopback/private/link-local/<br/>metadata range?"}
+    D -- Yes --> R1
+    D -- No --> E["Pin connection to resolved IP"]
+    E --> F["Fetch"]
+    F --> G{"Response is a redirect?"}
+    G -- Yes --> H{"Redirects allowed?"}
+    H -- No --> R1
+    H -- Yes --> C
+    G -- No --> I["Process response"]
+```
+
+*Every path through the pipeline ends at the same reject state, and a redirect re-enters the pipeline at the top rather than skipping the checks.*
 
 **Step 5: Constrain response handling.** Do not reflect the raw response body back to the user. If you do, an attacker who successfully reaches an internal endpoint gets the content directly. Even if SSRF is possible, not reflecting the response body limits exfiltration. Validate response content-type before acting on the response: if you expected an image and got a JSON document containing cloud credentials, refuse to process it.
 

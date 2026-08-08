@@ -68,6 +68,19 @@ Knowing *where* to branch is as important as knowing *how*. The meaningful diffe
 
 **Permissions model.** On iOS, permissions are one-shot: if the user denies a permission, you cannot re-prompt. You must send them to Settings. On Android, permissions have a "don't ask again" state but can be re-requested before that point. Code that handles only the happy path works on Android and silently breaks on iOS. Any feature gated by permissions needs explicit handling for both the denied and the permanently-denied state.
 
+```mermaid
+stateDiagram-v2
+  [*] --> Undetermined
+  Undetermined --> Granted: request() succeeds
+  Undetermined --> Denied: Android denies once
+  Undetermined --> PermanentlyDenied: iOS denies, one-shot
+  Denied --> Granted: request() succeeds again
+  Denied --> PermanentlyDenied: Android picks "Don't ask again"
+  PermanentlyDenied --> Granted: user enables in Settings app
+```
+
+*iOS treats any denial as permanent; Android allows retries until the user picks "don't ask again."*
+
 **Typography defaults.** iOS defaults to San Francisco; Android defaults to Roboto. Font weights behave differently too: on Android, specifying `fontWeight: '600'` on a system font may render identically to `'700'` because Roboto's weight ladder doesn't map 1:1 to iOS's. If you're shipping a custom font, this matters less; if you're relying on system fonts for a "native feel," test on both.
 
 **Shadow / Elevation.** iOS uses `shadowColor`, `shadowOffset`, `shadowOpacity`, and `shadowRadius`. Android uses `elevation` (a single integer that maps to Material Design's shadow system). You must set both groups; each platform ignores the other's properties. `Platform.select` is the natural tool here.
@@ -111,6 +124,19 @@ Questions that push toward bare:
 - Are you targeting platforms or build configurations EAS Build doesn't support out of the box?
 
 The managed workflow's escape hatch is `prebuild`: you can start managed and eject when you hit the wall. But the moment you customize the generated native directories, you're in bare territory and you own those files. Plan for that transition: it's not painful, but it's one-way.
+
+```mermaid
+flowchart TD
+  A["List native capabilities the app needs"] --> B{"Covered by the Expo SDK,<br/>built-in or via config plugin?"}
+  B -->|Yes, all of them| C["Start managed"]
+  B -->|No, at least one gap| D{"Is that gap on the critical path?"}
+  D -->|Yes| E["Start bare"]
+  D -->|No| C
+  C --> F{"Hit a wall later?"}
+  F -->|Yes| G["Run expo prebuild, own the native dirs"]
+```
+
+*Managed is the default; only a critical-path gap in Expo SDK coverage forces bare from day one.*
 
 ---
 
@@ -501,6 +527,28 @@ import NotificationSettings from './NotificationSettings';
 ```
 
 Notice what the two files share: the same hook, the same `useSafeAreaInsets()` call, the same overall layout concept. What diverges is real: the permission retry logic, the feedback mechanism (Alert dialog on iOS, ToastAndroid on Android), the visual style (iOS grouped-table aesthetic vs Material card), the shadow approach (`shadowColor/shadowOffset/shadowOpacity/shadowRadius` vs `elevation`), and the `BackHandler` registration. The split is justified because the components are genuinely different — not just cosmetically.
+
+```mermaid
+sequenceDiagram
+  participant UI as Toggle (platform screen)
+  participant Hook as useNotificationPermission
+  participant OS as Platform permission system
+
+  UI->>Hook: handleToggle(true)
+  Hook->>OS: requestPermissionsAsync()
+  OS-->>Hook: result
+  alt granted
+    Hook-->>UI: status = granted
+  else denied on iOS
+    Hook-->>UI: status = permanently-denied
+    UI->>Hook: openSettings()
+  else denied on Android
+    Hook-->>UI: status = denied
+    Note over UI: user can tap the toggle again
+  end
+```
+
+*The same hook call fans out to a different terminal state depending on which OS answered.*
 
 ---
 

@@ -106,6 +106,26 @@ Server → HTTP/1.1 304 Not Modified
 
 The response body is empty. No bytes wasted retransmitting something the client already has.
 
+```mermaid
+sequenceDiagram
+    participant Client
+    participant Server
+
+    Client->>Server: GET /articles/42
+    Server-->>Client: 200 OK, ETag "abc", body
+
+    Note over Client: stores ETag "abc" with cached response
+
+    Client->>Server: GET /articles/42, If-None-Match "abc"
+    alt resource unchanged
+        Server-->>Client: 304 Not Modified, ETag "abc"
+        Note over Client: reuses cached body, no bytes retransmitted
+    else resource changed
+        Server-->>Client: 200 OK, ETag "def", new body
+    end
+```
+*A conditional GET either confirms the client's cached copy is still good or delivers the new version.*
+
 ### Conditional write: If-Match and optimistic concurrency
 
 The same ETag the client stored for cache revalidation can be sent on a write operation:
@@ -128,6 +148,25 @@ Client B → PUT /articles/42
 
 Client B's update doesn't silently clobber Client A's work. The API has **prevented a lost update** using only standard HTTP.
 
+```mermaid
+sequenceDiagram
+    participant A as Client A
+    participant S as Server
+    participant B as Client B
+
+    A->>S: GET /articles/42
+    S-->>A: 200 OK, ETag "v1"
+    B->>S: GET /articles/42
+    S-->>B: 200 OK, ETag "v1"
+
+    A->>S: PUT /articles/42, If-Match "v1"
+    S-->>A: 200 OK, ETag "v2" (write lands)
+
+    B->>S: PUT /articles/42, If-Match "v1"
+    S-->>B: 412 Precondition Failed (server ETag is now "v2")
+```
+*Both clients read the same version, but only the first write to arrive succeeds — the second is rejected instead of silently overwriting it.*
+
 This is called **optimistic concurrency control** because it assumes conflicts are rare. You don't hold a lock during editing — you let both clients work freely, then resolve the conflict at write time if one actually happens. Compare to pessimistic locking (holding a database lock for the duration of editing), which doesn't translate well to stateless HTTP.
 
 ### Where 412 vs. 428 differ
@@ -138,6 +177,16 @@ Two status codes are easy to confuse here:
 - **428 Precondition Required** — You didn't provide a precondition *at all*, but the server requires one. Use this to enforce that clients always send `If-Match` on unsafe write operations.
 
 Using 428 as a guard means clients can't accidentally clobber data by forgetting the concurrency header — the server rejects writes without it outright.
+
+```mermaid
+flowchart TD
+    A["Write request arrives"] --> B{"If-Match header present?"}
+    B -->|No| C["428 Precondition Required"]
+    B -->|Yes| D{"If-Match value equals<br/>current ETag?"}
+    D -->|No| E["412 Precondition Failed"]
+    D -->|Yes| F["Apply the write, return 200<br/>with new ETag"]
+```
+*Two different failures look similar but mean different things: 428 is a missing precondition, 412 is a failed one.*
 
 ---
 

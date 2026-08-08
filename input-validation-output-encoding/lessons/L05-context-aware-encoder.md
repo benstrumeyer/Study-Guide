@@ -45,6 +45,14 @@ Notice the JS-string version barely touches `<` and `&` at all — those are mea
 
 This is why "nested" sinks are the worst: `<a href="javascript:doStuff('{{value}}')">`. That single sink is HTML attribute, then URL scheme, then JS string, then (often) a fourth layer if the JS string itself gets `eval`'d or used to build more HTML. Each layer needs its own encoding, applied in the right order, from the inside out — and get the order wrong and you can create a hole that neither individual encoding step would have. Nesting contexts is a strong signal to redesign the sink (use a real `addEventListener` attached in JS, not a `javascript:` URL, and pass data via `dataset` attributes rather than string-building a function call) rather than trying to encode your way out with three stacked encoders.
 
+```mermaid
+flowchart TD
+    V["value"] -->|"1 - JS string escape"| JS["JS string literal<br/>'...'"]
+    JS -->|"embedded in"| URL["javascript: URL"]
+    URL -->|"2 - HTML attribute escape"| ATTR["href=&quot;...&quot;"]
+```
+*Encoding runs from the inside out — the value is JS-string-escaped first, then the resulting URL is attribute-escaped second.*
+
 Another common nested context: a value that is itself JSON, embedded inside a JS string, embedded inside an inline `<script>` tag, embedded inside HTML. `JSON.stringify()` handles the JSON layer, but it does *not* neutralize `</script>` if a string value inside the JSON happens to contain that literal substring — the HTML tokenizer scans for `</script` before the JS parser ever sees the content, so a comment field containing `</script><script>alert(1)</script>` can escape the block even though the JSON itself is perfectly well-formed.
 
 ### How the same context looks across frameworks
@@ -135,6 +143,14 @@ Two failure modes hide in this table:
 
    The hatch is still open; the trust assumption that justified it is gone. This is the single most common real-world React XSS pattern, and it's invisible from the component's own code — you only catch it by tracing every *caller*.
 
+```mermaid
+timeline
+    title Trust assumption erosion behind a still-open escape hatch
+    Day 0 : ReleaseNotes component written : renders admin-authored HTML, sanitized server-side
+    +18 months : Same component reused for user.bio : caller passes unsanitized user input : hatch unchanged, trust assumption gone
+```
+*The `dangerouslySetInnerHTML` call never changes; what flows into it does.*
+
 2. **The engine's "escaping" only covers body text, and someone reuses it for an attribute.** Handlebars `{{value}}` HTML-escapes, so a naive reviewer sees `title="{{value}}"` and assumes it's safe. It's *almost* safe — Handlebars' body escaping does neutralize `<`, `>`, `&`, `"`, `'`, which happens to cover the attribute case too in this specific engine. But that's a property of Handlebars' specific entity set, not something you can assume across engines. Django's default autoescape, for example, does not escape single quotes by default in older configurations tied to attribute quoting conventions — verify per-engine, don't port assumptions from the last framework you used.
 
 ### Auditing escape hatches
@@ -175,6 +191,21 @@ The pattern across every row: prefer the framework's automatic, context-parsing 
 6. **Flag mismatches** — any sink where the applied encoding doesn't match the context (body-encoding used in a JS string, no encoding at all in a URL component, HTML entities relied on inside a `<script>` block, an unquoted attribute).
 7. **Check for double-encoding as well as under-encoding.** If a value is HTML-escaped once by the ORM/serializer and again by the template engine, you get literal `&amp;amp;` on screen — not a security bug, but a correctness bug that usually signals nobody actually knows which layer owns encoding for that field, which is itself a process problem worth flagging.
 8. **Fix or document.** Structural fix (use the context-aware binding the framework provides) beats a manual encoder call beats "add a comment explaining why it's fine." If it's genuinely fine, write down *why* so the next person doesn't have to re-derive trust from scratch.
+
+```mermaid
+flowchart TD
+    A["Classify each sink's context"] --> B["Name the correct encoder per sink"]
+    B --> C{"Applied encoding<br/>matches context?"}
+    C -->|No| D["MISMATCH"]
+    C -->|Yes| E{"Encoded more<br/>than once?"}
+    D --> F{"How to fix?"}
+    F -->|"Framework binding exists"| G["Swap to context-aware binding"]
+    F -->|"No binding fits"| H["Add named encoder call"]
+    F -->|"Nested context"| I["Redesign the sink"]
+    E -->|Yes| J["Double-encoding - find which layer owns it"]
+    E -->|No| K["OK - document why"]
+```
+*Steps 3-8 collapse to one branch: does the encoding match the context, and if not, fix it or redesign the sink.*
 
 **Worked walkthrough, short version:** you're auditing a "profile" page. `user.displayName` renders in an `<h1>` (step 2/3: HTML body, JSX auto-escape, OK). The same field also feeds a "copy profile link" button whose `onclick` builds a URL by string concatenation: `onClick={() => copy('https://app.example.com/u/' + user.id + '?ref=' + user.displayName)}` (step 3: this is a URL context, nested inside a JS callback that's already compiled — not templated — so the risk is different: it's a *logic* bug, not an encoding bug, unless `displayName` can contain characters that corrupt the URL for the clipboard consumer). Step 6 flags it not as XSS but as a URL-well-formedness mismatch — a reminder that this discipline also catches non-security correctness bugs, because "wrong encoder for the context" breaks things whether or not the break is exploitable.
 

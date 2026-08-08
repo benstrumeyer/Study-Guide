@@ -14,6 +14,19 @@ That is Insecure Direct Object Reference in one hotel. The object is the room. T
 
 Web applications make the same mistake constantly. A user logs in (authentication passes), then requests `/orders/5831`. The server looks up order 5831, confirms it exists, and returns it — without ever asking whether the authenticated user is the one who placed order 5831. The attacker logs in, makes a legitimate request for their own order `/orders/5832`, then changes one digit. If the server responds with someone else's order, it has an IDOR.
 
+```mermaid
+sequenceDiagram
+    participant U as Attacker (logged in)
+    participant S as Server
+    U->>S: GET /orders/5832 (own order)
+    S-->>U: 200, order 5832 data
+    U->>S: GET /orders/5831 (one digit changed)
+    S->>S: Looks up order 5831, no ownership check
+    S-->>U: 200, order 5831 data (belongs to someone else)
+```
+
+*Both requests return 200 and succeed cleanly, so nothing in the server's logs marks the second one as an attack.*
+
 Now extend the hotel analogy. Imagine the front desk also has a back office that handles payroll, surveillance, and master key issuance. There is a door to that back office. The door is unlocked. There is no sign. No key reader. Nothing. Guests are not supposed to go in there — but nobody enforced that. A guest who happens to try the door finds full payroll records and a machine that mints master keys. That is missing function-level access control: an endpoint that exists, works perfectly, and simply never checks whether the caller has the privilege to be there.
 
 One more corner of the hotel: when you check in, the desk agent fills out a form with your name, room type, and requested amenities. The form is sent to an internal system. A clever guest discovers the form's format and submits their own version — adding a field the original form never showed: `loyalty_tier: platinum`. The system, which trusts all fields in the incoming body, happily upgrades them. That is mass assignment. The system's mistake was binding the whole incoming object onto the model instead of explicitly listing the fields it was willing to accept.
@@ -120,6 +133,17 @@ Conversely, some developers check ownership inside individual resource endpoints
 
 Both levels require a check. The collection must be filtered to what the principal may see. Each item must be verified as accessible to the principal who requested it.
 
+```mermaid
+flowchart TD
+    A[Request arrives for a resource] --> B{"Collection-level check?<br/>(role allows 'view orders')"}
+    B -- No --> D[Deny]
+    B -- Yes --> C{"Object-level check?<br/>(does this order belong to this user)"}
+    C -- Missing --> E[IDOR: any order by ID is returned]
+    C -- Present --> F[Returns only the requesting user's order]
+```
+
+*Passing the role-level gate is necessary but not sufficient — the object-level question is a separate check that has to run too.*
+
 ---
 
 ## The workflow (copy this)
@@ -180,6 +204,18 @@ Pick the highest-impact missing check from your audit (typically a read or write
 4. If they do not match, return an authorization error (typically 403 Forbidden) before doing anything else with the object
 
 Note: do not return 404 in all cases reflexively — whether to leak existence is a context-dependent decision. In many cases 403 is correct and honest; in high-sensitivity cases (does this medical record exist for this patient?) a 404 to non-owners may be appropriate. The important thing is that the check exists and denies access.
+
+```mermaid
+flowchart TD
+    A[Get principalId from server-side session] --> B[Fetch object by ID from the URL]
+    B --> C{Object found?}
+    C -- No --> D[Return 404]
+    C -- Yes --> E{"object.ownerId == principalId?"}
+    E -- No --> F["Return 403 (or 404 if existence must not leak)"]
+    E -- Yes --> G[Proceed — return or modify the object]
+```
+
+*The comparison against the session-derived principal has to happen after the fetch and before anything else touches the object.*
 
 **Step 6 — Write the bindable-field allow-list for the mass-assignment hole**
 

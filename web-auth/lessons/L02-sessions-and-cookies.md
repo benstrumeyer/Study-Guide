@@ -47,6 +47,25 @@ The browser reads this header, stores the cookie in its cookie jar, and from tha
 
 **Step 4 — Every subsequent request.** The browser sends the cookie. The server receives it, looks up the session ID in its store, retrieves the session record, and proceeds as the authenticated user. No credentials are re-sent. No user data is stored in the browser.
 
+```mermaid
+sequenceDiagram
+    participant Browser
+    participant Server
+    participant Store as Session store
+
+    Browser->>Server: POST /login (username, password)
+    Server->>Server: Verify password (slow hash)
+    Server->>Server: Generate random session ID
+    Server->>Store: Create record {userId, roles, createdAt}
+    Server-->>Browser: Set-Cookie sessionid=a3f9b2c1..., HttpOnly, Secure
+
+    Browser->>Server: GET /dashboard (Cookie sessionid=a3f9b2c1...)
+    Server->>Store: Look up session ID
+    Store-->>Server: {userId, roles}
+    Server-->>Browser: 200 OK (authenticated response)
+```
+*The cookie only ever carries a pointer, the record it points to never leaves the server.*
+
 ### The cookie holds a pointer, not a secret
 
 This distinction is worth dwelling on. Compare two approaches:
@@ -125,6 +144,27 @@ Session fixation is an attack that is elegant in its simplicity. Here is how it 
 3. The victim logs in. The server upgrades the session from "anonymous" to "authenticated as Alice" — but keeps the same session ID.
 4. The attacker, who knew the session ID before login, now has an authenticated session.
 
+```mermaid
+sequenceDiagram
+    participant Attacker
+    participant Victim
+    participant Server
+    participant Store as Session store
+
+    Attacker->>Server: GET /login
+    Server->>Store: Create unauthenticated session
+    Server-->>Attacker: Set-Cookie sessionid=fixed123
+    Attacker->>Victim: Trick victim into using sessionid=fixed123
+    Victim->>Server: POST /login (credentials, Cookie sessionid=fixed123)
+    Server->>Store: Upgrade fixed123 to "authenticated as Victim"
+    Server-->>Victim: 302 /dashboard (same session ID kept)
+    Attacker->>Server: GET /dashboard (Cookie sessionid=fixed123)
+    Server->>Store: Look up fixed123
+    Store-->>Server: {userId Victim, authenticated}
+    Server-->>Attacker: 200 OK, now impersonating Victim
+```
+*The attacker never needs to steal a cookie, they just need the victim to log in under an ID they already know.*
+
 The fix is simple and mandatory: **always generate a brand-new session ID at the moment of successful login (and at any privilege change, such as sudo/step-up auth).** Destroy the old session. Issue a new one. The attacker's prior knowledge of the session ID becomes worthless.
 
 Most well-maintained frameworks do this automatically. Verify that yours does. If you are using a lower-level HTTP library, you must do it yourself.
@@ -138,6 +178,19 @@ Two independent clocks should govern every session.
 **Absolute timeout**: How long can a session live regardless of activity? Even if the user keeps clicking, should an eight-hour-old session still be valid? An absolute timeout forces re-authentication after a maximum window, which limits the damage from long-lived stolen sessions. Common values are 8–24 hours for most apps, shorter for high-security contexts.
 
 Both timers live on the server, not in the cookie. A cookie with `Max-Age=86400` controls when the browser forgets the cookie. The server's session record expiry controls when the session actually stops working. These two must be coordinated — a cookie that outlives its session record is harmless (the server will just find nothing when it looks up the ID), but a session record that outlives its cookie is unreachable dead state.
+
+```mermaid
+stateDiagram-v2
+    [*] --> Unauthenticated
+    Unauthenticated --> Active: login (new session ID issued)
+    Active --> Active: request within idle limit (lastActiveAt refreshed)
+    Active --> Expired: idle timeout exceeded
+    Active --> Expired: absolute timeout exceeded
+    Active --> LoggedOut: logout (record deleted, cookie cleared)
+    Expired --> [*]
+    LoggedOut --> [*]
+```
+*A session is only ever in one of these states, and every path back to `[*]` means the server-side record is gone.*
 
 ### What logout actually means
 

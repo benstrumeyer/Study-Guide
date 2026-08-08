@@ -154,6 +154,17 @@ A version strategy is useless without a deprecation lifecycle. The pattern:
 
 6. **Return 410 Gone** (not 404) from sunset endpoints. This signals intentional removal vs. a missing resource.
 
+```mermaid
+stateDiagram-v2
+    [*] --> Active
+    Active --> Deprecated: Announce, add Deprecation header
+    Deprecated --> Deprecated: Run both versions in parallel, monitor adoption
+    Deprecated --> Sunset: Sunset date reached
+    Sunset --> [*]: Return 410 Gone
+```
+
+*The endpoint moves through exactly one state at a time, and the header changes are what tell clients which state it's in.*
+
 ### HATEOAS and hypermedia
 
 HATEOAS stands for Hypermedia As The Engine Of Application State. It is the defining characteristic of Richardson Maturity Model Level 3 and the most misunderstood concept in REST.
@@ -188,6 +199,24 @@ The client has to know: "If status is pending, I can POST to /orders/123/cancel 
 ```
 
 Now the client discovers available transitions at runtime. If an order is already confirmed, the server simply omits the `confirm` link — no client-side guard needed. If you change `/orders/ord_123/cancel` to `/cancellations` as a top-level resource, the href changes in the response and clients follow it automatically.
+
+```mermaid
+sequenceDiagram
+    participant Client
+    participant Server
+
+    Note over Client,Server: Level 2 - no hypermedia
+    Client->>Server: GET /orders/123
+    Server-->>Client: pending order, no links
+    Note over Client: Client already hardcodes that pending allows confirm or cancel
+
+    Note over Client,Server: Level 3 - HATEOAS
+    Client->>Server: GET /orders/123
+    Server-->>Client: pending order, plus confirm and cancel links
+    Client->>Server: POST the discovered cancel link
+```
+
+*In Level 2 the transition logic lives in the client's head, in Level 3 it lives in the response.*
 
 Link relations standardize what links *mean*. IANA maintains a registry of standard link relations: `self`, `next`, `prev`, `first`, `last`, `related`, `describedby`, `successor-version`, and many others. You can also define your own using URIs as relation names.
 
@@ -246,6 +275,15 @@ Level 2 plus HATEOAS. Responses include links that drive client navigation and s
 This is what Roy Fielding says REST *actually* requires. Most APIs marketed as RESTful are Level 2. That's not necessarily wrong — Level 3 has real costs (response size, client complexity, caching implications of dynamic links) — but it's worth being honest about where you are.
 
 The RMM is a descriptive tool, not a goal. "We should be Level 3" is not automatically a good argument. The question is: what client coupling problems do we have, and would hypermedia links solve them at acceptable cost?
+
+```mermaid
+flowchart TD
+    L0["Level 0<br/>Swamp of POX<br/>one endpoint, one verb"] --> L1["Level 1<br/>Resources<br/>distinct URLs"]
+    L1 --> L2["Level 2<br/>HTTP Verbs<br/>correct verbs and status codes"]
+    L2 --> L3["Level 3<br/>Hypermedia Controls<br/>links surface valid transitions"]
+```
+
+*Each level is a superset of the one before it — Level 2 still needs distinct resource URLs, Level 3 still needs correct verbs.*
 
 ---
 

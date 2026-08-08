@@ -28,6 +28,17 @@ A pull request is a proposal. You are saying: "I have made changes on this branc
 
 The gate has two sides. The human side is review: one or more teammates read the diff, ask questions, suggest changes, and eventually approve. The automated side is CI: a pipeline runs tests, linters, type checkers, security scanners, and whatever else the team has configured. Only when both sides are satisfied does the merge happen.
 
+```mermaid
+flowchart TD
+    A[PR opened] --> B{"Human review approved?"}
+    A --> C{"CI checks passed?"}
+    B -- yes --> D{"Both sides satisfied?"}
+    C -- yes --> D
+    D -- yes --> E[Merge into base branch]
+    D -- no --> F[Blocked, more work needed]
+```
+*The merge happens only when both the human side and the automated side agree.*
+
 This gate exists independent of what branching model the team uses. A team following Git-Flow has feature branches and release branches and hotfix branches — but every one of those merges can go through a PR. A team doing trunk-based development merges short-lived branches directly to trunk — through a PR. A team with no formal branching model at all, just "everyone branches off main," uses PRs. The PR is not a branching strategy; it is an integration mechanism that sits on top of whatever branching strategy the team has chosen. You will study branching strategies properly at Rung 6. For now, understand that whatever shape the branches take, the PR is the door.
 
 One important nuance: the CI gate is only as good as what it checks. A green build means the automated checks passed. It does not mean the code is correct — it means the tests that exist did not fail. A PR gate with no tests is a gate with no lock. Building the habit of keeping CI green is valuable precisely because CI only pays off when you trust it, and you only trust it when it is always green.
@@ -39,6 +50,16 @@ Every PR involves two branches. The **base branch** is where you want your chang
 When a platform renders your PR's diff, it does not simply show you "everything on the head branch." It shows you the changes introduced by the head branch relative to the point where it diverged from the base branch. That divergence point is called the **merge base** — the most recent commit that both branches share in their ancestry.
 
 This matters for a reason that will become very concrete at Rung 4. Imagine your base branch is `main`. You branched off on Monday. It is now Thursday. Since Monday, three other developers have merged work into `main`. The merge base is still Monday's commit. Your diff looks clean — it shows only your changes, computed against the Monday state of the codebase.
+
+```mermaid
+sequenceDiagram
+    participant Main as main
+    participant You as your branch
+    Main->>You: Monday, branch created (merge base)
+    Note over Main: Three developers merge in, Tuesday through Thursday
+    You->>Main: Thursday, diff shown relative to Monday's merge base
+```
+*The diff looks clean because it is computed against Monday, not against what main actually looks like now.*
 
 But if one of those three developers changed a file you also changed, or introduced a behavior your code depends on, the diff is showing you a fiction: it looks like your changes stand alone, but they will be integrated on top of Thursday's `main`, not Monday's. The risk of conflict — or worse, a silent semantic clash — is real. The platform cannot resolve this for you. Keeping your branch current by regularly bringing in what has landed on main keeps the merge base close to the present and the diff honest. That is the subject of Rung 4. For now, simply notice that the diff you see is always relative to a merge base, and that merge base drifts further from reality the longer your branch lives.
 
@@ -162,6 +183,15 @@ PR  | Description                                  | Rationale                  
 Merge order: 1 → 2 → 3 → 4 → 5
 Each PR is independently shippable to production at its merge point.
 ```
+
+```mermaid
+flowchart LR
+    P1["PR 1: data model + migration"] --> P2["PR 2: service layer"]
+    P2 --> P3["PR 3: API endpoint"]
+    P3 --> P4["PR 4: frontend, behind flag"]
+    P4 --> P5["PR 5: remove flag, wire up flow"]
+```
+*Each PR is independently shippable at the point it merges, not just at the end of the chain.*
 
 Fill this plan in before you write code. Adjust the number of rows to fit the feature — there is nothing magic about five. The discipline is in asking, for each row: "Could this ship to production without the rows that follow it, without breaking anything?" If yes, it is a genuine split. If no, rethink the boundary.
 

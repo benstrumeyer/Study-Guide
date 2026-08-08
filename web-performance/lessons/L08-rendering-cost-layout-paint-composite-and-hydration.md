@@ -44,6 +44,16 @@ Properties that can be handled **compositor-only**: `transform` (translate, scal
 
 The practical takeaway: if you want to move an element, use `transform: translateX()` instead of animating `left`. If you want to fade something, use `opacity` instead of toggling `background-color` from opaque to transparent. If you want to scale something, use `transform: scale()` instead of animating `width` and `height`.
 
+```mermaid
+flowchart TD
+    A[Property changes] --> B{"Which category?"}
+    B -->|"width, padding, top, display"| C[Layout]
+    B -->|"color, box-shadow, background-image"| D[Paint]
+    B -->|"transform, opacity"| E[Composite]
+    C --> D --> E
+```
+*Entering the pipeline further left means every station to the right must rerun too.*
+
 ### Why compositor-only animation is smooth under load
 
 The browser's main thread is a single queue handling JavaScript execution, style recalculation, layout, paint, and event dispatch. When your JavaScript runs a heavy computation or a library triggers an avalanche of re-renders, the main thread is occupied for tens or hundreds of milliseconds. During that time it cannot run animations that depend on layout or paint — those stages need the main thread.
@@ -105,6 +115,19 @@ for (let i = 0; i < items.length; i++) {
 
 Each iteration forces a synchronous layout recalculation (a forced reflow). On a list of a hundred items, you have just made the browser run layout a hundred times where once would have sufficed. This shows up in the DevTools flame chart as purple "Recalculate Style" and "Layout" blocks clustering densely in a tight band, often annotated with "Forced reflow."
 
+```mermaid
+sequenceDiagram
+    participant JS as JS loop
+    participant Engine as Layout engine
+    loop each item
+        JS->>Engine: read offsetHeight
+        Engine-->>JS: flush pending writes, run layout, return value
+        JS->>Engine: write style.height
+        Note over Engine: change queued, not yet applied
+    end
+```
+*Every read finds a dirty queue, so the browser pays for a full layout pass on every single iteration.*
+
 The fix is to separate reads from writes:
 
 ```javascript
@@ -128,6 +151,20 @@ Server-Side Rendering (SSR) sends the browser a complete HTML document. The user
 To make the page interactive, the JavaScript framework must download, parse, and execute the client-side bundle, then walk the entire server-rendered DOM tree, claim ownership of each element, and attach event listeners. This process is called hydration. Until it completes, the page has what some practitioners call "the uncanny valley" effect: it looks like a working page but responds to taps and clicks with silence.
 
 The dead window between first paint and hydration completing is one of the most impactful sources of poor INP scores and high Total Blocking Time on SSR applications. A large bundle means more parsing. A complex component tree means more reconciliation during hydration. Every millisecond the main thread spends hydrating is a millisecond it cannot spend responding to a user who is tapping a button they can already see.
+
+```mermaid
+sequenceDiagram
+    participant Server
+    participant Browser
+    participant User
+    Server->>Browser: full HTML (SSR)
+    Browser->>User: paint content, LCP fires
+    Note over User: page looks done, but taps do nothing
+    Browser->>Browser: download, parse, execute JS bundle
+    Browser->>Browser: walk DOM, attach event listeners
+    Browser->>User: page becomes interactive
+```
+*The uncanny valley is this gap: everything the user sees exists before the browser has finished wiring it up.*
 
 ### Architectural responses to hydration cost
 

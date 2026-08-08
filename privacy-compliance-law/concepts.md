@@ -38,6 +38,21 @@ The major frameworks are not interchangeable. GDPR (EU, in force 2018) applies t
 
 For a panel company or research platform: a verified gamer panel with EU participants is subject to GDPR for those participants. If the company has California participants and meets CCPA thresholds, CCPA applies too — simultaneously. If any participants might be under 13, COPPA applies. None of these frameworks neutralize the others; you must satisfy all of them for each participant.
 
+```mermaid
+flowchart TD
+    P[Participant] --> Q1{"In EU/EEA?"}
+    Q1 -->|Yes| G[GDPR applies]
+    Q1 -->|No| Q2
+    G --> Q2{"CA resident and meets<br/>CCPA thresholds?"}
+    Q2 -->|Yes| C[CCPA/CPRA applies]
+    Q2 -->|No| Q3
+    C --> Q3{"Under 13?"}
+    Q3 -->|Yes| K[COPPA applies]
+    Q3 -->|No| M[Satisfy every framework<br/>that applied]
+    K --> M
+```
+*The frameworks stack — a single participant can trigger all three at once, and each must be satisfied independently.*
+
 **Handle:** A framework matrix for a real system — rows are the frameworks that could apply, columns are the key obligations, cells note how the system currently satisfies or fails each.
 
 ---
@@ -47,6 +62,22 @@ For a panel company or research platform: a verified gamer panel with EU partici
 **Cluster: collecting consent correctly and honoring withdrawal reliably**
 
 Consent under GDPR must be freely given, specific, informed, and unambiguous — a pre-ticked box does not qualify. It must be as easy to withdraw as to give. And it must be recorded: you need a consent ledger that stores what was agreed to (the exact text of what was presented), when, by whom, and on what version of your terms. When a user withdraws consent, that withdrawal must propagate to all systems that were processing on the basis of that consent — which means your consent ledger needs to be the source of truth that the rest of your data pipeline reads.
+
+```mermaid
+sequenceDiagram
+    participant User
+    participant Ledger as Consent Ledger
+    participant Pipeline as Data Pipeline
+    participant Systems as Downstream Systems
+
+    User->>Ledger: Withdraw consent
+    Ledger->>Ledger: Record withdrawal, timestamp, terms version
+    Ledger->>Pipeline: Notify consent change
+    Pipeline->>Systems: Propagate stop-processing signal
+    Systems-->>Pipeline: Confirm halted
+    Pipeline-->>Ledger: Confirm propagation complete
+```
+*The ledger is the source of truth — every downstream system reads from it rather than tracking consent on its own.*
 
 Data-subject rights — access, deletion, correction, portability, restriction, objection — are not optional features you build when convenient. Under GDPR, a Data Subject Access Request (DSAR) must be fulfilled within one month (extendable to three in complex cases). Under CCPA, deletion requests must be fulfilled within 45 days. These are regulatory deadlines, and missing them is itself a violation. Designing the deletion and access flows from the beginning — including all copies, derived data, and backups — is far cheaper than retrofitting them under deadline pressure.
 
@@ -72,6 +103,20 @@ Data residency — the requirement to store data in a specific geography — is 
 
 Every third-party service you send personal data to is either a data processor (processing data on your behalf, under your instruction) or an independent data controller (making their own decisions about the data). If it is a processor — an analytics vendor, a cloud hosting provider, an email delivery service — you are required under GDPR to have a Data Processing Agreement (DPA) in place, and you are responsible for ensuring the processor provides sufficient guarantees. If the processor engages sub-processors (your cloud host uses a third-party for fraud detection, say), you need visibility into that chain and the right to object.
 
+```mermaid
+flowchart TD
+    V[New vendor integration] --> Q1{"Vendor makes its own<br/>decisions about the data?"}
+    Q1 -->|Yes| CT[Independent controller]
+    Q1 -->|No, acts on your instructions| PR[Data processor]
+    PR --> Q2{"Signed DPA in place?"}
+    Q2 -->|No| BL[Block go-live]
+    Q2 -->|Yes| Q3{"Uses sub-processors?"}
+    Q3 -->|Yes| SR["Add to sub-processor registry,<br/>notify data subjects if required"]
+    Q3 -->|No| OK[Go live]
+    SR --> OK
+```
+*Every new vendor gets classified and gated before it ever touches personal data.*
+
 In practice this means: every new vendor integration that involves personal data should be gated on a signed DPA before going live, not after. Your sub-processor list should be maintained and version-controlled, because GDPR requires you to notify data subjects if you add a new sub-processor they did not originally consent to (under some consent frameworks). This is supply-chain management applied to data.
 
 **Handle:** A sub-processor registry with DPA status, data categories shared, and last-audited date for every vendor in one product.
@@ -96,7 +141,20 @@ From an engineering perspective: auditability means your systems generate eviden
 
 Privacy by design — enshrined in GDPR Article 25 — means that privacy protections are built into systems from the outset, not bolted on after launch. In practice: data minimization (collect only what you need), purpose limitation (use data only for the reason you collected it), storage limitation (delete when no longer needed), and access minimization (restrict who can see what). A Data Protection Impact Assessment (DPIA) is a structured risk analysis required before implementing processing that is "likely to result in a high risk to the rights and freedoms of natural persons" — profiling, large-scale processing of sensitive data, systematic monitoring of public areas, and similar activities.
 
-A DPIA is not a checkbox document. It is a decision tool: identify the processing, assess the necessity and proportionality, assess the risks to data subjects, and identify the measures to mitigate those risks. If the residual risk is too high and cannot be mitigated, you must consult your supervisory authority before proceeding. Engineers who learn to run DPIAs as part of feature design — not as a legal sign-off step — catch problems before they are baked into data models.
+A DPIA is not a checkbox document. It is a decision tool: identify the processing, assess the necessity and proportionality, assess the risks to data subjects, and identify the measures to mitigate those risks. If the residual risk is too high and cannot be mitigated, you must consult your supervisory authority before proceeding.
+
+```mermaid
+flowchart TD
+    F[New feature or processing activity] --> Q1{"Likely high risk?<br/>(profiling, sensitive data,<br/>systematic monitoring)"}
+    Q1 -->|No| Proceed[Proceed without a DPIA]
+    Q1 -->|Yes| A[Assess necessity and proportionality]
+    A --> R[Assess risks to data subjects]
+    R --> M[Identify mitigation measures]
+    M --> Q2{"Residual risk still too high?"}
+    Q2 -->|Yes| SA[Consult supervisory authority]
+    Q2 -->|No| Ship[Proceed with the feature]
+```
+*The DPIA is a gate in the design process, not a document filed after the fact.* Engineers who learn to run DPIAs as part of feature design — not as a legal sign-off step — catch problems before they are baked into data models.
 
 **Handle:** A completed DPIA template for a real or proposed feature, including risk assessment and mitigation measures.
 

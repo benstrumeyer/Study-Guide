@@ -32,6 +32,18 @@ The rule: **store source state; compute derived state on demand; never store wha
 
 Suppose you store both `todos` and a separate `incompleteCount`. Now every code path that changes a todo's completed status must *also* update `incompleteCount`. Add a new path (a bulk "mark all done" button) and forget to update the count, and the count is wrong — silently, until a user notices the header says "5 left" over an empty list. The bug isn't in the new feature; it's in the *duplication* that made the new feature responsible for maintaining a second copy. Had `incompleteCount` been *derived* (`todos.filter(t => !t.done).length`, computed where displayed), it would be correct automatically, by construction, no matter how the todos changed.
 
+```mermaid
+flowchart TD
+    A["Todo marked complete"] --> B["Update todos array"]
+    B --> C["Update incompleteCount too"]
+    D["New feature: mark all done"] --> E["Update todos array"]
+    E -.->|"forgot to update count"| F["incompleteCount stays stale"]
+    C --> G["Count correct"]
+    F --> H["Header shows 5 left, list is empty"]
+```
+
+*A second code path that changes `todos` but never learned to update `incompleteCount` — the duplication, not the new feature, is the bug.*
+
 ### Minimal state: find the smallest set of facts
 
 Good UI state design is largely the search for the *minimal* source state — the smallest set of independent facts from which everything visible can be derived. For each candidate piece of state, ask: "can I compute this from other state I already have?" If yes, it's derived — don't store it. This minimization is powerful: less stored state means fewer things to keep in sync, fewer invalid combinations, and a smaller surface for bugs. The classic example: don't store both `isOpen: boolean` and `buttonLabel: 'Open'|'Close'` — the label is derived from `isOpen`. Storing both lets them contradict.
@@ -57,6 +69,15 @@ When designing the state for any feature:
 **Step 1: List every fact the UI displays or depends on.** Everything visible or behavioral: the items, the filter, the counts, the labels, the highlights, the open/closed bits.
 
 **Step 2: For each, ask "can I compute this from other state?"** If yes, mark it *derived*. If no — it's an independent input — mark it *source*.
+
+```mermaid
+flowchart TD
+    A["Fact the UI depends on"] --> B{"Can I compute it from other state I already have?"}
+    B -->|"Yes"| C["Derived state<br/>compute on demand, don't store"]
+    B -->|"No"| D["Source state<br/>store it"]
+```
+
+*Step 2's test, run on every fact: computable means derive it, irreducible means store it.*
 
 **Step 3: Keep only the source state.** That's your minimal state. Everything marked derived is computed where it's used (or via a memoized selector if expensive), never stored as an independent value.
 
@@ -98,6 +119,22 @@ The artifact is a **source-vs-derived breakdown** of a feature. Worked example: 
 **Minimal source state:** just `tasks`, `filterText`, `sortOrder`, `selectedIds`. Everything else is computed.
 
 **The classic drift trap (the deliverable's key point):** the tempting mistake is to store the **"select all" checkbox state as its own boolean** (`allSelected: true/false`), updated when you click the header checkbox. This duplicates a fact that's really derived from `selectedIds` + the visible list. The drift bug writes itself: click "select all" (`allSelected = true`), then *deselect one row* — you update `selectedIds` but forget to recompute `allSelected`, so the header checkbox stays checked while a row is unchecked. The UI now contradicts itself. Derive the checkbox state from `selectedIds` instead and the contradiction is impossible — it's *always* a true reflection of the selections, including the "indeterminate" middle state that a lone boolean can't even represent.
+
+```mermaid
+sequenceDiagram
+    participant User
+    participant selectedIds
+    participant allSelected as "allSelected (stored boolean)"
+    User->>selectedIds: Click select all
+    selectedIds->>selectedIds: add all visible ids
+    User->>allSelected: set true
+    User->>selectedIds: Deselect one row
+    selectedIds->>selectedIds: remove that id
+    Note over allSelected: never recomputed, still true
+    Note over selectedIds,allSelected: header checkbox checked, row unchecked, contradiction
+```
+
+*`allSelected` was written once and never updated again — deriving it from `selectedIds` instead makes the contradiction impossible.*
 
 **Bonus trap:** storing the `visible` list as a second state array alongside `tasks`. Then editing a task updates `tasks` but the stale `visible` array still shows the old text. Derive it.
 

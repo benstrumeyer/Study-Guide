@@ -22,6 +22,18 @@ The opposite of a real design doc is *documentation theater* — a doc written a
 
 Not every decision deserves a document, and the skill of *when* is as important as the skill of *how*. A doc has a real cost: your hours to write it and, multiplied across the team, everyone's hours to read it. That cost is only worth paying when the decision's own cost — of getting it wrong, or of re-litigating it later — is higher. The signals that a doc is owed cluster around three things: irreversibility (a one-way door you can't cheaply walk back), reach (many people or teams depend on the outcome), and contention (there's a live disagreement, or a future auditor who will ask "why did you do it this way?"). When none of those hold — the change is reversible, local, and uncontested — a doc is usually overkill, and writing one anyway is its own small flavor of theater.
 
+```mermaid
+flowchart TD
+    A[Decision] --> B{"Irreversible?<br/>(one-way door)"}
+    B -- yes --> W[Doc-worthy]
+    B -- no --> C{"High reach?<br/>(many teams depend)"}
+    C -- yes --> W
+    C -- no --> D{"Contested, or will be<br/>audited later?"}
+    D -- yes --> W
+    D -- no --> N[Skip the doc]
+```
+*Any one of the three signals firing is enough to earn the doc; none firing means skip it.*
+
 The two failure modes sit at opposite ends of a dial. At one end is the team that documents nothing: every quarter it rediscovers the same argument from scratch because the reasoning was never written down, and new hires inherit decisions with no trace of *why*. At the other end is the team that documents everything until the process becomes the work — a doc and three approvals to rename a variable — and people route around it because it's faster to just not. The senior move is setting the dial consciously for the decision in front of you, not adopting a blanket policy of "always" or "never." This rung is the gatekeeper for the whole ladder: the best design doc is sometimes the one you decided not to write.
 
 **Handle:** Take a list of 8–10 real decisions from your team's recent history (mix of big and small) and sort each into *doc-worthy* or *not*, writing the one specific signal — irreversibility, reach, or contention — that put each on the worthy side, or the reason it stays off. The sheet should be specific enough that a teammate would sort the same decisions the same way.
@@ -60,6 +72,17 @@ This rung assembles the previous three into the standard, self-contained shape o
 
 Two properties make an ADR durable. First, **status and immutability**: a record carries a state — proposed, accepted, superseded, deprecated — and once accepted it is not silently edited. When the decision changes, you write a *new* record that supersedes the old one, preserving the history of the thinking rather than overwriting it. This is what lets a future reader trace not just what is true now but how the team's understanding evolved. Second, **focus**: each record decides *one* thing and stays small. A sprawling doc that decides ten things at once cannot be superseded cleanly, cannot be reviewed in one sitting, and becomes the kind of document people cite but never actually read. The ADR is deliberately humble — small, dated, honest, single-purpose — and that humility is exactly what makes it survive.
 
+```mermaid
+stateDiagram-v2
+    [*] --> Proposed
+    Proposed --> Accepted
+    Accepted --> Superseded : a new record replaces it
+    Accepted --> Deprecated
+    Superseded --> [*]
+    Deprecated --> [*]
+```
+*Once accepted, a record isn't edited — the decision changing means a new record is written instead.*
+
 **Handle:** Write a complete ADR for a real decision using the four-part spine, giving it a status and a date. The consequences section must include at least two honest downsides or newly-created problems. Keep it to one decision and one page. The test: someone reading it cold a year from now knows what was chosen, why, what was given up, and where it sits in the timeline.
 
 ---
@@ -82,6 +105,19 @@ Craft at this rung is concrete and learnable. You replace adjectives with number
 
 Up to here the doc has served the author's thinking and the reviewer's scrutiny; now it does political work — converging a divided group around a decision. The signature dysfunction this rung defeats is *bikeshedding* (Parkinson's law of triviality): a group spends its energy on the trivial-but-easy parts of a decision — the color of the bike shed — and waves through the consequential-but-hard parts, because everyone has an opinion on paint and few have one on reactor design. The written antidote is sequence: you state the **decision criteria before the options**, so the argument is forced onto evidence and weights rather than taste. When the criteria are agreed first, "I just prefer X" has nowhere to land; the discussion becomes "does X actually score better on the criteria we agreed?"
 
+```mermaid
+flowchart TD
+    subgraph Bikeshed["Bikeshedding order"]
+        B1[Options presented first] --> B2["Group debates taste<br/>(the trivial, easy parts)"]
+        B2 --> B3[Consequential parts waved through]
+    end
+    subgraph Criteria["Criteria-first order"]
+        C1[Decision criteria agreed first] --> C2[Options presented]
+        C2 --> C3["Argument forced onto<br/>evidence and weights"]
+    end
+```
+*Stating criteria before options leaves "I just prefer X" nowhere to land.*
+
 Earning buy-in is distinct from winning a vote. The goal is a decision the people who lost can *live with*, because their actual concern was heard and addressed in writing — not out-voted in a meeting they'll resent. The moves are concrete: solicit objections early and cheaply (an async written review surfaces dissent before it's expensive), steelman the strongest opposing view *inside your own doc* and answer it, and explicitly separate "I disagree with this choice" from "this choice is wrong" — the former is an input you weigh, the latter is a claim you must resolve. You also calibrate ceremony to reversibility: a two-way door gets a fast call and a short doc; a one-way door earns the full deliberation. The mark of mastery at this rung is winning over a *named* skeptic by addressing their real concern in the document, and driving a contested decision to a documented close that the dissenters accept even though they didn't get their way.
 
 **Handle:** Take a genuinely contested decision and write the doc that closes it: criteria stated *before* options, the strongest opposing view steelmanned and answered in-doc, a clear two-way/one-way-door classification with matching ceremony, and an explicit record of who objected and how each objection was resolved (accepted, addressed, or overruled-with-reason). The test: the named skeptic, reading it, would say "I still wouldn't have chosen this, but I understand why we did and I can live with it."
@@ -95,6 +131,17 @@ Earning buy-in is distinct from winning a vote. The goal is a decision the peopl
 A design doc is a snapshot of reasoning under a particular reality, and reality moves. The advanced skill is keeping the record honest *as the world changes* — which is also the skill that makes the twelve-month review survivable, because by month twelve the world has changed. The forward-looking half is building expiration into the doc when you write it: naming the specific, observable **revisit triggers** ("if write volume crosses X," "if the vendor sunsets this API," "if we add a second region") that should reopen the decision. A doc that names its own triggers can tell its readers when it has expired, instead of quietly rotting while everyone keeps citing it as gospel.
 
 The backward-looking half is **honest supersession**. When a trigger fires or the ground simply shifts, you do not edit the old record to look as though you'd been right all along — you write a *new* record that references the old one, states what changed in the world, and explains why the prior reasoning no longer holds. This preserves the most valuable thing a body of records can offer: a true history of how understanding evolved, mistakes included. The failure mode this rung guards against is the silent divergence between docs and reality — the slow accumulation of stale records nobody trusts, which eventually poisons trust in *all* of them, returning the team to the document-nothing world of Rung 2 by a longer road. The maintenance discipline has to be light enough to actually sustain; the goal is "honest enough to be worth reading," not "perfectly current," which no living system ever is.
+
+```mermaid
+flowchart TD
+    A[Decision record written] --> B["Revisit triggers named<br/>(e.g. write volume crosses X)"]
+    B --> C{Trigger fires or<br/>ground shifts?}
+    C -- no --> B
+    C -- yes --> D[Write a new record]
+    D --> E["References the original,<br/>states what changed,<br/>explains why old reasoning no longer holds"]
+    E --> F["Original left untouched<br/>(not edited to look right)"]
+```
+*The old record isn't rewritten to look prescient — a new one supersedes it and says why.*
 
 **Handle:** Take an existing decision record (yours or your team's) and do two things: add a revisit-triggers section with at least two specific, observable conditions; then, for a decision your team has actually changed, write the superseding record — referencing the original, stating what changed in the world, and explaining why the old reasoning no longer holds, without rewriting the original to hide that it was once right.
 

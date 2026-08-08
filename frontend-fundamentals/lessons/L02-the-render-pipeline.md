@@ -29,6 +29,16 @@ To turn the DOM + CSS into pixels, the browser runs roughly these stages:
 
 The key fact: **these stages run in order, and a change enters the pipeline at the earliest stage it affects, then everything after it must re-run.** Affect geometry → you start at layout → layout, paint, composite all redo. Affect only paint → you start at paint → paint and composite redo, layout skipped. Affect only compositing → you start at composite → only composite runs.
 
+```mermaid
+flowchart LR
+    S["Style"] --> L["Layout"] --> P["Paint"] --> C["Composite"]
+    Geo["Geometry change<br/>(width, top, left)"] -.->|"enters at"| L
+    Vis["Visual-only change<br/>(color, box-shadow)"] -.->|"enters at"| P
+    Trans["transform / opacity change"] -.->|"enters at"| C
+```
+
+*Where a change enters the pipeline determines how much of it must re-run.*
+
 ### The 60fps budget
 
 Most screens refresh 60 times per second, so to feel smooth the browser must produce a new frame every ~16.7ms. That budget covers *everything* for that frame: running your JS (Rung 3), then whichever pipeline stages your changes triggered. Blow the budget — because layout had to recompute the whole page, or your JS ran long — and the frame is late: the browser drops it, and the user sees jank (stutter). So the performance question for any per-frame work is: *does this fit in 16.7ms?* Compositor-only changes almost always do (and can even run when the main thread is busy). Full-pipeline changes on a large page often don't.
@@ -42,6 +52,19 @@ Animating `transform: translateX()` from 0 to 300px: a transform doesn't change 
 ### Layout thrashing: the self-inflicted wound
 
 A particularly nasty pattern: in a loop, you *write* to the DOM (change a style) and then *read* a layout value (`offsetHeight`, `getBoundingClientRect`). The read forces the browser to do layout *right now* to give you an accurate answer (it can't return a stale value). So write-read-write-read in a loop forces a fresh, synchronous layout on every iteration — "layout thrashing" or "forced synchronous layout." The fix is to batch: do all your reads first (one layout), then all your writes. Frameworks and libraries take pains to batch DOM writes for exactly this reason.
+
+```mermaid
+sequenceDiagram
+    participant JS as Your JS loop
+    participant Browser
+    loop Each iteration
+        JS->>Browser: Write style
+        JS->>Browser: Read offsetHeight
+        Browser-->>JS: Forced synchronous layout, then the value
+    end
+```
+
+*Interleaving writes and reads forces a fresh layout on every single iteration.*
 
 ### The main thread does this, alongside your JS
 
@@ -90,6 +113,18 @@ The artifact is a **per-frame pipeline comparison** of the two animations.
 - The transform doesn't alter the layout box — the browser still thinks the element is at `translateX(0)`'s position for layout purposes. It paints the element once onto its own layer, then each frame just repositions that layer.
 - Pipeline per frame: **Composite** only — no style recalc of geometry, no layout, no repaint. The compositor (often GPU, often off-main-thread) slides the pre-painted layer.
 - Result: trivially within budget, holds 60fps even on heavy pages, and survives a briefly busy main thread.
+
+```mermaid
+flowchart LR
+    subgraph VA["Version A: animate left, per frame"]
+        A1["Style"] --> A2["Layout"] --> A3["Paint"] --> A4["Composite"]
+    end
+    subgraph VB["Version B: animate transform, per frame"]
+        B1["Composite only"]
+    end
+```
+
+*Same visible motion, wildly different amounts of work per frame.*
 
 **The conclusion (the deliverable):** the two animations are *visually identical* — a box slides 300px — but Version A asks for the full pipeline 60×/second on the main thread while Version B asks only the compositor. That single difference — which pipeline stage the change enters at — is why one is smooth and one janks. The rule generalizes: to animate cheaply, animate `transform` and `opacity`; to update cheaply in general, avoid forcing layout when paint or composite would do.
 

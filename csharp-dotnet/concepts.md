@@ -32,6 +32,21 @@ Records give you structural equality, `with`-expressions, and deconstruction for
 
 `async`/`await` compiles down to a state machine that suspends a method at each `await` and resumes it via a continuation — no extra thread is consumed during the wait. The deadlock trap arises when `.Result` or `.Wait()` blocks a thread that holds the synchronization context needed to resume the continuation; the fix is to go async all the way up the call chain, not to patch individual callsites. `CancellationToken` is not optional on library code — thread it through every I/O boundary from the start.
 
+```mermaid
+sequenceDiagram
+    participant UI as UI Thread
+    participant Method as Async Method
+    participant IO as I/O Operation
+
+    UI->>Method: Call, then block on .Result
+    Method->>IO: await starts the I/O
+    IO-->>Method: I/O completes, continuation queued
+    Method-->>UI: Continuation needs the UI thread to resume
+    Note over UI,Method: UI thread is stuck waiting on .Result<br/>so the continuation can never run
+```
+
+*The deadlock happens because `.Result` blocks the exact thread the continuation needs back.*
+
 ---
 
 ## Rung 4 — [Intermediate] LINQ and Deferred Execution
@@ -51,6 +66,18 @@ A LINQ chain over `IEnumerable` builds a lazy pipeline; nothing executes until s
 **Handle:** Stand up an API exposing the same endpoint as both a controller and a minimal API, register services across all three lifetimes, and write custom middleware that runs in a deliberately chosen position in the pipeline.
 
 Middleware is an ordered chain of delegates; each component decides whether to call `next` or short-circuit. Lifetime mismatch — injecting a scoped service into a singleton — is a captive-dependency bug that causes stale or shared state across requests and is not caught at compile time. Controllers and minimal APIs share the same routing and DI substrate; the choice between them is about team convention and surface area, not capability.
+
+```mermaid
+flowchart TD
+    Req[Incoming Request] --> M1[Middleware 1]
+    M1 -->|"calls next()"| M2[Middleware 2]
+    M1 -->|short-circuits| Resp1[Response]
+    M2 -->|"calls next()"| Endpoint[Endpoint / Controller]
+    M2 -->|short-circuits| Resp2[Response]
+    Endpoint --> Resp3[Response]
+```
+
+*A middleware that short-circuits never hands control to anything later in the chain.*
 
 ---
 
@@ -72,6 +99,17 @@ Configuration layers (appsettings, environment variables, secrets, command-line)
 
 The change tracker records the original values of every fetched entity and diffs them on `SaveChanges`, generating the minimal SQL to reconcile state — which means calling `Update` on a fully tracked entity is redundant and can produce unnecessary writes. Migrations are code-first snapshots of your model; each migration captures the delta from the previous one, giving you a reproducible schema history. Lazy loading is convenient but the most common cause of N+1 queries; prefer explicit eager loading with `Include` until you have a reason to do otherwise.
 
+```mermaid
+flowchart TD
+    A[DbContext fetches entity] --> B["Change tracker stores its original values"]
+    B --> C[Entity mutated in memory, no Update call]
+    C --> D["SaveChanges() called"]
+    D --> E["Tracker diffs original vs current values"]
+    E --> F[Minimal SQL generated for only the changed fields]
+```
+
+*Calling `Update` here would be redundant — the tracker already knows what changed.*
+
 ---
 
 ## Rung 8 — [Expert] EF Core: Query Translation and Performance Cliffs
@@ -81,6 +119,17 @@ The change tracker records the original values of every fetched entity and diffs
 **Handle:** Capture the generated SQL for a deliberately naive query, expose its N+1 or cartesian blow-up, fix it with projection plus the right include/split strategy, and then take one hot read path down to Dapper with a written justification for the switch.
 
 EF Core logs or intercepts generated SQL; always inspect it before shipping a data-access path to production, because what looks like a single LINQ expression can produce dozens of round trips. A single query with multiple `Include` paths over one-to-many relationships produces a cartesian product; split queries avoid the explosion at the cost of extra round trips — neither is universally correct. When the ORM mapping and change-tracking overhead exceeds the benefit for a pure read path, raw SQL via Dapper or `FromSqlRaw` is the right architectural choice, not a shortcut.
+
+```mermaid
+flowchart TD
+    Q["LINQ query with multiple Include paths<br/>(one-to-many relationships)"] --> Strategy{Single query or split query?}
+    Strategy -->|Single query| Cart["One SQL join<br/>(cartesian product across collections)"]
+    Strategy -->|Split query| Multi[Separate SQL query per collection]
+    Cart --> Cost1[Fewer round trips, inflated result set]
+    Multi --> Cost2[More round trips, no row duplication]
+```
+
+*Single vs split is a round-trips-vs-duplication tradeoff, not a fix for the other's flaw.*
 
 ---
 

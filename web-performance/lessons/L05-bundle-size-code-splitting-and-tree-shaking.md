@@ -32,6 +32,20 @@ JavaScript carries four distinct costs, and it is important to separate them bec
 
 The important implication: compressing a file reduces the download cost. It does nothing for parse, compile, or execute. Those costs scale with the uncompressed, parsed byte count of your JavaScript. This is why the gzip size shown in your build output is not the full picture.
 
+```mermaid
+flowchart LR
+    A["Download<br/>(network)"] --> B["Parse<br/>(build AST)"]
+    B --> C["Compile<br/>(JIT, first pass)"]
+    C --> D["Execute<br/>(run app code)"]
+    subgraph MT["Main thread"]
+        B
+        C
+        D
+    end
+```
+
+*Compression only shrinks the download step — parse, compile, and execute all still run on the main thread, unaffected by Brotli or gzip.*
+
 ### Why JavaScript is more expensive than images, byte-for-byte
 
 It is worth stating this directly rather than assuming it is obvious. When a browser encounters a large image, it fetches it and hands it to the image decoder, which runs on a background thread. The main thread is free. The user can tap buttons, the page can scroll, INP starts accruing normally.
@@ -110,6 +124,23 @@ const CheckoutPage = React.lazy(() => import('./CheckoutPage'));
 
 The bundler sees the dynamic import, creates a new chunk file containing `CheckoutPage` and everything it imports that is not already in the shared chunks, and replaces the call site with code that fetches that chunk file on demand.
 
+```mermaid
+sequenceDiagram
+    participant Browser
+    participant Server
+    Note over Browser: Static import, CheckoutPage bundled into initial chunk
+    Browser->>Server: request initial bundle (includes CheckoutPage)
+    Server-->>Browser: initial bundle
+    Note over Browser: Dynamic import, CheckoutPage in its own chunk
+    Browser->>Server: request initial bundle (without CheckoutPage)
+    Server-->>Browser: initial bundle
+    Note over Browser: user navigates to /checkout
+    Browser->>Server: request CheckoutPage.chunk.js
+    Server-->>Browser: CheckoutPage chunk
+```
+
+*The dynamic import defers the request for CheckoutPage's chunk until the call site actually runs, instead of bundling it in at build time.*
+
 **Route-level splitting** is the highest-leverage split. A modern single-page application often contains the code for ten, twenty, or fifty routes in a single bundle. A user visiting the homepage has no need for the admin dashboard, the settings panel, or the checkout flow. Splitting at route boundaries means each page loads only the code its own route requires, plus shared infrastructure.
 
 **Component-level splitting** targets individual heavy widgets that appear below the fold or behind user interaction: a rich text editor, a data visualisation library, a map component. These are candidates for dynamic import wrapped in a loading boundary. The rule of thumb: if a component would not be visible on a fresh page load without scrolling, it is a candidate.
@@ -138,6 +169,16 @@ This matters because the two wins from code-splitting are different:
 - **Win 2:** Users who do reach checkout pay for that code later in their session, after the page is already interactive. They experience a brief loading state when they navigate to checkout, but they were not blocked on it during initial load.
 
 Both wins are real. But Win 2 does not make the checkout experience free — it just moves the cost to a moment where it is less harmful. If your checkout page uses a 200 KB charting library and a 150 KB form validation library and 50 KB of its own code, that page is slow regardless of when those bytes arrive. Splitting does not substitute for making the code itself smaller.
+
+```mermaid
+flowchart TD
+    A["User visits app"] --> B{"Reaches checkout?"}
+    B -->|"No, ~70% of users"| C["Never downloads checkout chunk<br/>Win 1, cost avoided"]
+    B -->|"Yes"| D["Downloads, parses, compiles,<br/>executes checkout chunk"]
+    D --> E["Cost paid later, after page is interactive<br/>Win 2, cost deferred not deleted"]
+```
+
+*Splitting changes when the cost is paid, not whether it is paid, for the users who do reach checkout.*
 
 The practical takeaway: measure both initial bundle size and the per-route bundle size of your most critical routes. A route that lazy-loads 400 KB of JavaScript will have a slow first interactive on a median device, even if the homepage looks great.
 

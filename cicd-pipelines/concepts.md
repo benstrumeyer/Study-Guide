@@ -20,6 +20,16 @@ Before pipelines, shipping software meant a person following a checklist: pull t
 
 A pipeline is not one undifferentiated blob of automation — it is a sequence of *stages*, each with a clear job. The canonical spine is build, then test, then deploy: turn source into a runnable thing, verify that thing behaves, then put it somewhere. Between each stage sits a gate: if the build fails there is nothing to test, and if the tests fail there is nothing safe to deploy, so a failure stops the conveyor belt rather than letting a broken change roll forward. The ordering is not arbitrary. You arrange stages so the cheapest, fastest checks run first — a thirty-second lint or compile that catches the most common mistake should not wait behind a twenty-minute end-to-end suite — because the whole economy of a pipeline is "fail fast, fail cheap." The other idea planted here, which the rest of the ladder will grow, is that the artifact built in the build stage is the thing tested in the test stage and deployed in the deploy stage: rebuilding between stages quietly breaks the chain of evidence that what you tested is what you ship.
 
+```mermaid
+flowchart TD
+    A[Commit] --> B[Build]
+    B -->|pass| C[Test]
+    B -->|fail| X["Stop, nothing to test"]
+    C -->|pass| D[Deploy]
+    C -->|fail| Y["Stop, nothing safe to deploy"]
+```
+*A failure at any gate stops the belt rather than letting a broken change roll forward.*
+
 **Handle:** Take a pipeline and draw its stages as an ordered diagram, labeling for each stage what it consumes and what it produces, where the gate is, and one reason its position in the order is correct (e.g., "this fast check runs before that slow one so the common failure is caught in seconds").
 
 ---
@@ -39,6 +49,16 @@ There are two ways a pipeline can exist. One is as settings configured by clicki
 **Cluster:** The deployable artifact as the pipeline's central output (container image, versioned package, tarball, compiled bundle); build-once-promote-many — build the artifact a single time, then move that identical artifact through every environment; why rebuilding per environment reintroduces "is it the same thing we tested?" risk; immutability and content addressing (digest); a simple promotion flow where staging and production pull the same artifact by version or digest.
 
 This is the rung the whole delivery half of CI/CD turns on. When the build stage finishes, it has produced one concrete thing — a container image, a versioned package, a compiled bundle, a tarball — and that thing is the *artifact*: the unit you actually deploy. The cardinal discipline is **build once, promote many**: you build that artifact a single time, and then every environment downstream — testing, staging, production — receives the *exact same* artifact, byte for byte, rather than rebuilding from source at each stage. The reason is brutal and simple. If you rebuild for production, production is running something that was never tested, because even small differences (a dependency that floated to a new version, a different build machine, a clock-dependent step) mean the production build is not the staging build. Building once and promoting closes that gap: what you tested is provably what you ship. This is why artifacts should be *immutable* — never modified after creation — and why content-addressing them by a digest (a hash of their contents) lets every environment assert "I am running exactly this, and I can prove it." Promotion then becomes a matter of pointing the next environment at the same version or digest, not kicking off a new build.
+
+```mermaid
+flowchart LR
+    S[Source commit] --> B[Build once]
+    B --> A["Artifact<br/>(immutable, digest-addressed)"]
+    A --> T[Testing]
+    A --> St[Staging]
+    A --> P[Production]
+```
+*One build, one artifact, promoted unchanged into every environment — never rebuilt per stage.*
 
 **Handle:** For one service, identify its deployable artifact, build it exactly once with a version tied to its commit, and write the promotion flow showing staging and production both consuming that identical artifact by version or digest — with a sentence on what risk would return if you rebuilt instead of promoted.
 
@@ -60,6 +80,16 @@ A correct pipeline that nobody waits for gets bypassed, so speed is a first-clas
 
 A pipeline needs power — it can read source, push artifacts, and deploy to production — which makes it one of the most privileged actors in your whole system and therefore one of the most attractive to attack and most dangerous to get wrong. Two intertwined concerns live here. **Secrets**: the pipeline needs credentials, but those must never be committed to source, never baked into the immutable artifact (where they'd ship to every environment and persist forever), and never allowed to leak. They leak in predictable ways — echoed into a build log, swept up into a cache, or exposed to a pull request from an untrusted fork that can run arbitrary code — so the defenses are equally predictable: inject secrets at run time from a real secret store, mask them in logs, and scope each credential to the minimum it needs (least privilege), because a pipeline credential is often more powerful than any single engineer's. **Gates**: a gate is a checkpoint that something must clear to proceed. Some gates are *automated quality gates* — the test suite, a coverage threshold, a security scan — that mechanically pass or fail. Others are *manual approval gates* — a human must explicitly sign off before, say, a deploy to production — and deciding which gates to place where, and which require a person, is a core design choice that trades speed against control.
 
+```mermaid
+flowchart TD
+    Build --> Q1{"Automated quality gate<br/>(tests, coverage, scans)"}
+    Q1 -->|fail| Stop1["Pipeline stops"]
+    Q1 -->|pass| Q2{"Manual approval gate<br/>(human sign-off)"}
+    Q2 -->|rejected| Stop2["Deploy blocked"]
+    Q2 -->|approved| Deploy["Deploy to production"]
+```
+*An automated gate fails mechanically; a manual gate waits for a human decision before a protected deploy.*
+
 **Handle:** For one pipeline, route a required secret in from a secret store (not the repo), confirm it is masked in logs and scoped to least privilege, then place one automated quality gate and one manual approval gate — and write a sentence each on what each gate blocks and why a human is or isn't in the loop.
 
 ---
@@ -79,6 +109,18 @@ These three terms get used interchangeably and they are not interchangeable; an 
 **Cluster:** Promotion across environments (dev→staging→production) as a deliberate, auditable event moving the same artifact with environment-specific config injected at deploy time; promotion vs rebuild; GitOps — desired state declared in a Git repo, a reconciler continuously converging the live system toward it; the repo as source of truth, deploys as merges, rollbacks as reverts; push-based deploys vs pull-based reconciliation and when each fits.
 
 Once you build once and promote (rung 4) and you understand gates (rung 6), you can design the full flow of an artifact across environments. **Promotion** is moving a specific artifact version from one environment to the next — dev to staging to production — as a deliberate, recorded event, with the artifact held constant and only the *environment-specific configuration* (URLs, scaling, feature targeting) injected at deploy time. Promotion is emphatically not a rebuild; it is a decision to advance something already built and already tested. **GitOps** is the modern way to make this auditable and self-correcting: instead of a pipeline imperatively pushing changes into an environment, you *declare* the desired state of each environment — which artifact version, which config — in a Git repository, and a *reconciler* running near the environment continuously compares the live state to the declared state and converges the live system toward what the repo says. The consequences are elegant: the repository becomes the single source of truth for what should be running, a deploy becomes a merge (change the declared version, the reconciler rolls it out), a rollback becomes a revert, and drift (someone changing production by hand) gets detected and corrected. This is *pull-based* reconciliation, and it contrasts with *push-based* deploys where the pipeline reaches into the environment directly; each fits different situations, and knowing when to use which is the judgment this rung builds.
+
+```mermaid
+flowchart LR
+    subgraph Push-based
+        P1[Pipeline] -->|pushes deploy| E1[Environment]
+    end
+    subgraph "Pull-based, GitOps"
+        G["Git repo<br/>(desired state)"] --> R[Reconciler]
+        R -->|converges| E2[Environment]
+    end
+```
+*Push-based deploys reach into the environment directly; GitOps has a reconciler continuously pull the environment toward what the repo declares.*
 
 **Handle:** Design a promotion flow for one service that advances a single artifact version dev→staging→production with config injected per environment, then express the production environment's desired state declaratively as it would live in a GitOps repo — and write one sentence each on how a deploy, a rollback, and a detected drift would play out.
 

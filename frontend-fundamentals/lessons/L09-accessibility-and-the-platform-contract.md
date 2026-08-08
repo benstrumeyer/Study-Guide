@@ -57,6 +57,22 @@ With focus management: when a modal opens, move focus to the first interactive e
 
 The same pattern applies to: route changes (move focus to the new page's heading or a skip-nav target), inline expansions (move focus to the newly visible content), toast notifications (either announce via a live region or focus the message). The question to ask at every UI state change: "where is a keyboard user's focus right now, and is that still the right place?"
 
+```mermaid
+sequenceDiagram
+    participant User
+    participant Trigger as Delete button
+    participant Modal as Confirmation dialog
+
+    User->>Trigger: Activates (click or keyboard)
+    Trigger->>Modal: Opens
+    Modal->>Modal: Move focus to first interactive element
+    Note over Modal: Tab and Shift+Tab trapped inside
+    User->>Modal: Confirms or cancels
+    Modal->>Trigger: Return focus to trigger element
+```
+
+*Without the explicit "move focus" step, focus stays on the now-hidden trigger and Tab carries the user past the dialog entirely.*
+
 ### ARIA as a last resort — and a promise
 
 ARIA (Accessible Rich Internet Applications) is a specification that lets you annotate the accessibility tree explicitly: `role`, `aria-*` attributes for state and properties. It exists to cover cases the native HTML vocabulary doesn't handle — complex widgets like date pickers, comboboxes, tree views, and data grids that have no native HTML equivalent.
@@ -78,6 +94,24 @@ How a name is computed (in priority order, per the ARIA spec's accessible name c
 6. `alt` text on `<img>`.
 
 An icon button with no text, no `aria-label`, and no `aria-labelledby` has no accessible name. From the accessibility tree it is "button" — indistinguishable from every other nameless button on the page. Naming every control is not optional; it is the minimum bar for accessibility.
+
+```mermaid
+flowchart TD
+    A["aria-labelledby present?"] -->|yes| N1["Name = referenced element(s) text"]
+    A -->|no| B["aria-label present?"]
+    B -->|yes| N2["Name = aria-label string"]
+    B -->|no| C["Associated label element?"]
+    C -->|yes| N3["Name = label text"]
+    C -->|no| D["Element has own text content?"]
+    D -->|yes| N4["Name = text content"]
+    D -->|no| E["title attribute present?"]
+    E -->|yes| N5["Name = title (unreliable)"]
+    E -->|no| F["alt on img present?"]
+    F -->|yes| N6["Name = alt text"]
+    F -->|no| N7["No accessible name"]
+```
+
+*The browser stops at the first source it finds, so a higher-priority empty attribute silently shadows a lower-priority one that would have worked.*
 
 ### How framework abstractions break the contract
 
@@ -110,6 +144,17 @@ To audit or build a component for platform-contract compliance:
 **Step 5: Trace focus through every state change.** Walk through the interaction mentally: modal opens → where does focus go? Dialog closes → where does it return? Route navigates → is there a skip-nav target or heading to focus? Inline content expands → is the new content reachable?
 
 **Step 6: Test with the keyboard and with a screen reader.** Automated tooling (axe, Lighthouse) catches roughly 30–40% of accessibility issues; the rest require keyboard-only navigation and a screen reader pass (NVDA + Firefox, or VoiceOver + Safari are the most common pairings). What you find by using the interface without a mouse will tell you more than any static analysis.
+
+```mermaid
+flowchart TD
+    S1["1. Name the element's role"] --> S2["2. Check focusability and keyboard operation"]
+    S2 --> S3["3. Verify the accessible name"]
+    S3 --> S4["4. Audit ARIA for promises kept"]
+    S4 --> S5["5. Trace focus through every state change"]
+    S5 --> S6["6. Test with keyboard and screen reader"]
+```
+
+*Each step assumes the ones before it passed, so a div masquerading as a button (Step 1) invalidates everything checked afterward.*
 
 ---
 

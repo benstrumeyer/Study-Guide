@@ -40,6 +40,19 @@ Concretely, imagine main is at commit M3 and your branch has commits F1, F2, F3 
 
 The result is a linear history. Anyone looking at the log after a rebase sees a single clean line of commits from the beginning of the project to the present. No branch symbols, no merge nodes. From the outside, it looks as if you wrote F1', F2', F3' directly on top of M3 without ever having worked in parallel.
 
+```mermaid
+flowchart TD
+    subgraph Before["Before rebase"]
+        M1a[M1] --> M2a[M2] --> M3a[M3]
+        M1a --> F1a[F1] --> F2a[F2] --> F3a[F3]
+    end
+    subgraph After["After git rebase main"]
+        M1b[M1] --> M2b[M2] --> M3b[M3] --> F1b["F1'"] --> F2b["F2'"] --> F3b["F3'"]
+    end
+```
+
+*Rebase discards F1, F2, F3 and replays new commits F1', F2', F3' on top of main's latest tip.*
+
 This linearity has real consequences for two audiences: the reviewer and the future debugger.
 
 For the reviewer, a linear branch is easier to follow because every commit stands on its own against the context of what existed just before it. There is no need to mentally reconstruct which commits came from main and which came from the feature branch.
@@ -61,6 +74,16 @@ Merging the integration branch into yours means you are asking Git to do this: f
 Using the same example: main is at M3, your branch has F1, F2, F3 built on M1. After `git merge main`, your branch history becomes: M1 → F1, F2, F3 (your work) + M2, M3 (main's advances) → Merge commit MC. The merge commit MC has two parents: F3 and M3. The shape of the history is non-linear — if you draw the graph, you see two tracks converging.
 
 The result preserves the real shape of how the work happened. Main's commits appear in their original positions; your commits appear in theirs. The merge commit records exactly when the two lines of work were reconciled.
+
+```mermaid
+flowchart TD
+    M1[M1] --> F1[F1] --> F2[F2] --> F3[F3]
+    M1 --> M2[M2] --> M3[M3]
+    F3 --> MC["Merge commit MC<br/>(parents: F3, M3)"]
+    M3 --> MC
+```
+
+*The merge commit ties both tracks together without rewriting either one.*
 
 **Conflict handling in a merge is a single event.** Git resolves all conflicts between your branch's state and main's state in one pass. You fix all conflicts, run `git add` on each resolved file, and then `git commit` (or `git merge --continue`) to create the merge commit. If the merge is clean — no conflicting changes — Git can fast-forward (no merge commit at all) or create a merge commit automatically.
 
@@ -178,6 +201,22 @@ git merge origin/main
 Git performs the merge in a single operation. If there are conflicts, it stages the conflicting files and pauses. Resolve each conflict, `git add` the files, and then `git merge --continue` (or `git commit`) to complete the merge commit.
 
 The ours/theirs orientation here is intuitive: HEAD (your branch) is ours, `origin/main` is theirs.
+
+```mermaid
+flowchart TD
+    A["git fetch origin"] --> B["git log HEAD..origin/main<br/>(check divergence)"]
+    B --> C{"Team strategy?"}
+    C -->|Rebase-to-update| D["git rebase origin/main<br/>(resolve conflicts per commit)"]
+    C -->|Merge-from-main| E["git merge origin/main<br/>(resolve conflicts once)"]
+    D --> F["Run tests"]
+    E --> F
+    F --> G{"Build green?"}
+    G -->|Yes| H{"Rebased or merged?"}
+    H -->|Rebased| I["git push --force-with-lease"]
+    H -->|Merged| J["git push origin branch"]
+```
+
+*Steps 1 through 6 collapse into one decision point, and how you push at the end depends on which side you took.*
 
 **Step 5: Verify the build.**
 

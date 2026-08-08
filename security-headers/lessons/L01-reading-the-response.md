@@ -18,6 +18,20 @@ A cooperating modern browser is, actually, a remarkably cooperative recipient. W
 
 But here is the sharp edge: `curl` does not care. A server-to-server HTTP call does not care. A custom HTTP client does not care. Any non-browser recipient will receive those headers, glance at them, and proceed to do whatever it was going to do anyway. The headers disappear into the void. This is not a bug in curl — it is just what those headers are. They are browser-addressed instructions. They have no authority over anything that is not playing along.
 
+```mermaid
+sequenceDiagram
+    participant Server
+    participant Browser
+    participant curl
+
+    Server->>Browser: Response, X-Frame-Options DENY
+    Server->>curl: Same response, same header
+
+    Note over Browser: Parses header, refuses to embed page in an iframe
+    Note over curl: Prints header as text, takes no action
+```
+*Same bytes, same header — one recipient obeys it, the other just prints it.*
+
 This single insight reframes every other lesson on this ladder. Security headers are not locks. They are not server-side controls. They do not prevent an attacker from calling your API directly. They protect the specific, narrow, critically important attack surface of a real user sitting in a real browser, navigating to your page, where a class of attacks — injected scripts, invisible iframe overlays, forged cross-site requests, cookie theft — can only happen inside that browser context. For that surface, headers are genuinely powerful. For everything outside it, they are invisible.
 
 The skill this lesson builds is the most basic one: actually reading what your server is sending. Before you can tune or harden anything, you need to see it. And most developers, if they are honest, have never sat down and read their own response headers with any care.
@@ -38,6 +52,15 @@ Every HTTP response has the same structure, and understanding it takes about fiv
 
 The request that preceded this response has the same shape — status line replaced by a request line (`GET /path HTTP/1.1`), then request headers, then an optional body. The important point for this lesson is that request headers and response headers are completely different beasts traveling in opposite directions.
 
+```mermaid
+flowchart TD
+    A["HTTP Response"] --> B["Status Line<br/>HTTP/1.1 200 OK"]
+    A --> C["Headers<br/>Name: Value pairs, one per line"]
+    C --> D["Blank line<br/>terminates the headers block"]
+    D --> E["Body<br/>HTML, JSON, or binary bytes"]
+```
+*The three parts always arrive in this order, and only a blank line marks where headers end and the body begins.*
+
 ### Request headers versus response headers
 
 A browser sending a request includes headers too: `Host` (which domain it thinks it is talking to), `Accept` (which content types it can handle), `Cookie` (session identifiers and preferences), `Authorization` (bearer tokens or credentials), `User-Agent` (browser identification string), and others. Those headers travel from the client to the server. The server reads them and uses them to decide what to send back.
@@ -51,6 +74,14 @@ These are not security headers. They are necessary plumbing. But it is important
 A security header is any response header whose primary purpose is to instruct the browser to restrict, limit, or refuse some action on the page's behalf. Some restrict what the page can load. Some restrict how the page can be embedded. Some restrict how cookies behave. Some tell the browser to never downgrade to plain HTTP again.
 
 A rough mental sorting test: if removing this header would make an active attack easier to execute against a real user in a real browser, it is a security header. If removing it would merely change caching behavior or break content negotiation, it is infrastructure.
+
+```mermaid
+flowchart TD
+    Q{"Would removing this header make<br/>an active attack easier against a<br/>real user in a real browser?"}
+    Q -->|Yes| S["Security header"]
+    Q -->|No| I["Infrastructure header<br/>(caching, content negotiation, logistics)"]
+```
+*The sorting test is a single yes/no question, not a list of header names to memorize.*
 
 Some examples from both buckets:
 

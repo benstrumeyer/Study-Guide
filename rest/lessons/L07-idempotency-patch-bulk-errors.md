@@ -44,6 +44,34 @@ The idempotency-key pattern adds a client-generated, server-deduplicated identif
 
 **What happens during the first request if it's still processing?** If a second request with the same key arrives while the first is in-flight (e.g., the client retried extremely fast), the server returns `409 Conflict` to signal "this is already being processed." The client backs off and retries later. This is the correct behavior — the server cannot yet replay the result because it doesn't have one.
 
+```mermaid
+sequenceDiagram
+    participant C as Client
+    participant S as Server
+    participant D as Dedup Store
+
+    C->>S: POST /orders, Idempotency-Key abc123
+    S->>D: Look up key
+    D-->>S: Not found
+    S->>S: Process order
+    S->>D: Store key and response
+    S-->>C: 201 Created
+
+    Note over C,S: Client retries same key
+    C->>S: POST /orders, same Idempotency-Key
+    S->>D: Look up key
+    D-->>S: Found, complete
+    S-->>C: 201 Created, replay
+
+    Note over C,S: Retry arrives while first request still processing
+    C->>S: POST /orders, same Idempotency-Key
+    S->>D: Look up key
+    D-->>S: Found, in progress
+    S-->>C: 409 Conflict
+```
+
+*Same key, three outcomes: fresh execution, replayed result, or a 409 while the original is still in flight.*
+
 **What happens if the key is missing?** You have two valid policies: reject the request with `400 Bad Request` (strict mode, good for payments), or process it as if no deduplication is desired (lenient mode). Document which one you use.
 
 ### PATCH: JSON Merge Patch vs JSON Patch
@@ -82,6 +110,15 @@ The `test` operation is particularly powerful — it functions as a precondition
 
 JSON Patch is more expressive but significantly more complex to implement, parse, and generate on the client. It's the right choice for document-style resources with deep nesting and array manipulation requirements. It's overkill for typical flat domain objects.
 
+```mermaid
+flowchart TD
+    Q{"Need array-element ops or<br/>JSON Pointer precision?"}
+    Q -->|Yes| JP["JSON Patch (RFC 6902)<br/>application/json-patch+json"]
+    Q -->|No| JM["JSON Merge Patch (RFC 7396)<br/>application/merge-patch+json"]
+```
+
+*Most flat domain objects don't need JSON Patch's precision, so Merge Patch is the default and JSON Patch is the exception.*
+
 **The PATCH vs PUT question** — PATCH and PUT are not exclusive. PUT is appropriate when the client holds the full intended state of the resource and wants to replace it entirely. PATCH is appropriate when the client holds a diff. Many APIs offer both. One nuance: PATCH is not idempotent in the HTTP spec (the same patch applied twice might change the resource twice if the patch is additive). This is worth documenting, especially if you offer JSON Patch with `add` operations.
 
 ### Bulk / batch operations
@@ -101,6 +138,16 @@ The hard design question is **partial success**. Options:
 - **Fail-fast** — process in order, stop on first failure. Return the index that failed and what succeeded before it. Rare, only makes sense when items are ordered steps in a workflow.
 
 `207 Multi-Status` is the correct HTTP status for a non-atomic batch response. It signals "I processed your collection and the results are heterogeneous — read the body." Each item in the response array carries its own `status` field (an HTTP status code number), a `resource` (the created/updated object if it succeeded), and an `error` object if it failed.
+
+```mermaid
+flowchart TD
+    Q{"Do all items need to<br/>succeed together?"}
+    Q -->|Yes, atomic| A["All-or-nothing<br/>200, or 400/422 for the whole batch"]
+    Q -->|No, mixed quality is fine| B["Best-effort<br/>207 Multi-Status, per-item results"]
+    Q -->|Items are ordered workflow steps| C["Fail-fast<br/>stop at first failure, report the index"]
+```
+
+*Partial success is the hard design question in batch endpoints, and the right status code depends on which of these three policies you picked.*
 
 ### Problem+JSON error bodies (RFC 9457)
 

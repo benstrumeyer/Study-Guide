@@ -38,6 +38,21 @@ Effects run *after* the description has been handed to the browser for painting.
 
 This timing is crucial. If the value you need is derivable from props or state, you can compute it *during render* — before paint, without an extra round trip — and React will use the freshest value on every render automatically. Putting that computation in an effect defers it until after paint and introduces a lifecycle gap where the value is wrong.
 
+```mermaid
+sequenceDiagram
+    participant React
+    participant Browser
+    participant Effect
+
+    React->>React: Render with stale initial value
+    React->>Browser: Paint (stale UI visible)
+    Browser->>Effect: Effect fires after paint
+    Effect->>React: setState with corrected value
+    React->>React: Re-render with correct value
+    React->>Browser: Paint (correct UI)
+```
+*The effect-driven path always shows a stale value first; render-time computation skips this gap entirely.*
+
 ### React's rendering contract
 
 React guarantees that if the same props and state go in, the same UI comes out. Derived values computed during render participate in this guarantee automatically. Derived values stored in effect-driven state break it — the state variable starts at whatever initial value you gave it, and is only corrected later, after the effect fires.
@@ -49,6 +64,14 @@ Before writing any `useEffect`, apply this test:
 > "If I removed this effect, would my component lose the ability to stay in sync with something that lives outside React's component tree?"
 
 If the answer is no, you probably do not need the effect.
+
+```mermaid
+flowchart TD
+    A["Candidate useEffect"] --> B{"Does removing it break sync<br/>with something outside React's tree?<br/>(browser API, WebSocket, timer, network)"}
+    B -->|No| C["Compute during render instead"]
+    B -->|Yes| D["Legitimate effect - keep it"]
+```
+*The external-system test in one picture: no external system, no effect.*
 
 ---
 
@@ -384,6 +407,22 @@ useEffect(() => {
   if (step === 2) doSomething();
 }, [step]);
 ```
+
+```mermaid
+sequenceDiagram
+    participant User
+    participant EffectA
+    participant EffectB
+    participant EffectC
+
+    User->>EffectA: started becomes true (render 1)
+    EffectA->>EffectA: setStep(1) (render 2)
+    EffectA->>EffectB: step is now 1
+    EffectB->>EffectB: setStep(2) (render 3)
+    EffectB->>EffectC: step is now 2
+    EffectC->>EffectC: doSomething() (render 4)
+```
+*Four renders to do what one event handler could do in one.*
 
 **Ask:** what event originally set `started`? All of this was triggered by that event. Move the logic to the event handler:
 

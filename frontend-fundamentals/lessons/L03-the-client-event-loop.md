@@ -35,6 +35,17 @@ The two queues have different priorities, and that's the heart of async ordering
 - **Tasks (macrotasks):** `setTimeout`/`setInterval` callbacks, DOM events, message events. One per loop turn.
 - **Microtasks:** promise reactions (`.then`/`.catch`/`.finally` callbacks), `await` continuations, `queueMicrotask`. The *entire* microtask queue is drained after each task, *before* the next task and *before* rendering.
 
+```mermaid
+flowchart TD
+    A["Run next task to completion"] --> B["Drain microtask queue completely"]
+    B --> C{"Frame boundary?"}
+    C -->|"yes"| D["Render (layout + paint)"]
+    C -->|"no"| A
+    D --> A
+```
+
+*The whole microtask queue always empties before the browser even considers painting or moving to the next task.*
+
 So the rule is: **after the current synchronous code finishes, all queued microtasks run before any task (like a `setTimeout`) and before the next paint.** Microtasks jump the queue ahead of timers.
 
 ### Why `setTimeout(fn, 0)` isn't immediate — and is *slower* than a promise
@@ -111,7 +122,39 @@ console.log('6: sync end');
 
 **The rule I derived:** *All synchronous code in the current task runs first; then the entire microtask queue (promise callbacks, `await` continuations) drains; then — after a possible render — the next macrotask (timer) runs. Microtasks always beat timers queued in the same turn.*
 
+```mermaid
+sequenceDiagram
+    participant Stack as Call Stack
+    participant Micro as Microtask Queue
+    participant Task as Task Queue
+    Stack->>Stack: log 1
+    Stack->>Task: schedule 2 (setTimeout)
+    Stack->>Micro: schedule 3 (promise.then)
+    Stack->>Stack: log 4 (before await)
+    Stack->>Micro: schedule 5 (after await)
+    Stack->>Stack: log 6
+    Note over Stack: sync code done, drain microtasks
+    Micro->>Stack: run 3
+    Micro->>Stack: run 5
+    Note over Stack: microtasks empty, next task
+    Task->>Stack: run 2
+```
+
+*The order 1, 4, 6, 3, 5, 2 falls out of when each log gets queued, not the order it appears in the source.*
+
 **The jank example + fix:** A `for` loop summing/transforming a 5-million-item array runs as **one task** — during which the page can't scroll, click, or paint, because the single thread is busy: the UI freezes for the loop's whole duration. Fix: chunk it — process, say, 50k items, then `await` a yield (`scheduler.yield?.()` or `await new Promise(r => setTimeout(r))`) so the event loop can render and handle input, then continue. The total work is the same, but now it's many short tasks with breathing room between them, so the UI stays responsive. (For genuinely heavy CPU work, move the whole computation to a Web Worker and keep the main thread idle.)
+
+```mermaid
+flowchart LR
+    subgraph One["One long task"]
+        L1["5M-item loop"] --> L2["UI frozen the whole time"]
+    end
+    subgraph Chunked["Chunked with yields"]
+        C1["50k items"] --> Y1["yield (await)"] --> C2["render / input"] --> C3["50k items"] --> Y2["yield (await)"] --> C4["render / input"]
+    end
+```
+
+*Same total work, but chunking turns one blocking task into many short tasks with room for the browser to breathe.*
 
 ---
 

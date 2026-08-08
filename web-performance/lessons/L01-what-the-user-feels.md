@@ -44,6 +44,18 @@ A few nuances that often trip people up:
 
 **LCP stops updating once the user interacts.** If a user scrolls or clicks before the hero image paints, LCP is finalized at that moment. This is by design — after interaction, the page's loading experience is effectively over from a UX standpoint.
 
+```mermaid
+stateDiagram-v2
+    [*] --> Blank
+    Blank --> TextPainted: paragraph renders
+    TextPainted --> ImageCandidate: hero image starts painting
+    ImageCandidate --> ImageCandidate: bigger element paints, candidate swaps
+    ImageCandidate --> Finalized: user scrolls or clicks
+    Finalized --> [*]
+```
+
+*LCP keeps swapping in a bigger candidate until the user acts or nothing bigger arrives.*
+
 The felt harm is narrow but vivid: you are waiting for the page to "be there," and it is not there yet.
 
 ### The Responsiveness Harm: Interaction to Next Paint (INP)
@@ -51,6 +63,19 @@ The felt harm is narrow but vivid: you are waiting for the page to "be there," a
 LCP measures loading. But loading finishes. After the page arrives, users start doing things — clicking buttons, typing into fields, opening accordions, submitting forms. INP measures how well the page *responds* to those actions throughout the entire time the user is on the page, not just during load.
 
 The definition is precise: INP is the latency from a discrete user interaction — a tap, a click, a keypress — to the moment the browser presents the next visual update in response to that action. If you click "Add to cart" and the cart icon does not update for 600 milliseconds, your INP for that interaction is 600ms.
+
+```mermaid
+sequenceDiagram
+    participant U as User
+    participant B as Browser
+    U->>B: Tap "Add to cart"
+    Note over B: Input handler runs, state updates
+    B->>B: Processing, may block main thread
+    B-->>U: Next paint, cart icon updates
+    Note over U: The gap is this interaction's INP
+```
+
+*INP is the gap between the tap and the next pixel the browser actually shows in response.*
 
 The critical word is **discrete**. INP is not about hovering over something. It is not about scrolling. It is specifically about deliberate actions where the user took an intentional step and expected the interface to react. The gap between their action and the visible acknowledgment is the thing being measured.
 
@@ -65,6 +90,16 @@ INP replaced an older metric called First Input Delay (FID) because FID only mea
 CLS measures something fundamentally different from the other two: not a duration, but an accumulation of unexpected movement.
 
 When a page is loading, elements are often painted before their neighbors arrive. An image placeholder expands when the real image loads. An advertisement pushes down a paragraph that had already rendered. A cookie banner appears over a button the user was about to click. The text you were reading jumps three paragraphs down because a font loaded late and changed the line metrics.
+
+```mermaid
+flowchart TD
+    A["Image placeholder expands<br/>when real image loads"] --> E["Each shift adds to<br/>the cumulative CLS score"]
+    B["Ad loads, pushes<br/>a paragraph down"] --> E
+    C["Cookie banner appears<br/>over a button"] --> E
+    D["Late font swaps in,<br/>text reflows"] --> E
+```
+
+*Every one of these is a separate shift; CLS just adds them up across the whole session.*
 
 Each of these is a layout shift — a visible, unexpected displacement of content that was already on screen. CLS is the cumulative score of those shifts across the entire page session. The scoring formula accounts for both how much of the viewport was affected and how far elements moved; the details of the formula are documented at web.dev and can evolve, so refer there rather than memorizing constants.
 

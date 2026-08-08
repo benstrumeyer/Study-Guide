@@ -34,6 +34,16 @@ The classification gap between those two reads is where violations live.
 
 **Tier 3: Special-category / sensitive data.** The highest protection tier. Under GDPR Article 9, special categories are: racial or ethnic origin, political opinions, religious or philosophical beliefs, trade-union membership, genetic data, biometric data used for identification, health data, sex life or sexual orientation. Under CPRA, the equivalent list is called "sensitive personal information" and adds financial account details, government IDs, precise geolocation, and contents of personal communications. PHI (HIPAA) overlaps significantly with health data but is a US-specific legal category covering health information held by covered entities and their business associates. Special-category data requires explicit consent (GDPR) or opt-in (CPRA) — the flexible lawful-basis options do not apply.
 
+```mermaid
+flowchart TD
+    F[Field] --> Q1{"Genuinely anonymized,<br/>no re-identification risk?"}
+    Q1 -->|Yes| T1[Tier 1: Non-personal data]
+    Q1 -->|No| Q2{"Special category?<br/>(health, biometric, race,<br/>religion, sexual orientation,<br/>political opinion, genetic data)"}
+    Q2 -->|Yes| T3[Tier 3: Special-category / sensitive data]
+    Q2 -->|No| T2[Tier 2: Personal data / PII]
+```
+*The same field walks this path field-by-field — most schema reviews stop after the first question.*
+
 ### The re-identification problem
 
 PII is not just the fields you labeled as identifiers. It is any field, or combination of fields, that can identify a person given the other data you hold. This is the quasi-identifier problem: `birth_year` + `zip_code` + `gender` can identify 87% of the US population, as Latanya Sweeney's research showed. A panelist ID that is consistent across records is a quasi-identifier if your platform logs, session records, and survey responses all use the same ID — the behavioral trail is itself identifying.
@@ -59,6 +69,14 @@ A data map is not a one-time deliverable. It is a living system. Every new featu
 
 For a panel company or research platform that handles health-related survey data, health-gaming studies, or medical research panels: if you operate under a Business Associate Agreement with a covered entity (a hospital, health insurer, or healthcare clearinghouse), HIPAA applies to the health data you hold on their behalf. HIPAA's security rule requires specific safeguards (access controls, audit logs, encryption, integrity controls) and its breach notification rule has its own 60-day clock. HIPAA de-identification has a specific legal definition — either the Safe Harbor method (remove all 18 identifiers) or the Expert Determination method (a qualified statistician certifies that re-identification risk is very small). HIPAA de-identification is stricter than GDPR anonymization and different from pseudonymization.
 
+```mermaid
+flowchart TD
+    Q{"Do you operate under a<br/>Business Associate Agreement<br/>with a covered entity?"}
+    Q -->|Yes| H[HIPAA applies to the<br/>health data held for them]
+    Q -->|No| G[HIPAA does not apply,<br/>GDPR / CPRA rules may still]
+```
+*The BAA, not the data itself, is what pulls a panel company under HIPAA.*
+
 ---
 
 ## The Workflow
@@ -80,6 +98,16 @@ Who (roles, services, third parties) can read each data store? Is this enforced 
 
 **Step 6: Identify gaps.**
 Any store with: no retention period, no deletion process, no SCC for EU data going cross-border, no DPA for the third party that receives it, or Tier 3 data with no explicit consent record — flag it.
+
+```mermaid
+flowchart TD
+    S1[1. List all data stores] --> S2[2. Walk the fields,<br/>classify by tier]
+    S2 --> S3[3. Trace the flows]
+    S3 --> S4[4. Map retention periods]
+    S4 --> S5[5. Map access controls]
+    S5 --> S6[6. Identify gaps]
+```
+*Each step depends on the output of the one before it — you can't trace flows before you know the stores exist.*
 
 ---
 

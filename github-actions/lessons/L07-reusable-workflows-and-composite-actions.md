@@ -19,6 +19,19 @@ The solution is the same: extract the shared logic into a named, versioned thing
 
 They look similar from the outside but behave very differently on the inside. Getting that distinction right is the whole lesson.
 
+```mermaid
+flowchart TD
+    A["Caller job: build-via-composite"] --> B["uses: composite action"]
+    B --> C["action.yml steps expand inline,<br/>same runner"]
+    C --> D["Job continues with<br/>same env vars & secrets"]
+
+    A2["Caller job: build-via-reusable"] --> E["uses: reusable workflow"]
+    E --> F["GitHub provisions a fresh job<br/>on its own runner"]
+    F --> G["Called workflow finishes,<br/>returns declared outputs"]
+    G --> H["Caller job resumes,<br/>reads needs.*.outputs"]
+```
+*A composite action expands into the same job; a reusable workflow spins up a separate one and hands back outputs when it's done.*
+
 ---
 
 ## What's actually happening
@@ -132,6 +145,20 @@ When a caller invokes this workflow with `uses: my-org/shared-workflows/.github/
 **Inputs have types**: `string`, `boolean`, and `number` are the supported types for `workflow_call` inputs. This is stricter than composite action inputs, which are always strings. Declaring types lets GitHub validate values at trigger time.
 
 **Outputs are declared at the workflow level**, referencing job outputs, which themselves reference step outputs. The chain is: step sets `$GITHUB_OUTPUT` → job declares `outputs:` referencing step → called workflow declares `outputs:` referencing job. Three layers of indirection, but each layer is just a passthrough.
+
+```mermaid
+sequenceDiagram
+    participant Step as Build step
+    participant Job as build job
+    participant WF as Called workflow
+    participant Caller as Caller job
+
+    Step->>Job: echo "name=value" >> $GITHUB_OUTPUT
+    Job->>WF: outputs.artifact-name = steps.set-name.outputs.name
+    WF->>Caller: on.workflow_call.outputs.artifact-name = jobs.build.outputs.artifact-name
+    Caller->>Caller: reads needs.build-via-reusable.outputs.artifact-name
+```
+*Three passthroughs, no shortcut, each layer just relays the one below it.*
 
 **The called workflow's jobs run on their own runners.** You specify `runs-on:` inside the called workflow just like any normal workflow. The caller has no control over which runner is used — that's encapsulated inside the reusable workflow. This is both a feature (callers don't need to know the details) and a constraint (you can't override runner selection from the caller side without an explicit input for it).
 
@@ -578,6 +605,17 @@ These questions have concrete answers, and writing them out cements the distinct
 **Symptom:** You try to use `${{ secrets.MY_SECRET }}` inside `action.yml` steps — it silently expands to an empty string.
 
 **Why it happens:** Composite actions do not have direct access to the `secrets` context. Secrets must be passed in as inputs.
+
+```mermaid
+sequenceDiagram
+    participant Caller
+    participant Action as action.yml steps
+
+    Caller->>Action: uses, with npm-token: secrets.NPM_TOKEN
+    Action->>Action: reads inputs.npm-token, works fine
+    Note over Action: but "${{ secrets.NPM_TOKEN }}" written<br/>directly inside action.yml expands to ""
+```
+*The secret only reaches the action if the caller passes it as an input — the action can't reach into `secrets` itself.*
 
 **Fix:** Declare the secret as an input (mark it `required: false` and treat empty as "not provided") or pass it via an environment variable from the caller.
 

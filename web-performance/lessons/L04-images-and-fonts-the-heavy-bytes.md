@@ -59,6 +59,16 @@ That alone is not enough. Without `sizes`, the browser assumes the image will be
 
 Read that `sizes` value as: "on screens narrower than 600px, the image fills the full viewport; on screens 600–1200px wide, it fills half the viewport; otherwise it is 800px." The browser uses this to pick the most appropriate candidate from `srcset`, factoring in the device's pixel ratio. A 375px phone at 2× DPR, told the image is 100vw, needs 750 physical pixels — so it fetches the 800w candidate. A 1440px desktop at 1× told it is 800px needs 800 physical pixels — it fetches the 800w candidate too. A 1440px display at 2× told it is 800px needs 1600px — it fetches 1600w. Each device gets what it needs, nothing more.
 
+```mermaid
+flowchart TD
+    A["Determine viewport width"] --> B["Evaluate sizes media conditions<br/>to get CSS slot width"]
+    B --> C["Multiply slot width x DPR<br/>= required physical pixels"]
+    C --> D{"Smallest srcset candidate<br/>≥ required pixels?"}
+    D --> E["Fetch that candidate"]
+```
+
+*The browser never picks the biggest image out of caution — it computes exactly how many physical pixels the slot needs and fetches the smallest candidate that covers it.*
+
 The `<picture>` element is `srcset`/`sizes` extended in two directions. First, it handles art direction: you might want a wide landscape crop on desktop but a tighter, vertically framed crop on mobile. Second, it handles format negotiation with explicit `<source>` elements:
 
 ```html
@@ -83,6 +93,17 @@ The `<picture>` element is `srcset`/`sizes` extended in two directions. First, i
 ```
 
 The browser picks the first `<source>` whose `type` it supports. A browser that speaks AVIF gets the smallest file. One that only speaks WebP gets that. One that supports neither falls back to the JPEG in the `<img>`. The `<img>` is always required and serves as both the universal fallback and the place where `alt`, `loading`, `fetchpriority`, and dimension attributes live.
+
+```mermaid
+flowchart TD
+    Start["Browser parses picture element"] --> Q1{"Supports image/avif?"}
+    Q1 -->|Yes| A["Use AVIF source"]
+    Q1 -->|No| Q2{"Supports image/webp?"}
+    Q2 -->|Yes| B["Use WebP source"]
+    Q2 -->|No| C["Fall back to img element (JPEG)"]
+```
+
+*Each `<source>` is tried in order; the first supported `type` wins, and the `<img>` at the bottom is the guaranteed last resort.*
 
 ### Reserving space to prevent CLS
 
@@ -185,6 +206,23 @@ The options and what they do:
 **`fallback`** — a short block period (about 100ms), then a short swap period (about three seconds), then no further swaps. If the font arrives within those three seconds, it swaps; otherwise the fallback is used for the session and the web font is cached for future visits. A good middle ground for large body fonts where a late swap causes significant reflow.
 
 **`optional`** — a very short block period, then the browser decides based on network conditions whether to swap at all. On fast connections it might swap; on slow ones it uses the cached font on the next visit. This is the lowest-risk option for CLS: the browser simply opts out of swapping if it would cause a noticeable shift. The tradeoff is that on some visits the web font never shows.
+
+```mermaid
+flowchart TD
+    Start["Font-face encountered"] --> Block{"Font arrives during<br/>the block period?"}
+    Block -->|Yes| Immediate["Render web font immediately"]
+    Block -->|No| Value{"font-display value?"}
+    Value -->|block| Invisible["Stay invisible up to ~3s"] --> LateSwap["Swap to web font when ready"]
+    Value -->|swap| ShowFallback1["Show fallback font"] --> SwapAnytime["Swap to web font whenever it arrives<br/>(may shift layout)"]
+    Value -->|fallback| ShowFallback2["Show fallback font"] --> Window{"Font arrives within<br/>~3s swap window?"}
+    Window -->|Yes| SwapNow["Swap to web font"]
+    Window -->|No| KeepFallback1["Keep fallback for the session"]
+    Value -->|optional| ShowFallback3["Show fallback font"] --> NetworkCheck{"Browser judges connection<br/>fast enough to swap?"}
+    NetworkCheck -->|Yes| MaybeSwap["May swap to web font"]
+    NetworkCheck -->|No| KeepFallback2["Use fallback, cache font for next visit"]
+```
+
+*Same font, four different `font-display` values, four different paths through invisibility and swapping.*
 
 For most use cases, `swap` is the pragmatic default — text is always visible, swaps happen, and the impact of the swap is manageable if you choose fallback fonts carefully. `optional` is the right choice when you want zero CLS risk and are willing to accept that the web font may not show on the first visit.
 

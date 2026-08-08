@@ -70,6 +70,15 @@ Claims are just key-value pairs. Some are registered — meaning the JWT spec (R
 
 This is why the structure is so elegant and so tricky: **the signature covers the header too**. Changing the `exp` claim in the payload breaks the signature. Changing the `alg` claim in the header also breaks the signature — unless the attacker has access to the signing key. We will return to this when we discuss the footguns.
 
+```mermaid
+flowchart LR
+    H["Header<br/>(base64url)"] --> HP["header.payload<br/>(exact bytes)"]
+    P["Payload<br/>(base64url)"] --> HP
+    HP --> SIGN["Sign with key"]
+    SIGN --> S["Signature<br/>(3rd segment)"]
+```
+*The signature is computed over the header and payload bytes together, so tampering with either one breaks it.*
+
 ### Signed, not encrypted — and why that matters every day
 
 Base64url is an encoding, not encryption. It is a reversible mapping from binary bytes to URL-safe ASCII characters. Any tool or one-liner can decode it in milliseconds, with no key required. The payload of every JWT you have ever issued is readable right now by anyone who has a copy of the token.
@@ -147,6 +156,22 @@ Compare your service's identifier against the `aud` claim (which may be a string
 
 Only after all six steps pass do you trust the claims in the token and act on them.
 
+```mermaid
+flowchart TD
+    Start(["Token received"]) --> S1["Step 1: Pin expected algorithm from config"]
+    S1 --> S2["Step 2: Select key (via kid)"]
+    S2 --> S3["Step 3: Verify signature"]
+    S3 -->|"fails"| R["Reject"]
+    S3 -->|"passes"| S4["Step 4: Check exp and nbf"]
+    S4 -->|"fails"| R
+    S4 -->|"passes"| S5["Step 5: Check iss"]
+    S5 -->|"fails"| R
+    S5 -->|"passes"| S6["Step 6: Check aud"]
+    S6 -->|"fails"| R
+    S6 -->|"passes"| T["Trust claims, act on token"]
+```
+*Any failed step rejects immediately, no further processing continues.*
+
 ### The footguns: alg:none and algorithm confusion
 
 These two vulnerabilities are famous enough to have been independently rediscovered in multiple production systems and CVEs. Both exist because naive implementations trust the token's header to determine verification behavior.
@@ -166,6 +191,22 @@ This one is subtler. Suppose a server uses RS256 with an RSA key pair. The publi
 Now an attacker downloads the public key. They craft a token with `"alg": "HS256"` in the header and the payload they want. They sign it using the RSA public key as if it were an HMAC secret (because HS256 is symmetric — it takes any byte string as the secret). They send this token to the server.
 
 The server reads `alg: HS256` from the header. It knows its public key. It knows the public key is "the key for this token type." A naive implementation might then try to verify the token as HS256 using the public key bytes as the HMAC secret. The attacker computed the HMAC with the same bytes — so verification passes. Arbitrary token forgery.
+
+```mermaid
+sequenceDiagram
+    participant A as Attacker
+    participant J as JWKS endpoint
+    participant S as Server
+
+    A->>J: GET public key
+    J-->>A: RSA public key
+    A->>A: Craft token, alg set to HS256, sign with public key bytes as HMAC secret
+    A->>S: Send forged token
+    S->>S: Read alg from header, sees HS256
+    S->>S: Verify HMAC using public key bytes as secret
+    S-->>A: Verification passes, forged access granted
+```
+*The server let the token's own header pick the verification method instead of pinning it from config.*
 
 The fix is exactly the same as for `alg:none`: pin the algorithm in your configuration, not in the token. Never let the token choose its own verification algorithm. If you expect RS256, only ever run RS256 verification, regardless of what `alg` says.
 

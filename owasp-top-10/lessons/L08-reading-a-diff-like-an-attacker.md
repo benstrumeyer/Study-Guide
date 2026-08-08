@@ -50,6 +50,17 @@ Every diff introduces or modifies places where data enters the system. These are
 
 When reading a diff, look for any code that reads from storage and immediately uses the result in a sink. Ask: where did the stored value originally come from? If the answer is "a user at some point," the value is a second-order source and must be treated as untrusted.
 
+```mermaid
+flowchart LR
+    A["User submits display name"] --> B["Stored as-is<br/>(parameterized INSERT)"]
+    B --> C["Later: query reads<br/>the stored value back"]
+    C --> D{"Re-encoded for<br/>this new context?"}
+    D -->|No| E["Rendered into HTML<br/>UNSAFE: stored XSS"]
+    D -->|Yes| F["Safe"]
+```
+
+*Storing the value safely doesn't destroy the taint — it just defers the question to every place the value is read back out.*
+
 ### Sinks: Where Data Can Cause Harm
 
 A sink is any operation where untrusted data could change behavior in a dangerous way. Every vulnerability class from earlier rungs is exactly a source-to-sink pair with a missing or incorrect control.
@@ -107,6 +118,16 @@ Not every source-to-sink path will be obviously safe or obviously unsafe. Expert
 **Clearly unsafe.** Untrusted input reaches a sink with no control on the path. You can sketch a concrete exploit. You write the comment.
 
 **Needs a question.** The control might be there, but it is not visible in this diff. Maybe there is a middleware layer not shown. Maybe the field was validated elsewhere. In this case, the right move is to ask the question explicitly in your review comment: "I see `req.query.format` reach the template call on line 47 — is there validation on `format` before it gets here? If not, this needs an allowlist." Asking the question is not weakness; it is diligence. It surfaces assumptions and forces them to be documented or corrected.
+
+```mermaid
+flowchart TD
+    A["Traced source-to-sink path"] --> B{"Correct control<br/>on the path?"}
+    B -->|"Yes, and it's visible<br/>in this diff"| C["Clearly safe<br/>mark it, move on"]
+    B -->|"No control present"| D["Clearly unsafe<br/>sketch the exploit, write the comment"]
+    B -->|"Might exist, but not<br/>shown in this diff"| E["Needs a question<br/>ask it explicitly in review"]
+```
+
+*Most paths sort quickly into safe or unsafe; the third bucket is where diligence actually shows up.*
 
 ### What Makes a Review Comment Actionable
 
@@ -168,6 +189,16 @@ For each path you traced, decide: is there a correct control between the source 
 For every path marked unsafe: write a review comment naming the class, the concrete exploit, and the specific fix. Attach it to the specific line in the diff — the sink line is usually the right place, since that is where the harm occurs.
 
 For paths that need a question: write the question as a review comment on the relevant line. Make it clear what you are asking and why.
+
+```mermaid
+flowchart TD
+    S1["Step 1<br/>List sources introduced or touched"] --> S2["Step 2<br/>List sinks introduced or touched"]
+    S2 --> S3["Step 3<br/>Trace each source-to-sink path"]
+    S3 --> S4["Step 4<br/>Mark each path safe, unsafe, or needs-question<br/>name the control or its absence"]
+    S4 --> S5["Step 5<br/>Write the comment for each unsafe path<br/>and the question for each uncertain one"]
+```
+
+*Enumerate before judging — steps 1 and 2 are deliberately separated from steps 4 and 5 so evaluation doesn't creep into the listing pass.*
 
 ---
 

@@ -36,6 +36,18 @@ Injection happens when untrusted data is woven into a command — a SQL statemen
 
 The reason injection earns an early rung is that the same shape recurs everywhere: command injection (user data in a shell string), NoSQL injection (a request body deserialized straight into a query object, letting an attacker inject operators), ORM raw-query escape hatches, and server-side template injection. Once you see "data concatenated into a command interpreter" as a single pattern, you can find it in any language. The fix always has the same spirit: keep data on a separate channel from code, and never let the interpreter parse user input as instructions.
 
+```mermaid
+flowchart TD
+    A["Username input: ' OR '1'='1"] --> B{"How is the query built?"}
+    B -->|"Concatenated string"| C["SQL string: SELECT * FROM users WHERE name='' OR '1'='1'"]
+    C --> D["Database parses attacker text as SQL syntax"]
+    D --> E["All rows returned, injection succeeds"]
+    B -->|"Parameterized query"| F["Query template sent separately from value"]
+    F --> G["Database binds value as data, not syntax"]
+    G --> H["Only the exact-match row is returned"]
+```
+*Concatenation lets attacker data become syntax; parameterization keeps it a value no matter what it contains.*
+
 **Handle:** Take one vulnerable concatenated query (write a realistic one if you do not have it handy) and rewrite it as a parameterized query. Then write a short note identifying two other interpreters in your stack (shell, NoSQL, template engine, etc.) where the same "data becomes code" pattern could occur, and how you would keep data and code on separate channels in each.
 
 ---
@@ -45,6 +57,20 @@ The reason injection earns an early rung is that the same shape recurs everywher
 **Cluster: Stored / reflected / DOM XSS, contextual output encoding, and Content-Security-Policy.**
 
 Cross-site scripting is injection's browser-side cousin: untrusted data ends up in a page where the browser interprets it as markup or script and runs it in the victim's session. The three faces differ in where the payload lives. Reflected XSS bounces a payload straight back in the response (a search term echoed unescaped). Stored XSS persists the payload (a comment containing a script tag) so it fires for everyone who views it. DOM-based XSS never touches the server's HTML at all — client-side JavaScript reads an untrusted source (the URL fragment, say) and writes it to a dangerous sink (`innerHTML`, `document.write`) in the browser. The primary fix is contextual output encoding: data destined for HTML body, an HTML attribute, a JavaScript string, a URL, or a CSS context each require different encoding, and getting the context wrong reintroduces the hole. Modern frameworks auto-escape in templates by default, which is why XSS often hides behind the deliberate escape hatches — `dangerouslySetInnerHTML`, `v-html`, raw `innerHTML`, trust-bypass APIs.
+
+```mermaid
+flowchart TD
+    A["Untrusted data enters the app"] --> B{"Where does the payload live?"}
+    B -->|"Reflected"| C["Echoed straight back in the response<br/>e.g. search term in results page"]
+    B -->|"Stored"| D["Persisted server-side<br/>e.g. comment with a script tag"]
+    B -->|"DOM-based"| E["Client JS reads an untrusted source<br/>e.g. the URL fragment"]
+    C --> F["Browser renders it as markup/script"]
+    D --> F
+    E --> G["Client JS writes it to a dangerous sink<br/>e.g. innerHTML"]
+    G --> F
+    F --> H["Script executes in the victim's session"]
+```
+*The three faces differ only in where the payload lives before it reaches a rendering sink.*
 
 Content-Security-Policy is the second layer. A well-constructed CSP restricts where scripts may load from and can forbid inline script, so that even if a payload slips through, the browser refuses to execute it. CSP is genuinely valuable but it is a blast-radius reducer, not a primary control — a policy riddled with `unsafe-inline` buys little, and CSP does nothing for the data exfiltration an injected script might still manage within policy. The discipline is: encode for the output context first, then add CSP as defense in depth.
 
@@ -70,6 +96,19 @@ What makes this rung depend on the attacker's mindset is that access control can
 
 SSRF turns your server into the attacker's proxy. Any feature where the server fetches a URL the user provided — a webhook callback, an image or avatar proxy, a "import from URL" button, a link-preview unfurler, a PDF or screenshot renderer — is a candidate. The danger is that the server sits inside a trusted network the attacker cannot reach directly. By supplying an internal URL, the attacker borrows the server's network position to hit the cloud metadata endpoint (often a path to credentials), internal admin panels, databases, or the loopback interface. The naive defense — blocklisting "internal-looking" addresses — fails against a long list of evasions: DNS rebinding (a hostname that resolves to a public IP at check time and an internal one at fetch time), HTTP redirects to an internal target, IPv6 and IPv4-mapped addresses, decimal or octal IP encodings, and `0.0.0.0`. The robust approach inverts it: validate against an allow-list of permitted destinations, resolve the hostname and validate the *resolved IP* (not just the string), disable redirect following or re-validate each hop, and treat the response body as untrusted (do not reflect it back).
 
+```mermaid
+sequenceDiagram
+    participant Attacker
+    participant App as App Server
+    participant Meta as Cloud Metadata Endpoint
+
+    Attacker->>App: Submit webhook URL = http://169.254.169.254/latest/meta-data/
+    App->>Meta: Server fetches the URL on the attacker's behalf
+    Meta-->>App: Returns internal credentials
+    App-->>Attacker: Response body reflects the internal data
+```
+*The server's trusted network position becomes the attacker's proxy.*
+
 SSRF rewards the trust-boundary thinking from rung 2 directly: the user-supplied URL is untrusted data, and "the server makes an outbound request" is the sink. Because evasions are endless, the strongest postures push the control below the application — an egress proxy or network policy that only permits the specific outbound hosts the feature legitimately needs, so even a perfect application-layer bypass hits a wall at the network. This sets up the architectural thinking on rung 10.
 
 **Handle:** Take one URL-fetching feature (real or hypothetical) and harden it end to end: write the allow-list of permitted destinations, the resolve-then-validate-IP step, the redirect-handling decision, and the response-handling rule. Then list three evasion techniques your control defeats and one residual risk it does not, and name the network-layer control that would close it.
@@ -93,6 +132,22 @@ The connective tissue is that all three are about defaults and primitives rather
 **Cluster: Source-to-sink data-flow review, sink/source families, and writing the security review comment.**
 
 This is the rung where the separate flaws fuse into a single reviewing skill. A security-focused code review is not line-by-line correctness checking; it is data-flow analysis done by eye. You identify the sources — every place untrusted data enters the changed code (request params, bodies, headers, cookies, uploaded files, external API responses, database rows that originally came from users) — and the sinks — the dangerous operations where that data could do harm (SQL/command execution, HTML rendering, deserialization, filesystem paths, outbound URL fetches, redirects, reflection). Then for each source you trace whether it can reach a sink, and if so, whether a correct control sits on the path. Every vulnerability class from rungs 3–7 is just a specific source/sink pairing with a missing control: untrusted string → query execution is SQLi; untrusted string → HTML is XSS; untrusted ID → data access without ownership check is IDOR; untrusted URL → outbound request is SSRF.
+
+```mermaid
+flowchart TD
+    S["Source: request param, header, cookie, body field"] --> T{"Can it reach a sink?"}
+    T -->|"Query execution"| V1["SQL injection"]
+    T -->|"HTML output"| V2["XSS"]
+    T -->|"Data access, no ownership check"| V3["IDOR"]
+    T -->|"Outbound URL fetch"| V4["SSRF"]
+    V1 --> R{"Is a correct control on the path?"}
+    V2 --> R
+    V3 --> R
+    V4 --> R
+    R -->|"Yes"| Safe["Safe, mark reviewed"]
+    R -->|"No"| Unsafe["Unsafe, write the review comment"]
+```
+*Every finding is the same trace repeated: follow the source, name the sink, check for the control.*
 
 The deliverable of the skill is a review comment that is actionable rather than vague. "This looks unsafe" helps no one. A good comment names the vulnerability class, sketches the concrete exploit ("an attacker sets `sort` to a SQL fragment and dumps the users table"), and states the specific remediation that should ship in *this* PR. Reviewing this way is also how you find the bugs that slip past automated scanners, because you are reasoning about intent and trust, not matching patterns. The trust-boundary lens from rung 2 is what makes this tractable: you are looking for arrows crossing from untrusted to trusted with nothing guarding the seam.
 

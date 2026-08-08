@@ -11,7 +11,30 @@ Picture a diplomatic embassy in a foreign city. The JavaScript engine is the emb
 
 That is the old React Native bridge in a nutshell. Every call from JavaScript to native had to be serialized into JSON (written on paper), handed to a courier (the bridge thread), deserialized on the other side (read at city hall), executed, re-serialized as a result, and returned the same way. The round-trip was asynchronous and batched — and every piece of data had to survive the round-trip in JSON form, meaning large payloads and certain native types simply could not cross efficiently.
 
+```mermaid
+sequenceDiagram
+    participant JS as JS Thread
+    participant Bridge as Bridge Thread
+    participant Native as Native Thread
+    JS->>Bridge: Serialize call to JSON
+    Bridge->>Native: Deliver batched JSON message
+    Native->>Native: Execute native code
+    Native->>Bridge: Serialize result to JSON
+    Bridge->>JS: Deliver batched JSON message
+    Note over JS: JS thread blocked, waiting for the reply
+```
+*Every native call becomes a JSON round trip, and the JS thread waits idle until it returns.*
+
 The New Architecture tears down the embassy walls. Instead of a courier system, it installs a direct intercom — JSI (JavaScript Interface) — that lets JavaScript hold a real C++ reference to a native object and call methods on it synchronously, without serialization. The embassy official can now pick up the phone and talk directly to the building department. No paper, no courier, no waiting in line.
+
+```mermaid
+sequenceDiagram
+    participant JS as JavaScript
+    participant Native as Native Object (via JSI)
+    JS->>Native: Call method directly, holding a C++ reference
+    Native-->>JS: Return value synchronously, same call frame
+```
+*No JSON, no queue, no round trip, JavaScript holds a real reference and calls straight through.*
 
 That shift — from serialized messages to direct object references — is the single most important thing to understand about the New Architecture. Everything else (Fabric, TurboModules, Codegen) is what you get to build once that intercom exists.
 
@@ -86,6 +109,16 @@ The New Architecture has been the default in new React Native projects for some 
 This workflow walks you through writing a TurboModule that exposes a single piece of native functionality — using a simple "device info" example that returns the device model name. The same skeleton applies to any native capability.
 
 **Prerequisites:** A bare React Native project (Expo bare or plain RN CLI). The New Architecture enabled (check your project settings against current docs).
+
+```mermaid
+flowchart TD
+    A["Step 1<br/>Write the JS spec"] --> B["Step 2<br/>Run Codegen"]
+    B --> C["Step 3<br/>Implement on iOS"]
+    C --> D["Step 4<br/>Implement on Android"]
+    D --> E["Step 5<br/>Use it in JavaScript"]
+    E --> F["Step 6<br/>Verify on both platforms"]
+```
+*The spec file drives everything downstream, Codegen output must exist before either platform implementation compiles.*
 
 ### Step 1 — Write the JavaScript spec
 

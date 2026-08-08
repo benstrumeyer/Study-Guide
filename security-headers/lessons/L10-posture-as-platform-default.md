@@ -35,6 +35,20 @@ What that shared layer looks like depends on your stack. Common candidates:
 
 The ideal is a network-level layer that services cannot bypass even accidentally — a proxy or gateway where the only way a response exits is through the layer that sets the headers. A framework middleware can be forgotten. A mandatory proxy cannot.
 
+```mermaid
+flowchart LR
+    subgraph Immature["Per-app posture"]
+        A1[Service A] -->|sets own headers| C1[Client]
+        A2[Service B] -->|sets own headers,<br/>maybe forgotten| C1
+    end
+    subgraph Platform["Shared-layer posture"]
+        B1[Service A] --> L["Shared layer<br/>(proxy / gateway / CDN)"]
+        B2[Service B] --> L
+        L -->|emits headers for all| C2[Client]
+    end
+```
+*The shift is not adding more headers — it is moving where headers originate.*
+
 This layer performs **TLS termination**: it handles the encrypted connection from the client, decrypts it, and speaks plaintext to backend services on a trusted internal network. Because all TLS negotiation happens here, TLS configuration — protocol versions, cipher suites, certificate management — is also centralized. Sane cipher preferences, modern protocol version requirements, and HSTS are set once and inherited everywhere. When TLS recommendations shift (and they do — verify current guidance against authoritative sources like Mozilla's Server Side TLS guide or the IETF RFCs rather than relying on anything memorized), you update one place.
 
 ### The default posture your shared layer should emit
@@ -62,6 +76,16 @@ What does the exception process look like in practice? It looks like whatever yo
 - A service with a complex legacy application that needs `unsafe-inline` in its CSP files a known-exception ticket with a plan and timeline for migrating to nonces or hashes.
 
 None of this is bureaucracy for bureaucracy's sake. The point is that weakening is the conspicuous act. When an exception exists, it is visible. When it is visible, it is auditable. When it is auditable, someone notices when it was granted "temporarily" three years ago and never revisited.
+
+```mermaid
+flowchart TD
+    Start["Service needs a deviation<br/>(e.g., CORS origin, frame-ancestors, unsafe-inline)"] --> Req[Submit exception request]
+    Req --> Review{"Reviewed by someone<br/>who understands the risk"}
+    Review -->|Rejected| Start
+    Review -->|Approved| Doc[Documented, visible exception]
+    Doc --> Periodic[Revisited periodically]
+```
+*Weakening the default is still possible — it is just the conspicuous, reviewed path.*
 
 ### Guardrails in the pipeline
 
@@ -93,6 +117,18 @@ Concretely, triage asks for each violation cluster:
 4. How many users are affected, and is it growing?
 
 You do not need perfect answers. You need a regular cadence — weekly, or tied to deploys — where a human looks at the report clusters and makes a judgment. Over time the volume of reports from legitimate sources drops as the policy is tuned, and the remaining reports become more signal-rich.
+
+```mermaid
+flowchart TD
+    V[Violation report cluster arrives] --> Mode{Policy mode?}
+    Mode -->|Report-only| RO["Would this break real users<br/>if enforced?"]
+    RO -->|Own resource, legitimate| ROFix[Add to allow-list before enforcing]
+    RO -->|Not legitimate| ROIgnore[Leave out, do not allow-list]
+    Mode -->|Enforcement| EN{"External domain,<br/>not on the allow-list, spiking?"}
+    EN -->|Yes| Attack["Likely attack,<br/>CSP is working, blocking it"]
+    EN -->|No, it is our own domain| Broken["Policy is broken,<br/>update the source list"]
+```
+*Same report format, opposite question — report-only asks what would break, enforcement asks what is already being stopped.*
 
 ### Prioritization by exploitability and blast radius, not scanner color
 

@@ -26,6 +26,18 @@ In a pipeline with jobs A → B → C and a parallel branch A → D → C, the t
 
 GitHub Actions visualizes this as a graph in the workflow run UI. Each node shows its own duration. Read it: the critical path is the chain of nodes where time accumulates most. In a real-world monorepo pipeline this might be: checkout (30s) → install deps (3m) → build (8m) → integration tests (25m) → deploy staging (4m) — a 40-minute path dominated by integration tests. Everything else is noise until you fix that 25-minute node.
 
+```mermaid
+flowchart TD
+    A["Job A"] --> B["Job B"]
+    B --> C["Job C"]
+    A --> D["Job D"]
+    D --> C
+
+    classDef critical stroke:#f00,stroke-width:3px
+    class A,B,C critical
+```
+*The path A→B→C is longer than A→D→C, so it alone determines wall-clock time, no matter how fast D runs.*
+
 ### Where Time Goes
 
 Time in a pipeline is lost in four canonical places:
@@ -158,6 +170,20 @@ checkout(30s) → install(3m) → type-check(4m) → integration-tests(25m) → 
 ```
 
 In this example, lint is off the critical path. Speeding it up saves nothing. The 25-minute integration test is the target.
+
+```mermaid
+flowchart LR
+    CO["checkout<br/>30s"] --> IN["install<br/>3m"]
+    IN --> TC["type-check<br/>4m"]
+    TC --> IT["integration-tests<br/>25m"]
+    IT --> DP["deploy<br/>4m"]
+    IN --> LN["lint<br/>2m"]
+    LN --> IT
+
+    classDef critical stroke:#f00,stroke-width:3px
+    class CO,IN,TC,IT,DP critical
+```
+*Lint branches off after install and rejoins before integration-tests, running the whole time in parallel with type-check.*
 
 **3. Classify time loss.**
 
@@ -359,6 +385,16 @@ jobs:
       id-token: write   # for OIDC; the reusable workflow inherits this
       contents: read
 ```
+
+```mermaid
+flowchart TD
+    CH["changes"] --> LI["lint<br/>off the critical path"]
+    CH --> TE["test<br/>4 shards"]
+    CH --> TY["typecheck"]
+    TE --> DE["deploy-staging"]
+    TY --> DE
+```
+*Lint runs off to the side while test and typecheck run in parallel, both gating deploy-staging.*
 
 ### Before/after comparison (illustrative — measure your own numbers)
 

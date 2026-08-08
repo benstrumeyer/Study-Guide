@@ -64,6 +64,18 @@ The FTC's approved methods for obtaining VPC depend on what you will do with the
 
 "Email plus confirmation" (often called "email-plus") is only valid for internal-use-only data. If your platform shares any child's data with third-party game publishers, analytics vendors, or research institutions, you need the higher-assurance methods.
 
+```mermaid
+flowchart TD
+    Q{"Will the child's data be disclosed<br/>to third parties?"}
+    Q -- "Yes" --> High["High-assurance VPC required<br/>(credit card charge, signed form,<br/>KBA, video call, government ID)"]
+    Q -- "No, internal use only" --> Email["Email-plus-confirmation"]
+    Email --> Send["Send consent email to parent"]
+    Send --> Wait["Wait for parent response"]
+    Wait --> Delay["Wait 2 weeks"]
+    Delay --> Permit["Permit child's use of the service"]
+```
+*The consent method is chosen by data destination, not by convenience — internal-only data gets the light-touch path.*
+
 ### Age gating: what actually works
 
 A birthdate input field that a child can fill in with a false age is not an age gate. It is theater. The FTC expects operators to make a reasonable effort to screen for children, not to create a trivially circumventable barrier.
@@ -76,7 +88,28 @@ The approaches that hold up:
 - Do not allow the child to provide their own personal information.
 - Set a "blocked" cookie or device flag to prevent circumvention by re-entering a different date.
 
+```mermaid
+flowchart TD
+    Start["User submits birthdate<br/>(no age threshold shown)"] --> Q{"Entered birthdate<br/>indicates under 13?"}
+    Q -- "No" --> Proceed["Proceed to normal signup"]
+    Q -- "Yes" --> Halt["Halt signup flow"]
+    Halt --> Min["Collect only parent email, if offered"]
+    Min --> Block["Set blocked cookie / device flag"]
+    Block --> NoPII["No further PII collected from the child"]
+```
+*The gate has to be neutral going in and irreversible going out — no age hint before entry, no re-entry after a blocked date.*
+
 **Session flagging:** If a user signs up as an adult but later triggers an "actual knowledge" indicator (support ticket, parent complaint, disclosed age in a survey response), flag the account as potentially under-13, pause all processing of their data, and initiate the parental-consent flow or delete the data.
+
+```mermaid
+flowchart TD
+    Trigger["Actual-knowledge event<br/>(support ticket, parent complaint,<br/>age disclosed in a survey)"] --> Flag["Flag account as potentially under-13"]
+    Flag --> Pause["Pause all processing of the account's data"]
+    Pause --> Choice{"Parental consent obtained?"}
+    Choice -- "Yes" --> Resume["Resume processing under verified consent"]
+    Choice -- "No" --> Delete["Delete the collected data"]
+```
+*Actual knowledge doesn't wait for a legal review — it fires a pause immediately, then resolves toward consent or deletion.*
 
 **The COPPA safe harbor programs:** CARU (Children's Advertising Review Unit) and other FTC-approved programs allow operators to certify compliance. Certification does not eliminate the compliance burden but provides some regulatory goodwill.
 

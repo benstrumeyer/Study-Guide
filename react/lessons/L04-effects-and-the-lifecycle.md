@@ -39,6 +39,22 @@ When a component renders, React does three things in order:
 2. Compares the new description to the previous one (reconciliation — covered in depth in L07).
 3. Commits any DOM changes. *Only after this* does React fire effects.
 
+```mermaid
+sequenceDiagram
+    participant C as Component function
+    participant R as React
+    participant D as DOM
+    participant E as Effect
+
+    C->>R: Return JSX (description)
+    R->>R: Reconcile with previous tree
+    R->>D: Commit DOM changes
+    D-->>R: Committed
+    R->>E: Fire effect
+```
+
+*Effects fire only after the DOM commit, never during render.*
+
 This order matters. If an effect modifies state — triggering a re-render — the user sees the first render's DOM briefly before the re-render. That is intentional for non-urgent synchronization (use `useLayoutEffect` only if you need DOM measurements before paint; that is a narrow, advanced case).
 
 ### The dependency array
@@ -90,6 +106,19 @@ In development, when your app is wrapped in `<React.StrictMode>`, React intentio
 2. Unmount → run cleanup
 3. Mount again → run setup
 
+```mermaid
+sequenceDiagram
+    participant R as React (Strict Mode)
+    participant Setup as Setup function
+    participant Cleanup as Cleanup function
+
+    R->>Setup: Mount, run setup
+    R->>Cleanup: Unmount, run cleanup
+    R->>Setup: Mount again, run setup
+```
+
+*The double-invoke is development-only, designed to surface missing or broken cleanup immediately.*
+
 This deliberate double-invoke is a stress test. React 18 introduced it to prepare for future features (like the "Offscreen" API) that will legitimately mount and unmount components without the user seeing a flash. If your effect doesn't clean up properly, the double-invoke will expose it immediately in development — before it becomes a subtle production bug.
 
 The rule of thumb from the React team: **the user should be unable to tell whether setup ran once or ran through a setup → cleanup → setup cycle.** If your effect leaves observable side effects after that sequence that differ from a single run, your cleanup is incomplete.
@@ -106,6 +135,21 @@ Fetching inside an effect is the most common use case and also the most common s
 - A new effect fires and starts a fetch for `?q=react`.
 - The `?q=react` response arrives first (network is nondeterministic).
 - Then the `?q=re` response arrives — stale, slow, wrong — and overwrites the correct result.
+
+```mermaid
+sequenceDiagram
+    participant U as User
+    participant Re as Effect fetch "?q=re"
+    participant React as Effect fetch "?q=react"
+    participant S as setItems
+
+    U->>Re: Type "re"
+    U->>React: Type "react"
+    React-->>S: Response arrives first, sets correct data
+    Re-->>S: Stale response arrives late, overwrites with wrong data
+```
+
+*Without cancellation, the slower earlier request can win the race and clobber the correct result.*
 
 This is a classic race condition. The fix: use `AbortController` to cancel the previous fetch in the cleanup function.
 

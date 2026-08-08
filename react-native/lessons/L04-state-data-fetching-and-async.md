@@ -54,6 +54,24 @@ Libraries in this category (TanStack Query — formerly React Query — is the d
 
 For mutations, the library gives you `useMutation`. This separates "I am sending a write to the server" from "I am reading cached data." The mutation hook handles optimistic updates with a standard pattern: snapshot the old cache, write the optimistic value immediately, fire the request, and on failure restore the snapshot.
 
+```mermaid
+sequenceDiagram
+    participant C as Component
+    participant Q as Query cache
+    participant S as Server
+
+    C->>Q: subscribe to key
+    alt fresh data cached
+        Q-->>C: return cached data, no request
+    else absent or stale
+        Q->>S: background fetch
+        S-->>Q: response
+        Q-->>C: re-render with new data
+    end
+```
+
+*A subscriber gets an instant answer from the cache, or a background fetch if the data is missing or stale.*
+
 ### Local persistence: AsyncStorage and SecureStore
 
 Cached server state lives in memory — it disappears when the app process is killed. For user preferences, filter selections, auth tokens, and onboarding flags, you need a persistent key/value store.
@@ -240,6 +258,31 @@ export function useCompleteTask(filter: string) {
 
 The three lifecycle callbacks — `onMutate`, `onError`, `onSettled` — are the full optimistic-update pattern. Every optimistic mutation should have all three.
 
+```mermaid
+sequenceDiagram
+    participant U as User
+    participant Cache as Query cache
+    participant S as Server
+
+    U->>Cache: mutate(taskId)
+    Cache->>Cache: onMutate, cancel in-flight queries
+    Cache->>Cache: snapshot previous data
+    Cache->>Cache: write optimistic value
+    Cache-->>U: UI updates instantly
+    Cache->>S: send mutation request
+    alt request fails
+        S-->>Cache: error
+        Cache->>Cache: onError, restore snapshot
+    else request succeeds
+        S-->>Cache: success
+    end
+    Cache->>Cache: onSettled, invalidate query
+    Cache->>S: background refetch
+    S-->>Cache: fresh data
+```
+
+*The UI updates before the server responds, then either keeps the optimistic value or rolls it back once the request settles.*
+
 **6. Compose the screen**
 
 ```tsx
@@ -337,6 +380,20 @@ const styles = StyleSheet.create({
   doneText: { fontSize: 16, textDecorationLine: 'line-through', color: '#888' },
 });
 ```
+
+```mermaid
+flowchart TD
+    A[hydrated?] -->|no| B[render null]
+    A -->|yes| C[isLoading?]
+    C -->|yes| D[spinner + Loading text]
+    C -->|no| E[isError?]
+    E -->|yes| F[error text + retry button]
+    E -->|no| G["tasks.length === 0?"]
+    G -->|yes| H[empty state text]
+    G -->|no| I[render FlatList]
+```
+
+*The screen renders exactly one of these branches at a time, in this order.*
 
 **7. Test the async states deliberately**
 

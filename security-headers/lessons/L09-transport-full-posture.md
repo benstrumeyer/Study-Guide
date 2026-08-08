@@ -14,6 +14,27 @@ That is precisely the relationship between your HTTP security headers and your t
 
 When the wall is weak — an outdated protocol version, a legacy cipher suite left enabled for "compatibility," a certificate that expired six weeks ago and was quietly renewed with default settings nobody reviewed — your vault door does not protect you. An attacker between the client and server can read the headers you sent, strip the ones they don't like, or serve the session entirely over plaintext before any browser ever sees your Strict-Transport-Security instruction. The browser never gets the chance to enforce anything because the attacker intercepts the HTTP redirect and keeps the conversation in the clear. That is the classic SSL-stripping downgrade attack, and HSTS exists specifically to defeat it — but only after the browser has seen and stored your HSTS header over a trusted HTTPS connection at least once. If the first visit is compromised, HSTS itself cannot save you. That first-visit problem is exactly why HSTS preloading exists, and why transport soundness is the precondition the entire header posture rests on.
 
+```mermaid
+sequenceDiagram
+    participant Attacker
+    participant Browser
+    participant Server
+
+    Browser->>Server: HTTP request (first visit)
+    alt HSTS already stored or preloaded
+        Browser->>Browser: Auto-upgrade to HTTPS, no plaintext sent
+        Browser->>Server: HTTPS request
+        Server-->>Browser: Encrypted response
+    else HSTS not yet stored
+        Attacker->>Browser: Intercepts plaintext request
+        Attacker->>Server: Relays over plaintext
+        Server-->>Attacker: Response with HSTS header
+        Attacker-->>Browser: Strips header, keeps connection plaintext
+        Note over Browser: HSTS never stored, attacker reads traffic
+    end
+```
+*Without a prior stored (or preloaded) HSTS commitment, the attacker keeps the first visit in the clear before the browser ever sees the header.*
+
 The expert insight at this rung is that security controls are not independent lines in a config file. They form a system, with dependencies flowing in one direction: transport soundness supports everything else, and everything else assumes transport soundness. Weaken the transport and the entire tower of carefully tuned headers is undermined. Get the transport right and every other layer gets to do its job.
 
 ---
@@ -54,6 +75,22 @@ Walk back through the headers you have learned with the transport dependency in 
 
 **Secure cookie flag** instructs the browser not to transmit the cookie over plaintext. But if an attacker can perform a partial downgrade — tricking the browser into making one HTTP request — and the server happens to serve that request (say, because HTTP is still accepting connections on port 80 and responding rather than redirecting), the Secure flag does not help: the cookie is not sent on the plaintext request, true, but the attacker can inject a poisoned Set-Cookie response that overwrites the legitimate cookie with a known value. SameSite helps but does not fully solve this. The session protection that Secure and HttpOnly provide rests on TLS being sound.
 
+```mermaid
+sequenceDiagram
+    participant Attacker
+    participant Browser
+    participant Server
+
+    Note over Browser: Secure flag set on session cookie
+    Attacker->>Browser: Tricks browser into one HTTP request
+    Browser->>Server: HTTP request (Secure cookie withheld)
+    Attacker->>Browser: Injects poisoned Set-Cookie response
+    Note over Browser: Legitimate cookie overwritten with attacker-known value
+    Browser->>Server: Later HTTPS request
+    Note over Server: Session now uses attacker-controlled value
+```
+*The Secure flag stops the cookie from leaking out over plaintext, but it does not stop a plaintext response from overwriting it.*
+
 **CORS headers** control which origins can read your responses. If the channel itself is unencrypted or the server's identity is unverified, the attacker has already exfiltrated the response before any CORS header was evaluated. CORS is a browser mechanism; it cannot protect against network-level interception.
 
 **CSP** limits the blast radius of XSS by controlling where resources load from. If an attacker can MITM the connection and inject script into your response, CSP never arrived intact. The browser receives a poisoned response that contains whatever the attacker wants it to contain.
@@ -79,6 +116,22 @@ The posture has natural layers:
 **Surface reduction:** Permissions-Policy disables browser capabilities your app does not use, limiting the blast radius of any compromise that does land.
 
 Each layer has a clear threat it addresses. Each layer assumes the layers below it are sound. CSP does not help if the response was intercepted before it arrived. Cookie flags do not help if the TLS certificate was not verified. Permissions-Policy does not help if there is no transport integrity at all.
+
+```mermaid
+flowchart TD
+    T["Transport layer<br/>(sound TLS, valid cert)"] --> H["Channel commitment<br/>(HSTS)"]
+    H --> S["Session protection<br/>(Secure, HttpOnly, SameSite)"]
+    S --> C["Content isolation<br/>(CSP, nosniff, SRI)"]
+    C --> X["Cross-origin governance<br/>(CORS, COOP/COEP, Referrer-Policy)"]
+    X --> P["Surface reduction<br/>(Permissions-Policy)"]
+
+    T -. "unsound, undermines" .-> H
+    T -. "unsound, undermines" .-> S
+    T -. "unsound, undermines" .-> C
+    T -. "unsound, undermines" .-> X
+    T -. "unsound, undermines" .-> P
+```
+*Each layer stacks on the one below it, and a weak transport floor undermines every layer above it at once.*
 
 ### The Spectrum: From Pile to Posture
 

@@ -38,6 +38,24 @@ C# foreach works on anything that has `GetEnumerator()`. That method returns an 
 
 LINQ operators wrap this protocol. `Where` returns an object whose `MoveNext()` calls `MoveNext()` on the upstream source, skips elements that fail the predicate, and surfaces the next passing element. `Select` wraps that again: its `MoveNext()` calls the wrapped `MoveNext()`, and its `Current` applies the projection. The operators chain together like nested dolls, each one delegating to the one beneath it.
 
+```mermaid
+sequenceDiagram
+    participant Consumer
+    participant Select
+    participant Where
+    participant Source
+
+    Consumer->>Select: MoveNext()
+    Select->>Where: MoveNext()
+    Where->>Source: MoveNext()
+    Source-->>Where: Current = item
+    Where->>Where: predicate(item)?
+    Where-->>Select: Current = item (passed)
+    Select-->>Consumer: Current = projection(item)
+```
+
+*Each `MoveNext()` call travels downstream to the source, and each `Current` value travels back up through every wrapping operator.*
+
 Nothing executes until something calls `MoveNext()` for the first time. That caller is always one of:
 
 - `foreach` (the compiler desugars it into a `MoveNext()` loop),
@@ -81,6 +99,25 @@ Because a query object is just a recipe, enumerating it twice runs the recipe tw
 
 Roslyn analyzers (and tools like ReSharper) flag this as "Possible multiple enumeration of IEnumerable." The fix is straightforward: materialize once with `ToList()` or `ToArray()`, then use the materialized collection freely.
 
+```mermaid
+sequenceDiagram
+    participant Consumer
+    participant Query as query (recipe)
+    participant Source
+
+    Consumer->>Query: foreach (1st enumeration)
+    Query->>Source: walk every element
+    Source-->>Query: elements
+    Query-->>Consumer: results
+
+    Consumer->>Query: foreach (2nd enumeration)
+    Query->>Source: walk every element, again
+    Source-->>Query: elements, again
+    Query-->>Consumer: results, again
+```
+
+*The query variable holds no data, so each enumeration re-runs the whole recipe against the source.*
+
 ### IEnumerable vs. IQueryable
 
 `IEnumerable<T>` is the in-memory pull interface. Its LINQ operators live in `System.Linq.Enumerable` as extension methods that take `Func<T, bool>` — compiled delegates.
@@ -99,6 +136,18 @@ var results = db.Orders
 and EF Core emits `SELECT CustomerId FROM Orders WHERE Total > 100` rather than loading every row into memory and filtering in C#. The lambda `o => o.Total > 100` was never compiled into a delegate — it was captured as an expression tree and handed to the SQL translator.
 
 The moment you call `.AsEnumerable()` or `.ToList()` on an `IQueryable<T>`, you switch to the in-memory world. Any further LINQ operators after that point run as delegates in C#, with whatever rows were already fetched. Accidentally doing this mid-query is the "client-side evaluation" trap covered in L08.
+
+```mermaid
+flowchart TD
+    Start{"Calling .Where() on..."}
+    Start -->|"IEnumerable&lt;T&gt;"| A["Lambda compiles to a Func delegate"]
+    A --> B["Delegate runs in-memory, per element"]
+    Start -->|"IQueryable&lt;T&gt;"| C["Lambda captured as an Expression tree"]
+    C --> D["Provider translates the tree<br/>(e.g. to SQL)"]
+    D --> E["Translated query executes at the source"]
+```
+
+*Same `.Where()` call, two different fates — the interface, not the syntax, decides whether the filter runs in C# or at the source.*
 
 ### Query syntax vs. method syntax
 

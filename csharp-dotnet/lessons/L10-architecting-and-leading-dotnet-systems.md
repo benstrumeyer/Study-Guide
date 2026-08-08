@@ -39,6 +39,18 @@ Controllers vs. Minimal APIs is not purely a syntax preference. Controllers give
 **2. Data access strategy (L7, L8 revisited)**
 EF Core vs. Dapper vs. raw ADO.NET is not a binary. The real decision is: where does the ORM stop earning its keep? EF Core's value is in change tracking, migrations, and the object graph for reads and writes in a domain-rich model. It starts costing you when query translation becomes opaque, when you find yourself fighting the abstraction to express what is actually simple SQL, or when the performance cliff from N+1 or cartesian explosion becomes load-bearing. Dapper earns its place for read models, reporting queries, and any case where you know the SQL and want the SQL. The policy question is: what is the default, and what is the escalation criterion?
 
+```mermaid
+flowchart TD
+    Q{"Where does the ORM<br/>stop earning its keep?"}
+    Q --> A["Domain-rich reads and writes,<br/>change tracking valuable"]
+    Q --> B["Query translation opaque,<br/>fighting the abstraction<br/>for simple SQL"]
+    Q --> C["N+1 or cartesian explosion<br/>becomes load-bearing"]
+    A --> D["Default to EF Core"]
+    B --> E["Escalate to Dapper"]
+    C --> E
+```
+*The axis isn't EF Core vs. Dapper as a binary — it's naming the escalation criterion.*
+
 **3. Configuration and secrets (L6 revisited)**
 The `IOptions<T>` family is not just a pattern for organizing settings. It is the mechanism by which you get startup validation, reload semantics, and a clean boundary between infrastructure concerns and application logic. The policy question is: which options interface do you use by default (`IOptions<T>` vs. `IOptionsSnapshot<T>` vs. `IOptionsMonitor<T>`), how do you validate at startup rather than at first use, and where do secrets live in each environment?
 
@@ -101,6 +113,18 @@ The ADR is only useful if engineers can find it when they hit the decision point
 
 **Step 7: Set a review cadence.**
 ADRs go stale. Set a calendar reminder to review each ADR against its revisit triggers at a regular interval — quarterly for fast-moving services, annually for stable ones. The review is lightweight: has any trigger fired? If not, note the date and move on.
+
+```mermaid
+flowchart TD
+    A["Step 1<br/>Identify decision boundaries"] --> B["Step 2<br/>Research current state"]
+    B --> C["Step 3<br/>Write decision block per axis"]
+    C --> D{"Step 4<br/>Survives challenge?"}
+    D -->|No, revise| C
+    D -->|Yes| E["Step 5<br/>Commit ADR to repo"]
+    E --> F["Step 6<br/>Reference ADR from code"]
+    F --> G["Step 7<br/>Set review cadence"]
+```
+*Steps 3 and 4 loop until the reasoning survives challenge — the goal is dissent recorded, not consensus reached.*
 
 ---
 
@@ -437,6 +461,24 @@ Putting domain invariant enforcement in validators (FluentValidation or DataAnno
 **Write model / Read model (CQRS-adjacent):** Separating the data access path for mutations (write model, typically EF Core with change tracking) from the path for queries (read model, typically Dapper with DTOs). Does not require a full CQRS implementation; is a useful distinction for data access strategy even in a traditional request/response API.
 
 **Outbox pattern:** Writing a domain event to an `OutboxMessages` table in the same database transaction as the domain write, then publishing asynchronously from a background worker. Solves the dual-write problem (atomically update state and publish the event) without distributed transactions.
+
+```mermaid
+sequenceDiagram
+    participant App as Domain write
+    participant DB as Database transaction
+    participant Outbox as OutboxMessages table
+    participant Worker as Background worker
+    participant Broker as Message broker
+
+    App->>DB: Begin transaction
+    DB->>DB: Write domain state
+    DB->>Outbox: Write event, same transaction
+    DB->>App: Commit
+    Worker->>Outbox: Poll for pending messages
+    Worker->>Broker: Publish event
+    Worker->>Outbox: Mark as published
+```
+*State change and event are committed atomically; the publish happens later, out of band.*
 
 **Dual-write problem:** The risk that a write to a database and a publish to a message broker succeed or fail independently, leaving the two systems inconsistent. The outbox pattern resolves this.
 

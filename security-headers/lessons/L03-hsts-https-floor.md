@@ -44,6 +44,24 @@ What can that attacker actually do? Three things, and each is worse than the las
 
 The server's own redirect never reaches the user. The attacker sits in the middle of a fully decrypted channel, and neither side knows it. This is called an SSL stripping attack, and it was first demonstrated publicly over fifteen years ago. It remains a practical, real-world attack today because the fundamental problem — that the very first request is unprotected — has not gone away.
 
+```mermaid
+sequenceDiagram
+    participant U as User Browser
+    participant A as Attacker
+    participant S as Real Server
+
+    U->>A: GET http, plain HTTP request
+    A->>S: GET https, attacker upgrades on the server side
+    S->>A: 301 Redirect to https
+    A->>U: Plain HTTP response, redirect stripped or rewritten
+    Note over U,A: User's browser never sees the HTTPS redirect
+    U->>A: Session cookie sent in plaintext headers
+    A->>S: Forwarded over the attacker's own HTTPS connection
+    S->>A: Encrypted response from the real server
+    A->>U: Decrypted, relayed back over plain HTTP
+```
+*The server's redirect to HTTPS never reaches the user — the attacker intercepts it in both directions.*
+
 ### HSTS mechanics: what the header actually does
 
 The `Strict-Transport-Security` header is sent in an HTTPS response. It looks like this:
@@ -55,6 +73,16 @@ Strict-Transport-Security: max-age=300
 That is the minimal, cautious first form. When the browser sees this header on a successful HTTPS response, it writes an entry into an internal HSTS registry: "for this host, enforce HTTPS for 300 seconds." Every time a new response arrives with the header, the timer resets to the new `max-age`. Every time the user visits the site over HTTPS, the clock resets. The entry only expires if the user goes 300 seconds — in this case a mere five minutes — without receiving a refresh.
 
 What "enforce HTTPS" means concretely: any attempt to load the host over `http://` is silently upgraded to `https://` by the browser before any network activity happens. The HTTP request is never sent. The attacker never sees the first request, because there is no first plain HTTP request. The SSL stripping attack has no opening move.
+
+```mermaid
+flowchart TD
+    A["User navigates to a URL for this host"] --> B{"HSTS registry has<br/>an unexpired entry?"}
+    B -- "No, first visit or entry expired" --> C["Browser sends a plain HTTP request"]
+    C --> D["Attacker on the network can intercept it<br/>SSL stripping is possible"]
+    B -- "Yes" --> E["http:// silently rewritten to https://<br/>before any network activity"]
+    E --> F["Only the HTTPS request is ever sent"]
+```
+*Everything hinges on whether the registry entry exists yet — this is the first-visit gap the next section names directly.*
 
 There are two optional directives that extend this commitment:
 
@@ -93,6 +121,17 @@ It helps to see this as a continuous commitment dial rather than a binary on/off
 **Long `max-age` + `includeSubDomains`.** The protection extends to every subdomain. The risk of breaking a non-HTTPS subdomain is real and must be checked before deployment.
 
 **Long `max-age` + `includeSubDomains` + `preload`.** The first-visit gap is closed for users on browsers that carry the updated list. Rollback is very slow and expensive. Only commit to this with full understanding of the rollback cost.
+
+```mermaid
+flowchart LR
+    S1["No HTTPS"] --> S2["HTTPS available<br/>no forced redirect"]
+    S2 --> S3["HTTP to HTTPS redirect<br/>no HSTS"]
+    S3 --> S4["Short max-age HSTS<br/>minutes to hours"]
+    S4 --> S5["Long max-age HSTS<br/>months to years"]
+    S5 --> S6["Long max-age<br/>+ includeSubDomains"]
+    S6 --> S7["Long max-age<br/>+ includeSubDomains<br/>+ preload"]
+```
+*Moving right buys more protection but costs more to unwind — by the last step, rollback is measured in months.*
 
 ### Mixed content: the quiet way to undermine everything
 

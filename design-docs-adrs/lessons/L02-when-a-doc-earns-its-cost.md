@@ -72,6 +72,19 @@ The second flavor is anticipated contention from a future auditor. Even if every
 
 If you can imagine a specific future question — "why do we not use X for this?", "why did we pick this vendor over the obvious alternative?", "why is this service responsible for that concern?" — and the answer requires knowing context that is not in the code, that is a contention signal. The future auditor is real; the cost of not having a record is real; a doc prevents that cost.
 
+```mermaid
+flowchart TD
+    D["New decision"] --> Q1{"One-way door?<br/>(hard to reverse in six months)"}
+    Q1 -->|Yes| DOC["Doc-worthy"]
+    Q1 -->|No| Q2{"Blast radius beyond<br/>this team or service?"}
+    Q2 -->|Yes| DOC
+    Q2 -->|No| Q3{"Live disagreement, or<br/>a future auditor's 'why'?"}
+    Q3 -->|Yes| DOC
+    Q3 -->|No| SKIP["Not doc-worthy"]
+```
+
+*Any one of the three signals firing strongly is enough to tip the decision toward writing something down.*
+
 ### The signals that say "this is overkill"
 
 The absence of the three signals above is the primary indicator that documentation is overkill. If a decision is:
@@ -93,6 +106,14 @@ The dial runs from "document nothing" to "document everything," and both ends ar
 **Document-everything** looks like a team that has made documentation into a liturgy. Every decision requires a design doc. Every choice requires sign-off. Every change requires an ADR entry. The process becomes the work. Engineers spend more time in review cycles on documentation than in the code itself. Docs proliferate so fast that nobody can keep up; most docs go unread because there are simply too many of them. The review process for docs becomes a rubber stamp because reviewers cannot give real attention to every document. Docs start to serve the writer's desire for cover — "I documented my decision, so I am not responsible for the outcome" — rather than genuinely helping readers. The team routes around the process: important decisions get made informally and documented after the fact, or not at all. The form of documentation exists; the function is absent.
 
 Both failure modes arise from applying a blanket policy. "Always write a doc before any significant change" will over-document local reversible decisions. "Never slow down for docs" will under-document the one-way doors that shape the system for years. The right answer is neither always nor never. It is: calibrate per decision, using the three signals as your sensor.
+
+```mermaid
+flowchart LR
+    A["Document-nothing<br/>(tribal knowledge only)"] -->|too little| C["Calibrated<br/>(three signals as sensor)"]
+    C -->|too much| B["Document-everything<br/>(a doc for every decision)"]
+```
+
+*The dial runs between two failure modes; the three signals are what keep a team calibrated near the middle instead of drifting to either edge.*
 
 ### Why blanket policies fail
 
@@ -147,6 +168,18 @@ Before closing the list, re-examine each not-doc-worthy call and ask: "If this d
 **Step 6: Act on the sort.**
 
 For each doc-worthy decision, decide whether it needs a full design doc (for decisions still in progress or being made now) or a brief ADR entry (for decisions already made). Create the record. For not-doc-worthy decisions, close the loop and move on.
+
+```mermaid
+flowchart TD
+    S1["1. List recent decisions<br/>(8-12 from last 2-3 weeks)"] --> S2["2. Apply the three signals<br/>to each decision"]
+    S2 --> S3["3. Sort into doc-worthy<br/>or not doc-worthy"]
+    S3 --> S4["4. Name the deciding signal<br/>for each doc-worthy item"]
+    S4 --> S5["5. Gut-check the<br/>not-doc-worthy calls"]
+    S5 -->|"reconsidered as doc-worthy"| S4
+    S5 --> S6["6. Act, full design doc<br/>or brief ADR entry"]
+```
+
+*Step 5 is a loop-back, not a formality: a not-doc-worthy call that fails the gut-check moves back into the doc-worthy pile before you act.*
 
 ---
 

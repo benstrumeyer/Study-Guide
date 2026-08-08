@@ -149,6 +149,23 @@ If you find yourself wanting to put a verb in the path (e.g., `/orders/42/cancel
 
 This is not documentation busywork. It is a design forcing function. If you cannot write a clear one-sentence definition of the thing at a given path, the resource is probably not well-conceived yet.
 
+```mermaid
+flowchart TD
+    A["Step 1: Name the thing<br/>(the noun, not the action)"] --> B["Step 2: Choose the collection path<br/>(plural noun)"]
+    B --> C{"Step 3: Whole collection<br/>or one member?"}
+    C -->|Collection| D["/orders"]
+    C -->|Member| E["/orders/{id}"]
+    D --> F["Step 4: Pick the HTTP method"]
+    E --> F
+    F --> G{"Step 5: Wanted to put<br/>a verb in the path?"}
+    G -->|Yes| H["Pause, can it be a PATCH/PUT<br/>to a status field instead?"]
+    G -->|No| I["Write the (method, path) pair"]
+    H --> I
+    I --> J["Step 6: Write one sentence<br/>defining the resource"]
+```
+
+*The workflow converges on a single (method, path) pair, pausing only when a verb tempts you into the path.*
+
 ---
 
 ## Produce the Artifact
@@ -200,6 +217,15 @@ Cancel is a verb. The resource is still an order. Cancellation is a *state chang
 ```
 
 You are not cancelling an order by invoking a "cancel" procedure. You are updating the order's status to `"cancelled"`. The order, at `/orders/42`, reflects its new state. A subsequent `GET /orders/42` will show `"status": "cancelled"`. The state is in the resource; the action is in the method.
+
+```mermaid
+stateDiagram-v2
+    [*] --> Active
+    Active --> Cancelled: PATCH /orders/42<br/>status = "cancelled"
+    Cancelled --> [*]
+```
+
+*Cancellation isn't a procedure call, it's the order transitioning to a new status value.*
 
 ---
 
@@ -260,6 +286,18 @@ GET /users/99/orders          ← useful: orders scoped to a user
 GET /orders/42/items          ← useful: items scoped to an order
 GET /discounts/3              ← better than a 5-level chain
 ```
+
+```mermaid
+flowchart TD
+    subgraph Brittle["Deep chain: only reachable one way"]
+        U1["/users/99"] --> O1["/orders/42"] --> I1["/items/7"] --> D1["/discounts/3"]
+    end
+    subgraph Promoted["Promoted: directly addressable"]
+        D2["/discounts/3"]
+    end
+```
+
+*Two hops of nesting expresses ownership; a fifth hop just makes the resource harder to reach.*
 
 Rung 2 covers resource modeling and nesting depth in detail.
 

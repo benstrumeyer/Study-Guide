@@ -48,6 +48,23 @@ A secret store is a dedicated system whose job is to store credentials, control 
 
 At runtime, the runner contacts the secret store, authenticates (typically via a short-lived identity credential issued by the CI platform itself), retrieves the required secrets, and holds them in memory for the duration of the job. They are never written to disk, never checked into source, never baked into an image layer. When the job ends, the ephemeral credentials expire.
 
+```mermaid
+sequenceDiagram
+    participant R as Pipeline Runner
+    participant CI as CI Platform
+    participant S as Secret Store
+
+    R->>CI: Request short-lived identity credential
+    CI-->>R: Issue identity token
+    R->>S: Authenticate with identity token
+    S-->>R: Return scoped secret, in memory
+    Note over R: Held in memory only,<br/>never written to disk
+    R->>R: Run job using secret
+    Note over R,S: Credential expires when job ends
+```
+
+*The pipeline never holds a long-lived secret — it exchanges an identity token for one, on the spot, per job.*
+
 The secret store provides several properties you cannot replicate by storing secrets elsewhere:
 
 **Access control.** You can specify that the production deploy job can retrieve the production database credential, but the unit test job cannot — even though both run on the same pipeline.
@@ -67,6 +84,21 @@ Even when secrets are properly stored externally, they can escape into places yo
 **Caches.** Rung 5 covered caching: storing a snapshot of expensive-to-rebuild artifacts so subsequent pipeline runs can skip rebuilding them. A cache is typically stored in a shared blob store keyed by a cache key. If a secret value ends up written to a file on disk during a job — even transiently — and that directory happens to be inside the cache path, the next cache save will sweep the secret into the shared store. The next cache restore, potentially running in a completely different job context, will unpack it. Cache storage typically has broader access controls than the secret store, and cached content persists far longer than a single job.
 
 **Untrusted pull request runs.** Many CI platforms are configured to run the pipeline on pull requests opened by external contributors to a public repository, so that tests run before the code is reviewed. This is valuable. But it creates a privilege escalation path: an external contributor submits a pull request that modifies the pipeline definition to echo all environment variables, the CI system runs that pipeline with its full set of secrets, and the contributor now has those secrets in the public build log.
+
+```mermaid
+sequenceDiagram
+    participant C as External Contributor
+    participant CI as CI System
+    participant L as Public Build Log
+
+    C->>CI: Open PR modifying pipeline to echo env vars
+    CI->>CI: Run pipeline with full secret set
+    CI->>L: Echo environment variables
+    C->>L: Read public build log
+    Note over C,L: Secrets now exposed to the contributor
+```
+
+*Nothing here requires stolen credentials — the pipeline configuration itself is the attack surface.*
 
 The defense is to differentiate between trusted runs (from maintainers, from branches in the base repository) and untrusted runs (from forks, from contributors without write access). Untrusted runs should not receive access to secrets. They can run with synthetic or read-only credentials that are safe to expose. Some platforms implement this automatically; others require explicit configuration.
 
@@ -132,6 +164,18 @@ Automated gates should run as early as possible — failing fast on cheap checks
 Manual approval gates should be placed at the boundaries between environments that have meaningfully different risk profiles. A typical pattern: no manual gate between commit and staging (automation handles it), but a manual gate between staging and production (a human signs off). Some organizations also place an approval gate between dev and staging if staging is customer-adjacent or contains sensitive data.
 
 Gates should not be doubled up without purpose. A manual approval gate at every environment boundary — commit, dev, staging, production — creates a four-stage bottleneck for every change and trains reviewers to approve reflexively because they are asked to approve too often. Gate inflation produces rubber-stamping, which is discussed in the pitfalls below.
+
+```mermaid
+flowchart TD
+    A[Commit] --> B["Automated gates<br/>(tests, coverage, scans)"]
+    B -->|pass| C[Staging]
+    B -->|fail| X[Build stops]
+    C --> D{"Manual approval gate<br/>(human sign-off)"}
+    D -->|approved| E[Production]
+    D -->|denied| Y[Deployment blocked]
+```
+
+*Automated checks run early and often; the one human gate sits only where risk profile actually changes.*
 
 ---
 

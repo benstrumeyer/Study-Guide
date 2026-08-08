@@ -59,6 +59,28 @@ From the user's perspective, the interface responded *instantly* to their input.
 
 The mental model: for any mutation, ask "what would the confirmed state look like?" and apply it speculatively. The cost is rollback complexity; the benefit is that every user on every network feels a near-zero INP for that interaction.
 
+```mermaid
+sequenceDiagram
+    participant User
+    participant UI
+    participant Server
+
+    User->>UI: Tap action (e.g. Like)
+    UI->>UI: Apply expected result to local state
+    UI-->>User: Update visible instantly
+    UI->>Server: Sync request in background
+    alt Server confirms
+        Server-->>UI: Success
+        Note over UI: No visible change, state was already correct
+    else Server fails
+        Server-->>UI: Error
+        UI->>UI: Roll back local state
+        UI-->>User: Surface error
+    end
+```
+
+*The user's felt response happens before the network round-trip resolves; rollback only shows up on the failure path.*
+
 ### Perceived latency tricks: feedback, continuity, and causality
 
 Beyond skeletons and optimistic updates, several lower-effort moves exploit how human perception works:
@@ -107,6 +129,24 @@ To diagnose and improve performance on a screen or interaction:
 
 **Step 5: Verify the fix in both lab and field.** Confirm the specific metric improved in a lab run. Then wait for field data (or a staged rollout) to confirm real-user improvement. A lab improvement that doesn't appear in field data means the actual user condition differs from your test.
 
+```mermaid
+flowchart TD
+    A["Name the symptom<br/>(slow load, laggy tap, jumpy layout)"] --> B["Measure field data<br/>(CrUX, RUM)"]
+    B --> C{"Which metric is poor?"}
+    C -->|LCP| D["Profile lab: find render-blocking resources"]
+    C -->|INP| E["Profile lab: find long task in flame chart"]
+    C -->|CLS| F["Profile lab: find the shifting element"]
+    D --> G{"Root cause?"}
+    E --> G
+    F --> G
+    G -->|Too much actual work| H["Structural fix:<br/>code split, yield, batch DOM ops"]
+    G -->|Missing feedback| I["Design fix:<br/>skeleton, optimistic update, visual ack"]
+    H --> J["Verify in lab, then confirm in field"]
+    I --> J
+```
+
+*The branch at "root cause" is the whole discipline — same poor metric, two different families of fix.*
+
 ---
 
 ## Produce the Artifact
@@ -135,6 +175,24 @@ The artifact is a **performance diagnosis split** — separating actual-performa
 - Optimistic Like: user-reported "laggy button" disappears (perceived fix — INP for this interaction was already fixed; this is feedback timing).
 
 **The key insight:** The Like button had *both* an actual-performance problem (280 ms long task) and a perceived-performance problem (no instant feedback). Fixing only the optimistic UI would have removed the perception of lag while hiding the remaining 280 ms main-thread block — fine for this button but a budget leak that would compound. Fixing only the long task would have made the interaction technically fast but still feel slow without immediate visual feedback. Both fixes were necessary, from different columns.
+
+```mermaid
+sequenceDiagram
+    participant User
+    participant UI
+    participant MainThread
+
+    User->>User: Before, both fixes applied
+
+    User->>UI: Tap Like
+    UI->>UI: Optimistic toggle, increment count
+    UI-->>User: Visible response in ~20ms
+    UI->>MainThread: Targeted mutation, update one item
+    Note over MainThread: ~15ms, not a full re-render
+    MainThread-->>UI: Commit
+```
+
+*Removing the 280ms full re-render (actual fix) and adding the optimistic toggle (perceived fix) both had to happen, the button was slow for two unrelated reasons.*
 
 ---
 

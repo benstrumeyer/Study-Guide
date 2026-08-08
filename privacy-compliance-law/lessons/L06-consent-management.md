@@ -31,6 +31,16 @@ A consent event is a timestamped, immutable record of a data subject's agreement
 - **Action**: consent granted, consent withdrawn, consent re-granted (after withdrawal).
 - **Actor**: for parental consent, whether it was the subject or the parent acting.
 
+```mermaid
+stateDiagram-v2
+    [*] --> NotConsented
+    NotConsented --> Consented: action = granted
+    Consented --> Withdrawn: action = withdrawn
+    Withdrawn --> Consented: action = re_granted
+    Consented --> [*]
+```
+*Every transition is logged as a new append-only event for the (user, purpose) pair — never an update to the previous one.*
+
 ### Versioning consent text
 
 The consent text changes over time. Version 1 says "gaming behavior." Version 2 adds "streaming platform IDs." Version 3 adds a new research partner. Each version must be stored permanently. Each consent event links to the version in force at the time of consent. You must be able to reconstruct: "This user consented under v1 on 2023-06-01. We updated to v2 on 2023-09-15. They were prompted to re-consent and accepted v2 on 2023-09-20."
@@ -131,6 +141,31 @@ FROM consent_events
 ORDER BY user_id, purpose_id, created_at DESC;
 ```
 
+```mermaid
+erDiagram
+    USERS ||--o{ CONSENT_EVENTS : "has"
+    CONSENT_TEXT_VERSIONS ||--o{ CONSENT_EVENTS : "referenced by"
+    CONSENT_TEXT_VERSIONS {
+        uuid id PK
+        string purpose_id
+        int version
+        string text_hash
+        text full_text
+        timestamptz effective_date
+    }
+    CONSENT_EVENTS {
+        uuid id PK
+        uuid user_id FK
+        string purpose_id
+        uuid text_version_id FK
+        string action
+        string mechanism
+        string actor_type
+        timestamptz created_at
+    }
+```
+*`current_consent` isn't its own entity — it's a materialized view of the latest `consent_events` row per (user_id, purpose_id).*
+
 **Part B: Withdrawal propagation diagram**
 
 ```
@@ -150,6 +185,30 @@ Publish ConsentWithdrawn event to event bus
   ↓
 ConsentService.isConsented(userId, 'research.academic') now returns false
 ```
+
+```mermaid
+sequenceDiagram
+    participant U as User
+    participant CS as ConsentService
+    participant L as Consent Ledger
+    participant B as Event Bus
+    participant A as Analytics Pipeline
+    participant M as ML Training Pipeline
+    participant TP as Third-Party Processor
+    participant E as Email Service
+
+    U->>CS: withdraw(userId, "research.academic")
+    CS->>L: insert consent_events row, action=withdrawn
+    CS->>CS: invalidate cache
+    CS->>B: publish ConsentWithdrawn
+    B->>A: exclude user from purpose
+    B->>M: add user to exclusion list
+    B->>TP: revoke processing via processor API
+    B->>E: stop research-study emails
+    U->>CS: isConsented(userId, "research.academic")
+    CS-->>U: false
+```
+*One write to the ledger fans out to every downstream system via the event bus — no system polls the ledger directly.*
 
 ---
 

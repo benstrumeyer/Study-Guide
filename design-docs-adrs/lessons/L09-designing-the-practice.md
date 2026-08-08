@@ -76,6 +76,24 @@ The right model: a doc goes out. Reviewers have a defined window — three busin
 
 At the end of the async window, if there are unresolved blocking objections, then — and only then — you schedule a short time-boxed meeting. Its purpose is specific: work through the specific unresolved disagreement. It is not a general doc review. People entering the meeting have already read and commented. The meeting is surgery, not orientation.
 
+```mermaid
+sequenceDiagram
+    participant Author
+    participant Reviewers
+    Author->>Reviewers: Send doc, review window opens
+    Reviewers->>Reviewers: Read, leave written comments
+    Reviewers->>Author: Inline comments
+    Author->>Reviewers: Written responses
+    alt Blocking objections remain
+        Author->>Reviewers: Schedule time-boxed meeting
+        Reviewers->>Author: Resolve the specific disagreement
+    else No blocking objections
+        Note over Author,Reviewers: Window closes, doc is signed off
+    end
+```
+
+*Discussion only happens after everyone involved has already read and commented in writing.*
+
 A synchronous meeting where nobody pre-read is just the hallway conversation with worse acoustics. You've gathered people in a room, created the social pressure of having to say something useful on the spot, and produced a discussion that will leave no written record. Do not do this and call it a review.
 
 **The per-reviewer ask** (introduced in rung 6) matters at the practice level too. Your process guide should tell engineers that when they send a doc for review, they must specify for each reviewer whether the ask is blocking sign-off, optional input, or FYI. This is not bureaucracy — it's respect for people's time and clarity about what the author needs. An FYI reviewer who doesn't respond has done nothing wrong. A blocking reviewer who doesn't respond after the window closes is a problem the author should escalate, not wait on indefinitely.
@@ -89,6 +107,19 @@ A practice that only the senior engineers understand and execute is not a practi
 **The gate (rung 2):** before anyone sits down to write a doc, someone should be asking "does this decision warrant a doc at all?" A healthy practice does not produce documentation theater — docs that exist to fulfill a process requirement without doing any real work. The gate question is: is this decision irreversible enough, wide-reaching enough, or contested enough that a written record will be worth more than it costs to produce? If no, don't write the doc. Write a comment in the PR.
 
 The practice guide should include a short section — not a flowchart, not a decision tree, just a paragraph or two — that helps engineers answer this gate question for themselves. "Write an ADR if: the decision is hard to reverse, it crosses service or team ownership boundaries, it changes a data model or external interface, or the team has meaningfully disagreed about the right path. Don't write an ADR if: it's a reversible implementation choice with no cross-team reach, it's already captured in a PR description, or it affects only one engineer."
+
+```mermaid
+flowchart TD
+    A["New decision"] --> B{"Hard to reverse?"}
+    B -- yes --> F["Write an ADR"]
+    B -- no --> C{"Crosses service or<br/>team boundaries?"}
+    C -- yes --> F
+    C -- no --> D{"Team meaningfully<br/>disagreed?"}
+    D -- yes --> F
+    D -- no --> E["Write a PR comment instead"]
+```
+
+*The gate question is answered engineer by engineer — any single "yes" routes to a written record.*
 
 When both reflexes are widely held, the culture self-corrects: people flag missing docs when they see decisions going unrecorded, and people push back on unnecessary docs when the process starts generating theater.
 
@@ -106,6 +137,15 @@ This is a review ask problem. If reviewers are listed on every doc regardless of
 This is process weight creep. Someone added a section after one doc missed a consideration. Someone else added a section after a security review found a gap. Now the template has sections for legal, security, accessibility, internationalization, rollback plan, and observability strategy — and engineers spend forty-five minutes filling in sections that don't apply before they can get to the two sections that matter. The fix is not to add guidance on which sections to skip. The fix is to cut the template back to the minimum that covers the median decision. Exceptional sections belong in specialized templates for exceptional decisions, not in the default form that every routine ADR must navigate.
 
 Each of these prescriptions has the same shape: do less, not more. The instinct when a practice is broken is usually to add structure, add oversight, add requirements. The correct move is usually to find the one source of friction or confusion and remove it.
+
+```mermaid
+flowchart TD
+    S1["Nobody reads the docs"] --> F1["Move docs closer to the work<br/>(link from PRs, tickets, runbooks)"]
+    S2["Everybody rubber-stamps"] --> F2["Sharpen the per-reviewer ask,<br/>shrink the blocking list"]
+    S3["Template has metastasized"] --> F3["Cut the template to the<br/>minimum for the median decision"]
+```
+
+*Each symptom has one high-leverage fix — the wrong fix is adding more process on top.*
 
 ### Lightweight tooling
 

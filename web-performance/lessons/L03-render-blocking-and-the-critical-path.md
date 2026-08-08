@@ -38,6 +38,19 @@ Crucially, a sync script placed in the `<head>` also has a CSS interaction: it m
 
 A single `<script src="app.js">` in the head can thus serialize: CSS download → CSS parse → script download → script execution → HTML parse resumes → DOM complete → render tree → layout → paint. Each arrow is a dependency that cannot be overlapped.
 
+```mermaid
+flowchart TD
+    A[CSS download] --> B["CSS parse<br/>(CSSOM built)"]
+    B --> C[Sync script download]
+    C --> D[Script execution]
+    D --> E[HTML parse resumes]
+    E --> F[DOM complete]
+    F --> G[Render tree]
+    G --> H[Layout]
+    H --> I[Paint]
+```
+*Nothing overlaps: each step waits for the one before it to fully finish.*
+
 ### The preload scanner — and its blind spot
 
 Browsers are not naive about this. The spec includes a **preload scanner**: a lightweight second pass that races ahead of the main parser, looking for `src` and `href` attributes on `<link>`, `<script>`, and `<img>` tags, and kicks off their network fetches before the main parser arrives at those lines. This is why even a page full of sync scripts often loads faster than a naive analysis would predict: the network fetches of those scripts overlap with the execution of earlier ones.
@@ -51,6 +64,23 @@ The solution to parser-blocking scripts is to tell the browser you don't need it
 **`defer`** says: download this script in parallel with HTML parsing, but do not execute it until parsing is fully complete. Multiple deferred scripts execute in source order, after the DOM is ready but before the `DOMContentLoaded` event fires. This is the right choice for almost every application script: your bundle, your framework, your router. They need the DOM to be ready before they run, and they depend on each other executing in order.
 
 **`async`** says: download this script in parallel, and execute it the moment it arrives — regardless of where parsing is, regardless of what other scripts have or haven't loaded. Async scripts do not preserve order. If `async-a.js` arrives before `async-b.js`, it runs first even if it appeared second in the HTML. This makes async correct only for scripts that are truly independent: analytics tags, A/B testing pixels, third-party chat widgets — things that do not depend on your application code or on each other.
+
+```mermaid
+sequenceDiagram
+    participant Parser as HTML Parser
+    participant A as async script
+    participant D as defer script
+    Parser->>A: start fetch (parallel)
+    Parser->>D: start fetch (parallel)
+    Note over Parser: parsing continues normally
+    A-->>Parser: arrives first, executes immediately
+    Note over Parser: parsing pauses briefly for async exec
+    Note over Parser: parsing continues, then finishes
+    D-->>Parser: arrives, waits for parse to finish
+    Parser->>D: execute now, in source order
+    Note over Parser: DOMContentLoaded fires
+```
+*Async runs the instant it arrives, out of order; defer waits its turn, in order.*
 
 The mental model:
 
@@ -116,6 +146,20 @@ A **request chain** is a serial dependency where each request can only start aft
 ```
 
 The browser cannot know about `typography.css` or `buttons.css` until it has fetched and parsed `main.css`. They are hidden behind it. The preload scanner cannot discover them because they are not in the HTML. The load sequence becomes serial: fetch `main.css` → parse it → discover and fetch `typography.css` → fetch `buttons.css` (possibly in parallel with typography if the browser is clever, but still a round trip behind). Each `@import` is an extra round trip added to the critical path before the CSSOM can be completed.
+
+```mermaid
+sequenceDiagram
+    participant B as Browser
+    participant S as Server
+    B->>S: GET main.css
+    S-->>B: main.css, contains @import rules
+    B->>S: GET typography.css
+    S-->>B: typography.css
+    B->>S: GET buttons.css
+    S-->>B: buttons.css
+    Note over B: CSSOM complete only after 3 serial round trips
+```
+*Each `@import` is invisible to the preload scanner until the file ahead of it has already returned.*
 
 The fix: flatten. Merge the CSS files at build time, or use `<link>` tags in the HTML for each stylesheet so the browser can discover and fetch them in parallel from the first HTML parse. The preload scanner sees all of them at once.
 

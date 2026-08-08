@@ -66,6 +66,18 @@ Every ADR has a status field, and the status is not cosmetic.
 
 The lifecycle is: Proposed → Accepted → (Superseded or Deprecated). That is the whole state machine. You cannot go backwards. An accepted record is not un-accepted; it is superseded by a new one that may well reverse it. This is not bureaucracy. It is the thing that makes the records worth keeping.
 
+```mermaid
+stateDiagram-v2
+    [*] --> Proposed
+    Proposed --> Accepted
+    Accepted --> Superseded
+    Accepted --> Deprecated
+    Superseded --> [*]
+    Deprecated --> [*]
+```
+
+*There is no arrow back to Proposed or Accepted — the only way to change a decision is a new record.*
+
 ### Immutability via supersession
 
 This principle is worth slowing down on, because the impulse to edit in place is strong and feels harmless.
@@ -77,6 +89,14 @@ The problem is that anyone who cited that ADR — in code comments, in other des
 More practically: the people who disagreed with the original decision, who accepted it in the spirit of disagree-and-commit, who said "okay, the record says we go this way, I'll trust the process" — they are now owed an explanation. The decision changed. The process that changed it should be visible. A new record that supersedes the old one gives them that visibility.
 
 Immutability via supersession is not about being precious about old files. It is about maintaining the trustworthiness of the record system. Once you establish that old records can be quietly changed, every record becomes suspect. How do I know this is what you decided in 2023, and not what you decided to claim you decided in 2023 after seeing how things turned out?
+
+```mermaid
+flowchart LR
+    A["ADR-0007<br/>Accepted 2024-03-14<br/>(kept, unedited)"] -.->|"header note added:<br/>Superseded by ADR-0019"| B["ADR-0019<br/>Accepted 2025-09-02<br/>(new decision)"]
+    B -->|"explicitly references"| A
+```
+
+*Neither record is deleted or rewritten — the old one gets a pointer, the new one gets a citation.*
 
 ### Single purpose
 
@@ -110,6 +130,20 @@ Follow these steps each time you write an ADR.
 
 **Step 1: Confirm this decision earns a record.**
 Run the doc-worthiness check from rung 2. Is this decision irreversible or hard to reverse? Does it affect multiple teams, components, or future engineers? Is there genuine contention about the right answer? If yes to any of these, proceed. If it is a two-way door that affects only you and can be undone in an afternoon, a Slack message may be enough.
+
+```mermaid
+flowchart TD
+    Q1{"Hard to reverse, or affects<br/>multiple teams/components/<br/>future engineers?"}
+    Q2{"Genuine contention about<br/>the right answer?"}
+    Record["Write an ADR"]
+    Slack["A Slack message may be enough"]
+    Q1 -->|Yes| Record
+    Q1 -->|No| Q2
+    Q2 -->|Yes| Record
+    Q2 -->|No| Slack
+```
+
+*Most everyday decisions fall through both questions to "no" — the record is for the ones that don't.*
 
 **Step 2: Assign a sequential identifier and title.**
 ADR-NNNN, where NNNN is the next number in sequence. Title should be a decision statement, not a topic: "Use PostgreSQL for the billing database" rather than "Database selection." The title should read like a headline that tells you the outcome, not a question waiting to be answered.

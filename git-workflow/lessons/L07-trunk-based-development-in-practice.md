@@ -46,6 +46,17 @@ There is a subtler benefit. The real risk in merging is not textual conflict —
 
 The colloquial name for what trunk-based development prevents is "merge hell" — the state where two branches have diverged so far that merging them is an open-ended engineering project. Merge hell cannot form in a properly run trunk-based system because the conditions that create it (time + divergence) are structurally prevented.
 
+```mermaid
+flowchart LR
+    subgraph Long-lived branch
+        L1["Day 1<br/>divergence: tiny"] --> L2["Day 5<br/>divergence: small"] --> L3["Day 10<br/>divergence: large"] --> L4["Day 14<br/>merge day<br/>divergence: huge"]
+    end
+    subgraph Trunk-based
+        T1["Day 1<br/>integrate, resets"] --> T2["Day 2<br/>integrate, resets"] --> T3["Day 3<br/>integrate, resets"] --> T4["Day 14<br/>integrate, resets"]
+    end
+```
+*Divergence compounds when it's paid off once at the end; it never accumulates when it's paid off daily.*
+
 ### CI as the non-negotiable enabler
 
 None of the three commitments is enforceable without a fast, trusted continuous integration system. This is the most underappreciated prerequisite for trunk-based development, and it is the most common reason trunk-based attempts fail in practice.
@@ -86,6 +97,25 @@ The pattern has four moves, each landing independently on trunk:
 
 The power of branch by abstraction is that it turns a high-risk big-bang replacement into a sequence of low-risk incremental landings. Each move is individually small and leaves trunk in a valid state. The migration lives on trunk the whole time — there is no long-lived branch accumulating divergence.
 
+```mermaid
+flowchart TD
+    subgraph M1["Move 1: introduce seam"]
+        C1[Caller] --> S1["Seam"] --> O1[Old implementation]
+    end
+    subgraph M2["Move 2: build new behind seam"]
+        C2[Caller] --> S2["Seam"] --> O2[Old implementation]
+        S2 -.->|not routed yet| N2["New implementation<br/>(dark code)"]
+    end
+    subgraph M3["Move 3: switch, keystone commit"]
+        C3[Caller] --> S3["Seam"] --> N3[New implementation]
+        S3 -.->|kept for rollback| O3[Old implementation]
+    end
+    subgraph M4["Move 4: remove old"]
+        C4[Caller] --> S4["Seam"] --> N4[New implementation]
+    end
+```
+*The seam lets the caller's route be switched with a one-line change, so the risky moment is small even though the migration behind it isn't.*
+
 A concrete example helps. Suppose you're replacing a synchronous in-process job-processing system with an asynchronous queue. Move one: extract a `JobDispatcher` interface that wraps the current synchronous dispatch call. Move two: write the queue-backed implementation of `JobDispatcher` — this can take several days of commits, none of which affect live behavior. Move three: swap the concrete implementation to the queue-backed one (possibly behind a feature flag for safety, but potentially directly if the new implementation is well-tested). Move four: delete the synchronous implementation and the indirection interface.
 
 Each of these four moves lands on trunk. None of them individually makes trunk un-releasable. The total migration, which might have warranted a two-week branch in a traditional model, is now a series of daily commits spanning the same two weeks — but trunk never breaks, any increment is independently rollbackable, and the team can ship other work in parallel without waiting for your branch to land.
@@ -119,6 +149,19 @@ This distinction matters because keeping work off trunk until it's done is what 
 Dark code — code that exists on trunk but is unreachable in production — carries some risk. If a developer accidentally adds a call to a half-finished function, things break. The mitigation is tests: the dark code should have its own tests that run in CI, so any accidental wiring is caught immediately. And the flag approach — rung 8's subject — is more explicit: the code is reachable but only when a flag is enabled, and you don't enable it in production until you're ready.
 
 The term "keystone commit" is useful here. In architecture, the keystone is the last stone placed in an arch — the one that locks all the others into place and makes the structure self-supporting. In an incremental landing plan, the keystone commit is the one that makes the feature live: the routing switch, the flag enable, the final activation. Everything before it is preparatory. Everything after it is cleanup.
+
+```mermaid
+stateDiagram-v2
+    [*] --> Preparatory
+    Preparatory --> DarkCode : implementation commits land, unreachable in prod
+    DarkCode --> Activated : keystone commit flips the switch
+    Activated --> Cleanup : confidence high, old path removed
+    Cleanup --> [*]
+    note right of DarkCode
+        Trunk stays green and releasable in every one of these states
+    end note
+```
+*Nothing here needs a branch to hide in — invisibility comes from the state the code is in, not from where it lives.*
 
 ### Short-lived branches as a light variant
 

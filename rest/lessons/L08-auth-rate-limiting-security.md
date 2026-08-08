@@ -75,6 +75,26 @@ The most important flow for understanding the model is the **Authorization Code 
 5. The access token is used on every subsequent API call. It is short-lived (minutes to hours, depending on the provider — verify current defaults in their docs).
 6. When the access token expires, the backend uses the refresh token to get a new access token without user interaction. Refresh tokens are long-lived but must be stored securely.
 
+```mermaid
+sequenceDiagram
+    participant U as User
+    participant App as Your App
+    participant AS as Authorization Server
+    participant API as Resource API
+
+    App->>AS: Redirect, response_type=code, client_id, redirect_uri, scope
+    AS->>U: Authenticate + show consent screen
+    U->>AS: Approve
+    AS->>App: Redirect back with authorization code
+    App->>AS: Exchange code + client_secret (server-to-server)
+    AS->>App: Access token + refresh token
+    App->>API: Call with access token
+    Note over App,AS: When access token expires
+    App->>AS: Refresh token exchange
+    AS->>App: New access token
+```
+*Only the code (step 3) ever reaches the browser — the tokens themselves are exchanged server-to-server in step 4.*
+
 The **scopes** in step 1 are the mechanism by which permissions are requested and granted. Examples:
 
 ```
@@ -158,6 +178,15 @@ The **token bucket** and **sliding window** algorithms are the two most practica
 - Token bucket: a bucket holds up to N tokens, refilled at rate R. Each request consumes one token. Bursts are allowed up to the bucket size. Simple to implement, intuitive to explain to API consumers.
 - Sliding window: counts requests in the last N seconds at any point in time. Smoother than fixed-window (which allows a burst at the boundary of every window) but requires more storage per caller.
 
+```mermaid
+flowchart TD
+    A["Request arrives"] --> B{"Bucket has >= 1 token?"}
+    B -->|Yes| C["Consume one token, allow request"]
+    B -->|No| D["Reject, return 429 with Retry-After"]
+    E["Refill: bucket gains R tokens/min<br/>up to size N"] -.-> B
+```
+*Bursts drain the bucket fast; the refill rate R is what caps the sustained average.*
+
 ### Scoping permissions to resources
 
 Least privilege is the core principle: a token should grant access to exactly the resources it needs, and nothing more. In practice this means:
@@ -177,6 +206,18 @@ Error messages are a rich source of intelligence for attackers. Design your erro
 - Validation errors (`400`/`422`): these are fine to be detailed — the caller made a mistake and needs to know how to fix it.
 
 The pattern is: be helpful to legitimate callers (rich validation errors), be opaque to potential attackers (hide resource existence, internal structure, and failure specifics).
+
+```mermaid
+flowchart TD
+    A["Request hits an endpoint"] --> B{"Valid credentials present?"}
+    B -->|No| C["401 Unauthorized<br/>WWW-Authenticate: Bearer"]
+    B -->|Yes| D{"Token has required scope?"}
+    D -->|No| E["403 Forbidden"]
+    D -->|Yes| F{"Caller owns the resource?"}
+    F -->|No| G["404 Not Found<br/>(hides that it exists)"]
+    F -->|Yes| H["200 OK"]
+```
+*A 403 only ever fires after identity and scope are confirmed — ownership failures return 404 instead, so an attacker can't tell "not yours" from "doesn't exist".*
 
 ---
 

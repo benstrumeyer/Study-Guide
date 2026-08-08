@@ -72,6 +72,17 @@ Think about the seams in a typical request lifecycle:
 
 At each seam, there is a question: what controls sit here, and do they cover all the data crossing? When a control is absent, weak, or applied at the wrong seam, a vulnerability class appears on the other side.
 
+```mermaid
+flowchart LR
+    A["Internet<br/>(untrusted by default)"] --> B["Load balancer"]
+    B --> C["Application server<br/>(most headers still user-supplied)"]
+    C --> D["Database<br/>(query trusted, interpolated values not)"]
+    C --> E["User's browser<br/>(HTML/JS trusted, user content may not be)"]
+    C --> F["Third-party API<br/>(request trusted, forwarded values not)"]
+```
+
+*Each arrow is a seam — the control needed there depends on the destination, not just the origin.*
+
 The key insight is that a control must match the destination, not just the origin. Sanitizing HTML on the way into your database does not protect you from SQL injection — those are different interpreters, different destinations, different controls. Encoding values for HTML output does not protect against SQL injection. Parameterizing queries does not protect against XSS. Every seam where a dangerous interpreter lives needs its own appropriate control.
 
 ### The three flagship classes
@@ -86,6 +97,17 @@ The same shape applies to shell injection (an attacker-supplied filename that co
 
 The common thread: the developer treated a data slot as safe to fill with untrusted values because they were "just data." But the interpreter never got that memo — it sees syntax, and if the syntax is valid, it executes it.
 
+```mermaid
+flowchart TD
+    A["Developer intent:<br/>username fills a data slot"] --> B["Interpreter receives<br/>one concatenated string"]
+    B --> C{"Does the string<br/>contain interpreter syntax?"}
+    C -->|"No, plain value"| D["Query executes as intended"]
+    C -->|"Yes, attacker-crafted value"| E["Interpreter parses the<br/>attacker's fragment as command"]
+    E --> F["Check skipped, data altered, or rows exfiltrated"]
+```
+
+*The interpreter cannot tell "data" from "command" — it only sees valid or invalid syntax.*
+
 The harm is usually to the application and its data, not directly to users. SQL injection can expose every row in a database. Command injection can run arbitrary processes on the server. These are high-severity, often catastrophic outcomes.
 
 #### XSS: attacker script runs in a victim's session
@@ -95,6 +117,16 @@ Cross-site scripting is injection too, but the interpreter is a web browser and 
 This matters enormously because of what "the context of an authenticated session" means in a browser. JavaScript running on a page can read cookies (unless they are `HttpOnly`), read the DOM, make authenticated fetch requests to the same origin, read form values as the user types, and exfiltrate all of this to a server the attacker controls. A successful XSS on a banking page is, effectively, a remote keyboard logger with access to the user's account.
 
 There are three shapes. Stored XSS: the malicious payload is saved in your database (a comment, a display name, a bio field) and rendered for every subsequent user who views it. This is typically the most impactful form because it is persistent and affects many victims. Reflected XSS: the payload comes in the request (usually a query parameter) and is echoed back in the same response without being stored. The attacker tricks a victim into clicking a crafted link. DOM-based XSS: the payload never touches the server's HTML at all — client-side JavaScript reads an untrusted source (like `location.hash` or a `postMessage`) and writes it to a dangerous sink in the DOM directly. Server-side encoding cannot help with DOM XSS because the flow is entirely within the browser.
+
+```mermaid
+flowchart TD
+    A["Attacker-controlled script"] --> B{"Where does the payload<br/>live before it executes?"}
+    B -->|"Saved in DB<br/>(comment, bio, display name)"| C["Stored XSS<br/>runs for every future viewer"]
+    B -->|"In the request, echoed back<br/>without being stored"| D["Reflected XSS<br/>victim must click a crafted link"]
+    B -->|"Never touches server HTML,<br/>client JS writes it to the DOM"| E["DOM-based XSS<br/>server-side encoding can't help"]
+```
+
+*Same goal, three different points where the payload enters the page.*
 
 The harm falls primarily on users: their sessions can be hijacked, their actions impersonated, their credentials captured.
 

@@ -16,6 +16,23 @@ A year after that, the vendor announces a new AI feature that uses customer data
 
 Both failures trace to the same root cause: the relationship with the vendor was not managed as a compliance obligation. It was managed as a commercial relationship with an implied privacy policy.
 
+```mermaid
+sequenceDiagram
+    participant V as Analytics Vendor
+    participant T as Engineering Team
+    participant O as Own Systems
+    participant P as Panelist
+
+    V->>T: SDK integrated, sends panelist IDs, session events, device IDs
+    Note over T,V: no DSAR process registered for vendor
+    P->>T: DSAR, give me all my data
+    T->>O: query own systems
+    O-->>T: data returned
+    Note over T: vendor never queried
+    T-->>P: response, incomplete, vendor data omitted
+```
+*The gap isn't in querying the wrong system — it's in forgetting the vendor holds a copy at all.*
+
 ---
 
 ## What's Actually Happening
@@ -29,6 +46,16 @@ Both failures trace to the same root cause: the relationship with the vendor was
 **Sub-processor**: a processor that the processor engages to help perform the service. Your analytics vendor uses AWS to host their infrastructure. AWS is a sub-processor. Your email delivery vendor uses a US-based anti-spam service. That service is a sub-processor. Under GDPR Article 28, you as controller must authorize sub-processors (either individually or by approving a class), and the processor must impose the same obligations on sub-processors that you imposed on the processor.
 
 Critical: if a vendor uses your data for their own purposes — training their AI model, enriching their own product, selling aggregated insights — they are acting as a controller for those uses, not a processor. The controller-processor relationship does not cover uses the vendor makes for their own benefit.
+
+```mermaid
+flowchart TD
+    A["Controller<br/>(you)"] -->|instructs| B["Processor<br/>(e.g. analytics vendor)"]
+    B -->|engages, controller must authorize| C["Sub-processor<br/>(e.g. AWS)"]
+    B --> D{"Does the vendor use the data<br/>for its own purposes?"}
+    D -->|No, only your instructions| E[Processor relationship holds]
+    D -->|Yes, training, enrichment, resale| F["Vendor is acting as<br/>a controller for that use"]
+```
+*A processor becomes a controller the moment it uses your data for its own benefit — the DPA no longer covers that use.*
 
 ### What a DPA must contain (GDPR Article 28)
 
@@ -81,6 +108,21 @@ The most effective approach is to build DPA and contract review into the vendor 
 6. **Does the DPA satisfy CCPA service provider requirements?** If California data will be shared.
 7. **What is the vendor's data retention/deletion policy?** Can they honor deletion requests within your regulatory deadlines?
 8. **What is the vendor's breach notification commitment?** GDPR requires processors to notify controllers "without undue delay" after becoming aware of a breach. What is their actual SLA?
+
+```mermaid
+flowchart TD
+    Q1{"Does vendor receive<br/>personal data?"} -->|No| N1[No DPA needed]
+    Q1 -->|Yes| Q3{"Signed DPA exists?"}
+    Q3 -->|No, vendor won't sign| STOP["Do not send<br/>personal data"]
+    Q3 -->|Yes| Q4{"EU data to non-adequate country?<br/>Are SCCs in this DPA?"}
+    Q4 -->|Missing| GAP1["Transfer-mechanism gap"]
+    Q4 -->|Present or N/A| Q5["Check sub-processors for<br/>poor data-protection countries"]
+    Q5 --> Q6{"California data shared?<br/>CCPA service-provider terms met?"}
+    Q6 -->|No| GAP2["Counts as a 'sale' or 'sharing'<br/>under CCPA"]
+    Q6 -->|Yes| Q7["Check retention/deletion policy<br/>and breach notification SLA"]
+    Q7 --> OK["Proceed to onboard"]
+```
+*Each gate is a separate compliance requirement — passing the DPA check doesn't clear the CCPA or sub-processor checks.*
 
 ### Managing the vendor list at scale
 

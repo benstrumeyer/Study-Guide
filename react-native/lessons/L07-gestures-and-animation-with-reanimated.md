@@ -27,6 +27,24 @@ React Native runs JavaScript on a background thread (historically called the "JS
 
 **React Native Gesture Handler** solves the other half: it replaces the default RN touch system (which routes through JS) with native recognizers on each platform (UIGestureRecognizer on iOS, GestureDetector on Android). These recognizers report gesture state directly to Reanimated worklets — again, no bridge.
 
+```mermaid
+flowchart TD
+  subgraph Old["Old model: driven from JS"]
+    A1["JS thread: setState"] --> A2["Serialize"]
+    A2 --> A3["Bridge"]
+    A3 --> A4["UI thread: apply one frame"]
+    A4 -.next frame.-> A1
+  end
+
+  subgraph New["Reanimated model: driven on UI thread"]
+    B1["Gesture Handler: native recognizer"] --> B2["UI thread worklet"]
+    B2 --> B3["Shared value updated"]
+    B3 --> B4["Animated style re-runs"]
+    B4 --> B2
+  end
+```
+*The old loop round-trips through JS every frame; the new one stays on the UI thread entirely.*
+
 ### Shared values
 
 A **shared value** is the synchronization primitive between the JS thread and the UI thread. You create one with `useSharedValue(initialValue)`. Reads and writes from JS look like `sharedValue.value = 0`. Inside a worklet, the same access is synchronous on the UI thread. Because both sides see the same underlying slot, a gesture handler can update the value on the UI thread and Reanimated can read it — all without round-tripping through JS.
@@ -262,6 +280,16 @@ const styles = StyleSheet.create({
 
 **Extend it into a draggable bottom sheet** by changing the axis: use `translateY` as the primary shared value, clamp upward travel, and snap to two resting positions (open / closed) in `.onEnd` based on velocity (`event.velocityY`) rather than distance. The pattern is identical — only the threshold logic changes.
 
+```mermaid
+flowchart TD
+  Start(["pan.onEnd(event)"]) --> Q1{"abs(translationX) > DISMISS_THRESHOLD?"}
+  Q1 -->|Yes| D1["translateX = withTiming(targetX, ...)"]
+  D1 --> D2["on finish, runOnJS(onDismiss)()"]
+  Q1 -->|No| S1["translateX = withSpring(0)"]
+  S1 --> S2["translateY = withSpring(0)"]
+```
+*Distance past the threshold decides whether the card flings off-screen or springs back to center.*
+
 ---
 
 ## Pitfalls
@@ -294,6 +322,19 @@ const styles = StyleSheet.create({
 // Correct
 .onEnd(() => { runOnJS(setDismissed)(true); })
 ```
+
+```mermaid
+sequenceDiagram
+  participant G as Gesture recognizer
+  participant U as UI thread worklet
+  participant J as JS thread
+
+  G->>U: onEnd(event)
+  U->>U: run worklet logic
+  U->>J: runOnJS(setDismissed)(true)
+  J->>J: React state update, re-render
+```
+*The worklet cannot call setDismissed directly, it has to schedule the call back onto the JS thread.*
 
 ---
 

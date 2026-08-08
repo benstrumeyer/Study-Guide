@@ -36,6 +36,30 @@ This means each application still runs its own per-app session (its own cookies,
 
 These layers are mostly independent. A user can be "logged into" application A (per-app session alive) even after the IdP session has timed out. Conversely, the IdP session can be alive while app A's own session has expired due to idle timeout. Most SSO bugs come from confusing these layers.
 
+```mermaid
+sequenceDiagram
+    participant User as Browser
+    participant A as App A
+    participant B as App B
+    participant IdP
+
+    User->>A: visit app A
+    A->>IdP: redirect to /authorize
+    IdP-->>IdP: check IdP session cookie, absent
+    IdP->>User: show login prompt
+    User->>IdP: submit credentials
+    IdP-->>IdP: set IdP session cookie
+    IdP->>A: authorization code
+    A->>A: exchange code for tokens, start app A session
+
+    User->>B: later, visit app B
+    B->>IdP: redirect to /authorize
+    IdP-->>IdP: check IdP session cookie, present
+    IdP->>B: authorization code, no login prompt
+    B->>B: exchange code for tokens, start app B session
+```
+*App B never shows a login prompt because the IdP session cookie is already there, but it still runs its own token exchange and starts its own session.*
+
 ### b. OIDC federation vs SAML — the same problem, different lineage
 
 OIDC federation and SAML are both answers to the question: "how does one trust domain (an application) delegate authentication to a foreign trust domain (an IdP) and receive a cryptographically verifiable assertion of who the user is?"
@@ -58,6 +82,24 @@ When should you care about SAML? When integrating with enterprise customers who 
 - **Back-channel logout:** the IdP sends an HTTP POST directly from the IdP's server to a registered logout endpoint on each RP, out of band from the browser. The RP receives a signed logout token and must invalidate the session corresponding to the `sub` and `sid` claims in that token. This is more reliable because it does not depend on the user's browser and works even when the user cleared their cookies or is on a different device.
 
 Most production SSO deployments want both: front-channel for user-visible immediate feedback, back-channel as the reliable backstop.
+
+```mermaid
+sequenceDiagram
+    participant User as Browser
+    participant A as App A
+    participant IdP
+    participant B as App B
+
+    User->>A: click "log out"
+    A-->>A: clear app A session
+    A->>IdP: redirect to end-session endpoint
+    IdP-->>IdP: clear IdP session
+    IdP->>B: back-channel logout POST, signed logout token, out of band
+    B-->>B: look up session by sub and sid, invalidate it
+    IdP->>User: redirect back to app A
+    Note over User,B: App B's session is gone even though the<br/>user's browser never visited app B
+```
+*Back-channel logout works server-to-server, so it still reaches app B even if the user's browser never opens that tab.*
 
 **RP-initiated logout** is the complement: when the user explicitly clicks "log out" in one RP, that RP should redirect to the IdP's end-session endpoint, causing the IdP to clear its own session and optionally propagate back-channel logout tokens to all registered RPs. Without RP-initiated logout, a user who "logs out" of one app has cleared only that app's session — the IdP session (and therefore silent re-authentication for all other apps) is still active.
 
@@ -82,6 +124,30 @@ Here is the full flow:
 5. Subsequent browser requests include the session cookie. The BFF looks up the session, retrieves the access token, and proxies the request to the resource server with the `Authorization: Bearer` header added server-side.
 6. When the access token expires, the BFF refreshes it silently using the refresh token, updates the server-side session, and continues proxying. The browser is unaware.
 7. When the user logs out, the browser calls the BFF's logout endpoint. The BFF invalidates the server-side session, clears the cookie, and initiates an RP-initiated logout redirect to the IdP's end-session endpoint.
+
+```mermaid
+sequenceDiagram
+    participant User as Browser
+    participant BFF
+    participant IdP
+    participant RS as Resource server
+
+    User->>BFF: request, not authenticated
+    BFF->>User: redirect to IdP, PKCE authorization request
+    User->>IdP: authenticate
+    IdP->>BFF: redirect to callback with authorization code
+    BFF->>IdP: exchange code for tokens, code_verifier, server-to-server
+    IdP->>BFF: access_token, refresh_token, id_token
+    BFF-->>BFF: store tokens in server-side session
+    BFF->>User: set HttpOnly session cookie
+
+    User->>BFF: request, with session cookie
+    BFF-->>BFF: look up session, get access token
+    BFF->>RS: proxy request, Authorization Bearer token
+    RS->>BFF: response
+    BFF->>User: response, no token included
+```
+*The access token and refresh token never cross into the browser at any point in this exchange, only the opaque session cookie does.*
 
 What does this remove from the browser's attack surface? Everything. An XSS script running in the browser's JavaScript context can read localStorage, can read non-HttpOnly cookies, and can make requests using the session cookie (which is why CSRF defense is still necessary). It cannot, however, read the access token or refresh token because those never left the server. Even if the XSS script successfully makes an authenticated request through the BFF via the session cookie, the BFF can apply rate limiting, anomaly detection, and additional authorization checks that a pure-client-side token holder cannot. The blast radius of a successful XSS narrows from "attacker has your access and refresh tokens and can impersonate you independently of your browser session" to "attacker can make requests through your current browser session until you close the tab."
 

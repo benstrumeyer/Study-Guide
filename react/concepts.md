@@ -35,6 +35,19 @@ Props are the public API of a component: a plain object the parent owns and the 
 
 `useState` returns a snapshot of a value and a setter. Calling the setter does not change the variable you hold — it tells React "schedule a re-render and give the component a new snapshot." This is why `setState(x); console.log(x)` still shows the old value: the variable you captured is from the current render, and the new one does not exist yet. Immutable updates matter for the same reason: React uses referential equality to detect changes, so mutating in place means it never sees a difference.
 
+```mermaid
+sequenceDiagram
+    participant Render1 as Render #1
+    participant React
+    participant Render2 as Render #2
+    Render1->>React: setCount(x), schedule a re-render
+    Render1->>Render1: console.log(x), still the old snapshot
+    React->>Render2: begin the new render
+    Render2-->>Render2: count is now the new snapshot
+```
+
+*Calling the setter never changes the variable you're holding — it just asks React for a future render with a new one.*
+
 **Handle:** Build a working to-do list — add, toggle-complete, and delete items — with a controlled text input. State lives in the right place (lifted to the list parent), updates are immutable, and you use the functional updater form (`setItems(prev => ...)`) where the next state depends on the previous.
 
 ---
@@ -65,6 +78,22 @@ React stores hooks in a linked list keyed by call order. Every render must call 
 
 If an effect's only job is to watch one piece of state and write a derived value into another piece of state, you have an effect-chain: every render triggers the effect, which schedules another render, which triggers the effect again. The fix is almost always to compute the derived value inline during render — it runs synchronously, requires no cleanup, and never lags a frame behind. The rule of thumb: effects are for *external* systems. If there is no external system involved, there probably should not be an effect.
 
+```mermaid
+flowchart TD
+    subgraph Chain["Effect-chain: costs an extra render every time"]
+    A[State changes] --> B[Render]
+    B --> C[Effect fires]
+    C --> D[Effect writes derived state]
+    D --> B
+    end
+    subgraph Direct["Derive during render: no extra render"]
+    E[State changes] --> F[Render]
+    F --> G["derived = compute(state)"]
+    end
+```
+
+*The effect version loops back through another render; deriving inline settles in the same pass.*
+
 **Handle:** Audit the to-do app (plus a deliberately over-effected example you construct) and delete every unnecessary effect — converting derived state to render-time computation and moving event logic out of effects — until only true external-synchronization effects remain. You can justify each survivor.
 
 ---
@@ -74,6 +103,17 @@ If an effect's only job is to watch one piece of state and write a derived value
 **Cluster:** How React renders — the render phase vs. commit phase, diffing/reconciliation, why React re-renders children when a parent renders, the role and rules of keys (stable identity, never index-as-key for reordering lists), batching, bailout conditions, `React.memo` and referential equality, and what the React Compiler (auto-memoization, stable as of v1.0 released October 2025) changes about manual `useMemo`/`useCallback`. Reading why a component re-rendered.
 
 Reconciliation is React comparing the tree returned by this render to the tree returned by the last render. Keys give React a stable identity for list items across renders; using array index as a key for a reorderable list causes React to reuse the wrong DOM node and component instance — corrupting local state and misplacing input focus. The React Compiler (v1.0, stable, integrated with Next.js ≥ 15.3.1, Vite, and Expo) automatically inserts memoization at build time, which reduces but does not eliminate the need to understand referential equality — you still need the mental model to diagnose cases the compiler does not optimize. Check the current React Compiler docs for opt-out directives and configuration specifics, as they evolve.
+
+```mermaid
+flowchart TD
+    A["List reorders: [Cat, Dog] to [Dog, Cat]"] --> B{"Key strategy?"}
+    B -->|"index as key"| C["React sees key 0 and key 1 unchanged,<br/>reuses the same DOM node and instance in place"]
+    C --> D["Wrong item keeps the old local state and focus"]
+    B -->|"stable id as key"| E["React matches by id and moves the right node"]
+    E --> F["State and focus follow the correct item"]
+```
+
+*Same reorder, two key strategies — one preserves identity, the other silently swaps it.*
 
 **Handle:** Diagnose and fix a list that loses input focus and corrupts state on reorder (a classic index-key bug), then use the React DevTools Profiler to identify and eliminate one wasteful re-render — explaining whether the Compiler would have handled it automatically. Check current docs for the Compiler's exact stability and config story.
 
@@ -104,6 +144,16 @@ Context is not a performance solution — it is a convenience solution for avoid
 **Cluster:** Architecting a modern React app end to end — React Server Components (run only on the server, zero client bundle cost, direct data and secret access) vs. Client Components (`'use client'` boundary), how the two compose (Server Components can render Client Components as children; the reverse requires passing Server Component output as `children` props), Server Functions (the current canonical term; `'use server'` directive, formerly called "Server Actions"), the form/action hooks (`useActionState`, `useFormStatus`, `useOptimistic`) for mutations with progressive enhancement, streaming and Suspense on the server, the rendering spectrum (static / server / streaming / client), framework integration (Next.js App Router is the primary production vehicle today), and testing the whole thing (React Testing Library philosophy: test behavior over implementation, async/Suspense utilities). Owning the full data-flow and rendering strategy of a production app.
 
 React Server Components render on the server before the client bundle is assembled — they never ship their code to the browser and can directly access databases, secrets, and the filesystem. The `'use client'` directive marks the boundary at which code transitions to the client bundle; everything above that boundary in the import tree is a Server Component by default. Mutations flow through Server Functions (`'use server'`), which can be called from Client Components as async functions or wired as form `action` props. `useActionState` tracks the pending/error/result state of a Server Function call; `useFormStatus` exposes the pending state to child inputs within the same form; `useOptimistic` lets you apply an optimistic update immediately and roll it back if the function fails. These APIs are stable as of React 19 — check react.dev for any surface-area changes, as this area moves fast.
+
+```mermaid
+flowchart TD
+    A["Server Component"] -->|"imports and renders directly"| B["Client Component"]
+    C["Server Component"] -->|"renders, passes result as children prop"| D["Client Component wrapper"]
+    D -->|"renders {children}"| E["Server Component output"]
+    F["Client Component"] -.->|"cannot import a Server Component"| G["blocked"]
+```
+
+*The only way a Server Component's output ends up inside a Client Component is via `children` — never a direct import.*
 
 **Handle:** Design and document the architecture for a real feature in an RSC-capable framework: decide server vs. client for each component, implement one mutation as a Server Function with optimistic UI via `useOptimistic`, stream the page with Suspense, and write behavior-focused tests for both a Client Component and the Server Function. Produce an architecture decision record explaining every boundary. Verify exact API names and limits against current docs before shipping.
 

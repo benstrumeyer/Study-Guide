@@ -66,6 +66,18 @@ The test for atomicity is threefold:
 
 None of this requires perfection. In practice, "builds on its own" is the floor. "Tests pass on its own" is the standard you should aim for. "Perfectly self-contained with no shared context with siblings" is an ideal, not a mandate.
 
+```mermaid
+flowchart TD
+    A["Check out this commit alone"] --> B{"Builds/parses<br/>without errors?"}
+    B -->|No| X["Not atomic<br/>(broken in isolation)"]
+    B -->|Yes| C{"Tests pass<br/>on their own?"}
+    C -->|No| Y["Fragment, not a unit"]
+    C -->|Yes| D{"Does a revert<br/>make sense alone?"}
+    D -->|No| Z["Fused concerns, split it"]
+    D -->|Yes| OK["Atomic commit"]
+```
+*The threefold atomicity test: fail any question and the commit is not yet a unit.*
+
 ---
 
 ### The Compounding Payoff
@@ -114,6 +126,22 @@ The main practical obstacle to atomic commits is that real working sessions are 
 - `?` — show the full list of options
 
 The mental model: your working tree contains all changes. The staging area (also called the index) is a separate layer between your working tree and the repository. `git add -p` lets you move hunks selectively from the working tree to the staging area. Once you have staged exactly the hunks that constitute one logical change, you run `git commit`, write the message for that logical change, and then repeat `git add -p` for the next logical group.
+
+```mermaid
+flowchart TD
+    H["Next hunk presented"] --> Q{"Stage this hunk?"}
+    Q -->|"y - yes"| S["Hunk moves to staging area"]
+    Q -->|"n - no"| Skip["Hunk stays in working tree"]
+    Q -->|"s - split"| Sub["Hunk splits into smaller hunks"]
+    Sub --> H
+    Q -->|"e - edit"| Ed["Manually edit hunk in editor"]
+    Ed --> S
+    S --> More{"More hunks left?"}
+    Skip --> More
+    More -->|Yes| H
+    More -->|No| Done["Run git commit"]
+```
+*Each hunk gets one of four dispositions before the group is ready to commit.*
 
 **Splitting hunks** (`s`) works when a contiguous block of diff has two independent sub-changes separated by at least one unchanged context line. If they are truly adjacent with no unchanged lines between them, `s` will tell you the hunk cannot be split further — in that case you can use `e` to manually edit the diff patch, removing lines you do not want to stage from the hunk. This is more advanced and requires care, but it is the escape hatch when automatic splitting is insufficient.
 
@@ -193,6 +221,17 @@ Imagine a working tree where you have made three unrelated changes during a sing
 1. Fixed a null-pointer bug in `src/auth/session.js` and `src/auth/middleware.js`
 2. Renamed a confusingly named variable `tmp` to `pendingTransactions` in `src/payments/queue.js`
 3. Added a console log for debugging in `src/api/router.js` that you now want to keep as a permanent info log
+
+```mermaid
+flowchart TD
+    W["Working tree<br/>3 unrelated changes"] --> B1["Bucket 1: null-pointer fix<br/>(session.js, middleware.js)"]
+    W --> B2["Bucket 2: rename tmp to pendingTransactions<br/>(queue.js)"]
+    W --> B3["Bucket 3: debug log promoted to info log<br/>(router.js)"]
+    B1 --> C1["Commit 1"]
+    B2 --> C2["Commit 2"]
+    B3 --> C3["Commit 3"]
+```
+*Three logical buckets in one messy working tree become three independent commits.*
 
 Here is the command sequence with narration:
 

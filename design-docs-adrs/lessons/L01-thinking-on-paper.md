@@ -44,6 +44,14 @@ The same flaw discovered in production costs more still. Now there is live traff
 
 The design doc is the cheapest possible place to find the flaw. This is not a philosophical claim about documentation being virtuous. It is a purely practical claim about when in the lifecycle it is cheapest to find things that are wrong with your plan.
 
+```mermaid
+flowchart LR
+    A["Flaw found while writing<br/>(cost: a sentence)"] --> B["Flaw found during implementation<br/>(cost: hours to days, coordination)"]
+    B --> C["Flaw found in production<br/>(cost: incidents, migrations, comms)"]
+```
+
+*Each stage of discovery is meaningfully more expensive than the last — the curve is steeply stepped, not flat.*
+
 ### The spectrum: working doc vs. documentation theater
 
 It is important to be precise about what makes a design doc useful, because there is a failure mode that looks exactly like a design doc but provides none of the benefit. That failure mode is documentation theater.
@@ -51,6 +59,15 @@ It is important to be precise about what makes a design doc useful, because ther
 Documentation theater is a document written after the decision is already made, for the purpose of demonstrating that a process was followed. It has all the sections a design doc should have. It may be quite long. But because it was written after the decision, the author was not using it to think — they were using it to perform. The alternatives section lists two options that were never seriously considered alongside the option that was already chosen. The risks section is reassuring. The open questions section is empty. The document was never going to change anything, because everything was already decided when the first word was typed.
 
 The same artifact — a markdown file with headings, alternatives, and a recommendation — can be either a working doc or documentation theater. The difference is entirely in when and why it was written. A working doc is written before the decision is locked, while uncertainty is still real and questions are still open, by someone who is genuinely using the act of writing to clarify their own thinking. Documentation theater is written after the decision, to satisfy a requirement or protect the author, by someone who already knows what the document will say.
+
+```mermaid
+flowchart TD
+    Q{"When was this doc written?"}
+    Q -->|"Before the decision was locked"| W["Working doc<br/>Uncertainty still real, questions stay open"]
+    Q -->|"After the decision was already made"| T["Documentation theater<br/>Alternatives were never real, questions section is empty"]
+```
+
+*Same headings, same shape — the difference is entirely whether the writing happened before or after the decision was locked.*
 
 This distinction matters because documentation theater is not just useless — it is actively costly. It takes time to write and time to read. It trains reviewers to skim because they learn that the "alternatives" section never contains genuine alternatives. It gives the appearance of rigor while providing none of the substance. Over time, a culture of documentation theater produces a large corpus of records that nobody trusts, because everyone knows the records describe the world as the author wished it had been deliberated, not as it actually was.
 
@@ -89,6 +106,17 @@ Now look at your notes, the Slack thread, the pull request description, whatever
 
 **Step 6: Reflect on the cost.**
 For each open question your writing exposed that was never addressed in the actual decision: what would it cost if that question turns out to matter? Some will be trivial. Some will be non-trivial. The purpose of this step is not to reopen the decision — it is to calibrate your intuition about what the writing found.
+
+```mermaid
+flowchart TD
+    S1["1. Pick the decision"] --> S2["2. Write it as if deciding now"]
+    S2 --> S3["3. Watch for 'wait, what about...' moments"]
+    S3 --> S4["4. Log the questions the writing exposed"]
+    S4 --> S5["5. Compare to what actually happened"]
+    S5 --> S6["6. Reflect on the cost of each unanswered question"]
+```
+
+*Steps 3 and 4 are where the exercise earns its keep — everything before and after is setup and reflection.*
 
 ---
 

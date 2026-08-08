@@ -34,6 +34,14 @@ A Git workflow is not one decision. It is four decisions that constrain each oth
 
 The coupling matters. A team that decides to do trunk-based development (Layer 1) but picks squash-merge (Layer 2) needs to think carefully about bisect granularity (Layer 2 affects Rung 9). A team that writes a commit convention (Layer 3) but doesn't run a linter in CI (Layer 4) will watch the convention decay in six months. A team that adds required reviews (Layer 4) without defining PR size norms (Layer 3) will create a bottleneck where large PRs block on review for days. The layers are a system. You cannot optimize one in isolation.
 
+```mermaid
+flowchart TD
+    L1["Layer 1 — Branching model"] --> L2["Layer 2 — Merge policy"]
+    L2 --> L3["Layer 3 — Conventions"]
+    L3 --> L4["Layer 4 — Guardrails"]
+```
+*Each layer constrains the ones below it, so the design order runs top to bottom.*
+
 ---
 
 ### Merge policy and what each choice does to history
@@ -52,6 +60,16 @@ The practical guide for choosing:
 - GitHub Flow with moderate PR size → either rebase-and-merge or squash-merge; choose based on whether you care about intra-PR bisect granularity.
 - Git-Flow with long-lived feature and release branches → merge commit is usually right because it preserves the topology you need to understand what was in each release.
 - Regulated environments requiring a clear audit trail of who merged what and when → merge commit with required reviews gives you the most legally defensible record.
+
+```mermaid
+flowchart TD
+    Q1{"Release cadence and branch style?"}
+    Q1 -->|"Trunk-based, atomic PRs, strong commit hygiene"| A["Rebase-and-merge<br/>(squash-merge as fallback)"]
+    Q1 -->|"GitHub Flow, moderate PR size"| B["Rebase-and-merge or squash-merge"]
+    Q1 -->|"Git-Flow, long-lived feature/release branches"| C["Merge commit"]
+    Q1 -->|"Regulated, audit trail required"| D["Merge commit + required reviews"]
+```
+*The same factors that shaped the branching model also decide which merge policy fits.*
 
 Whatever you choose, own the downstream effects. Document them explicitly in your workflow standard so future engineers understand why a squash commit doesn't have granular blame, or why a rebase-and-merge means the branch's SHAs don't appear in main.
 
@@ -180,6 +198,16 @@ Document each guardrail with the reason it exists and the convention it encodes.
 **Step 6: Write the migration path.**
 
 List the current broken state by name. List the target state by name. Write the sequence of reversible steps from one to the other, ordered from highest pain to lowest. For each step: what changes, what the team needs to do differently, how you will know the step has landed (what does success look like after one sprint?), and what the rollback is if it creates more pain than it resolves.
+
+```mermaid
+flowchart TD
+    S1["1. Inventory current state"] --> S2["2. Name the pain"]
+    S2 --> S3["3. Choose branching model and merge policy"]
+    S3 --> S4["4. Define conventions"]
+    S4 --> S5["5. Encode guardrails"]
+    S5 --> S6["6. Write the migration path"]
+```
+*Each step depends on the output of the one before it — you can't choose guardrails before conventions exist to enforce.*
 
 ---
 

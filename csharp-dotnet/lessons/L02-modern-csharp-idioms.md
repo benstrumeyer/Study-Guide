@@ -82,6 +82,16 @@ When you enable NRT project-wide on an existing codebase, you typically get a fl
 - Can this actually be null here? If yes, annotate the type as `T?` and handle the null case.
 - Should this never be null? Then add a guard (`ArgumentNullException.ThrowIfNull`, a `??` fallback, or a `!` null-forgiving operator with a comment explaining why you are certain).
 
+```mermaid
+flowchart TD
+    W["Nullable warning appears"] --> Q1{"Can this value actually be null here?"}
+    Q1 -->|Yes| A1["Annotate as T?<br/>and handle the null case"]
+    Q1 -->|No, must never be null| Q2{"Guard it"}
+    Q2 --> A2["ThrowIfNull, a ?? fallback,<br/>or ! with a justifying comment"]
+```
+
+*Every warning is a question, not an annoyance — this is the fork you resolve for each one.*
+
 The null-forgiving operator (`!`) tells the compiler "trust me, this is not null." Use it sparingly and always leave a comment explaining the basis for your certainty. Sprinkling `!` everywhere to silence warnings is the equivalent of disabling the smoke detector because the beeping is annoying.
 
 ### Pattern matching and switch expressions
@@ -111,6 +121,21 @@ string ClassifyOrder(Order o) => o switch
     _                                                       => "standard pending"
 };
 ```
+
+```mermaid
+flowchart TD
+    O["Order o"] --> C1{"Status: Cancelled?"}
+    C1 -->|Yes| R1["cancelled"]
+    C1 -->|No| C2{"Status: Shipped<br/>and IsExpress?"}
+    C2 -->|Yes| R2["express in transit"]
+    C2 -->|No| C3{"Status: Shipped?"}
+    C3 -->|Yes| R3["standard in transit"]
+    C3 -->|No| C4{"Total > 1000?"}
+    C4 -->|Yes| R4["high-value pending"]
+    C4 -->|No| R5["standard pending"]
+```
+
+*Arms are tried top to bottom — the first pattern that matches wins, so order encodes priority.*
 
 Positional patterns work on types that expose a `Deconstruct` method — which records generate automatically:
 
@@ -441,6 +466,15 @@ Run `dotnet build --no-incremental`. The warning count should be zero. If not, p
 Records use value equality across all primary constructor parameters. If you use a record for an EF Core entity, two rows with the same `Id` but in different states will incorrectly compare as equal — and two rows with different `Id`s but identical data will also compare as equal. This is semantically wrong for entities.
 
 **Fix:** Use records for read-side DTOs, API response models, value objects (things like `Money`, `Address`, `DateRange`). Use classes for EF Core entities. The distinction between *value objects* and *entities* is a domain-driven design concept worth learning; for now, the heuristic is: if a row in a database tracks it, use a class.
+
+```mermaid
+flowchart TD
+    Q{"Does a row in a database track this type?"}
+    Q -->|Yes, it has identity| C["Use a class<br/>(reference equality)"]
+    Q -->|No, it is a value object or DTO| R["Use a record<br/>(value equality)"]
+```
+
+*Same `Id`, different state should not compare equal — that rules out records for entities.*
 
 ### Pitfall 2: The `!` null-forgiving operator as a habit
 

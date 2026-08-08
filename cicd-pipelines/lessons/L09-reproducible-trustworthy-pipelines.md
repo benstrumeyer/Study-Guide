@@ -81,6 +81,29 @@ An unsigned artifact of unknown origin is the gap that supply-chain attacks driv
 
 The expert does not wait for a supply-chain incident to implement provenance. The absence of signing is a design debt with a specific liability profile. Naming that liability explicitly — "if an attacker can push to our registry, we will deploy their artifact" — is the first step toward closing it.
 
+```mermaid
+sequenceDiagram
+    participant P as Pipeline
+    participant R as Registry
+    participant S as Signer (OIDC identity)
+    participant G as Deploy Gate
+
+    P->>R: Push artifact
+    P->>S: Sign artifact with pipeline's OIDC identity
+    S-->>P: Signature + attestation (commit, build inputs, SBOM)
+    P->>R: Store attestation alongside artifact
+    Note over G: Before deployment
+    G->>R: Fetch artifact, signature, attestation
+    G->>G: Verify signer identity and attestation contents
+    alt Signature and attestation verify
+        G->>G: Allow deployment
+    else Verification fails
+        G->>G: Block deployment
+    end
+```
+
+*Signing without a verifying deploy gate is paperwork; the gate is what turns the signature into an enforced guarantee.*
+
 ---
 
 ### Trust-eroders: the expert hunts these
@@ -93,6 +116,18 @@ This is perhaps the most insidious trust-eroder. A step fails. No one investigat
 
 The mechanism is usually a flaky step: a test that fails roughly one-in-twenty runs due to a race condition, a timing dependency, or reliance on an external service. Each individual failure looks like noise. The aggregate effect is that the team's mental model of the pipeline shifts from "green means passing" to "green means we ran it enough times." The expert's response is: find the flaky step, fix or quarantine it with intent to fix, and treat re-running without investigation as a process failure, not a solution.
 
+```mermaid
+flowchart TD
+    Fail["Step fails intermittently"] --> Q{"Investigated?"}
+    Q -->|No| Rerun["Click re-run"]
+    Rerun --> Pass{"Passes this run?"}
+    Pass -->|No| Rerun
+    Pass -->|Yes| Merge["Change merged"]
+    Merge --> Belief["Team's model shifts:<br/>green means we ran it enough times,<br/>not the code is correct"]
+```
+
+*Each individual re-run looks harmless; the cumulative effect is a team that no longer believes the checkmark.*
+
 **Nondeterministic builds**
 
 A build that produces different artifacts on different runs (due to timestamps, unsorted maps, or random IDs) cannot be verified by hash. You cannot cache it efficiently by content. You cannot compare two artifacts to confirm only the intended change was made. More subtly: if the artifact hash changes on every run, signed attestations become difficult to verify, because the artifact you are verifying is not byte-for-byte what was built.
@@ -104,6 +139,18 @@ Nondeterminism is often invisible until you look for it. The tell is: hash the o
 At rung 5, you learned to cache aggressively and invalidate correctly. The trust-eroding failure mode here is specific: the cache is a build input that is not controlled by the commit. If the cache for a dependency was populated when a vulnerable version of a library was current, and the cache key has not changed, the pipeline will happily serve the vulnerable library — and pass — even if the lockfile has been updated to require the fixed version. The green build "tested" a build that did not reflect the intended dependency tree.
 
 The fix is cache key discipline: the cache key must incorporate every input that should invalidate the cache. For a dependency cache, the lockfile hash should be part of the key. If the lockfile changes, the cache misses, the correct dependencies are fetched, and the build reflects the intent of the code. (This was covered at rung 5; the rung-9 framing is that a stale cache is not just a performance problem — it is a trust problem.)
+
+```mermaid
+flowchart TD
+    Update["Lockfile updated<br/>(vulnerable dependency fixed)"] --> Key{"Does the cache key<br/>incorporate the lockfile hash?"}
+    Key -->|"No"| Stale["Cache hit on stale entry<br/>(old vulnerable dependency)"]
+    Stale --> GreenBad["Build passes,<br/>tested the wrong dependency tree"]
+    Key -->|"Yes"| Miss["Cache miss"]
+    Miss --> Fetch["Correct dependencies fetched"]
+    Fetch --> GreenGood["Build passes,<br/>reflects the intended dependency tree"]
+```
+
+*Same green checkmark, opposite meaning — the difference is whether the cache key actually tracks the input that changed.*
 
 **A test suite that passes for reasons unrelated to correctness**
 

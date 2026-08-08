@@ -70,11 +70,37 @@ Not all problems are detectable automatically. Some require a human to notice a 
 
 A well-designed kill switch means the team has agreed on who can flip it, where the dashboard is, and what the safe state (flag off, old behavior) actually does to the system. It means you have tested what happens when you flip the flag mid-session, mid-transaction, mid-page-load. It means the "off" code path is maintained and actually works, not a dusty fallback that rotted while you were building the new thing.
 
+```mermaid
+stateDiagram-v2
+    [*] --> Dark : merge to trunk, flag OFF
+    Dark --> Internal : enable for internal users
+    Internal --> Canary : ramp 1-5%
+    Canary --> Ramping : metrics healthy
+    Ramping --> Full : ramp to 100%
+    Canary --> Dark : kill switch, metrics unhealthy
+    Ramping --> Dark : kill switch
+    Full --> Removed : stability window, cleanup PR
+```
+
+*The flag is a dimmer with one extra move: from any lit state, the kill switch drops it straight back to zero.*
+
 ### Flags as inventory with a carrying cost
 
 Here is the part teams almost always underestimate until they are drowning in it: every live flag is a permanent increase in the complexity of your system, for as long as it lives.
 
 A flag with two states — on and off — means your code has two paths through every piece of logic it touches. Two paths means two things to test, two things to reason about, two things that can disagree. If you have two flags that interact, you potentially have four paths. Three flags means eight paths. Four flags means sixteen. This is not theoretical: the interactions are real, and automated test suites almost never cover all of them, because nobody thinks to write a test for "what happens if flag A is on, flag B is off, and flag C is at fifty percent."
+
+```mermaid
+flowchart TD
+    A["Flag A"] -->|On| AB1["Flag B"]
+    A -->|Off| AB2["Flag B"]
+    AB1 -->|On| S1["A on, B on"]
+    AB1 -->|Off| S2["A on, B off"]
+    AB2 -->|On| S3["A off, B on"]
+    AB2 -->|Off| S4["A off, B off"]
+```
+
+*Two independent flags already fork into four paths — a third flag doubles that again.*
 
 Stale flags — flags that have been fully ramped for months but never removed — are not neutral. They are debt. They are code paths that exist in your mental model of the system but are never actually exercised by users. They are conditions in your logic that your new teammates do not know are vestigial. They are tests that test the wrong thing. They accumulate, and teams that do not aggressively retire their flags eventually find themselves maintaining a system that is twice as complex as it needs to be, with no clear record of which flags are live infrastructure and which are ancient ghosts.
 
@@ -168,6 +194,31 @@ After a stability window — typically a few days to a couple of weeks of full r
 - Opening and resolving the cleanup ticket you created at flag creation.
 
 This PR should be small and easy. If it is large and scary, that is a signal that the flag was poorly structured — too many scattered checks, too much logic tangled with the toggle.
+
+```mermaid
+sequenceDiagram
+    participant E as Engineer
+    participant T as Trunk/Deploy
+    participant F as Flag System
+    participant U as Users/Metrics
+
+    E->>T: Merge behind flag, default OFF
+    T->>T: Deploy, verify stable
+    E->>F: Enable for internal users
+    F->>U: Internal users exercise feature
+    U-->>E: Feedback, bugs
+    E->>F: Ramp to 1-5%, canary
+    F->>U: Canary traffic on new path
+    U-->>E: Metrics report
+    alt Metrics unhealthy
+        E->>F: Flip to zero, kill switch
+    else Metrics healthy
+        E->>F: Ramp to 25%, 50%, 100%
+    end
+    E->>T: Remove flag and dead code
+```
+
+*Steps 4 through 9 collapsed into one exchange, the flag system is the only thing standing between the engineer and the users at every stage.*
 
 **Step 10: Record and retrospect.**
 

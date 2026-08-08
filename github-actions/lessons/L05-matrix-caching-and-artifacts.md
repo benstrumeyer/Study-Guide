@@ -25,6 +25,18 @@ The single most common mistake intermediate CI practitioners make is blurring th
 
 When you add a `strategy.matrix` block to a job, GitHub Actions does not run your job once. It runs it **N times in parallel**, once per combination of matrix values, each on its own fresh runner. The job definition is a template; the matrix is the set of variable bindings that fills it in.
 
+```mermaid
+flowchart TD
+    T["Job template<br/>(one definition)"] --> M{{"strategy.matrix<br/>node-version x os"}}
+    M --> J1["Job: node 18, ubuntu"]
+    M --> J2["Job: node 20, ubuntu"]
+    M --> J3["Job: node 22, ubuntu"]
+    M --> J4["Job: node 18, windows"]
+    M --> J5["Job: node 20, windows"]
+    M --> J6["Job: node 22, windows"]
+```
+*One job definition fans out into N independent jobs, each on its own fresh runner.*
+
 ```yaml
 strategy:
   matrix:
@@ -65,6 +77,23 @@ This means the lifecycle is:
 3. Run ends. Save step fires. The directory is stored under the primary key.
 4. Next run starts. Restore step fires. The key matches. Cache hit. Install step is skipped or fast.
 
+```mermaid
+flowchart TD
+    A["Run starts"] --> B{"Exact key match?"}
+    B -- "Yes, cache hit" --> C["Restore cache"]
+    B -- "No" --> D{"restore-keys prefix match?"}
+    D -- "Yes, partial hit" --> E["Restore closest prior entry"]
+    D -- "No, full miss" --> F["Restore nothing"]
+    C --> G["Install step runs"]
+    E --> G
+    F --> G
+    G --> H["Run ends"]
+    H --> I{"Was primary key a hit?"}
+    I -- "Yes" --> J["No save, already fresh"]
+    I -- "No" --> K["Save directory under primary key"]
+```
+*A hit skips the save; only a miss (full or partial) writes a fresh entry under the primary key.*
+
 **What makes a good cache key**
 
 A cache key needs two properties that are in tension:
@@ -101,6 +130,19 @@ You get the most recent cache for this OS and tool, even if the lockfile is diff
 **Upload** takes a name and a path (or glob) and stores the matching files in GitHub's artifact storage, scoped to the current workflow run. The files survive the end of the job and are available for the rest of the run's lifetime (and for a configurable retention period afterward — check current docs for defaults).
 
 **Download** (in a later job) takes the same name and retrieves the files, placing them in the working directory or a path you specify. If the downloading job has a `needs:` dependency on the uploading job, you are guaranteed the artifact exists before the download starts.
+
+```mermaid
+sequenceDiagram
+    participant Build as build job
+    participant Store as Artifact storage
+    participant Deploy as deploy job
+
+    Build->>Store: upload-artifact, name production-build
+    Note over Build,Deploy: needs, build guarantees ordering
+    Deploy->>Store: download-artifact, name production-build
+    Store-->>Deploy: files placed in dist/
+```
+*The `needs:` edge is what guarantees the artifact exists before the download is attempted.*
 
 The critical distinction:
 

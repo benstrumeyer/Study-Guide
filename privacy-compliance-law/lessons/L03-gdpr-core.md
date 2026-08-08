@@ -46,6 +46,23 @@ The controller's (or third party's) legitimate interests, provided they are not 
 
 Engineer's implication: if you rely on legitimate interests, you need: (a) a documented LIA (Legitimate Interests Assessment) for each processing activity, (b) an objection mechanism, (c) a system to act on objections.
 
+```mermaid
+flowchart TD
+    A["Legitimate interest identified"] --> B{"Is processing<br/>necessary for it?"}
+    B -->|No| X["Basis fails, use a different basis"]
+    B -->|Yes| C{"Balancing test:<br/>do subject's interests override?"}
+    C -->|Yes| X
+    C -->|No| D["Legitimate interests basis applies"]
+    D --> E["Document the LIA"]
+    E --> F["Provide an objection mechanism"]
+    F --> G{"Data subject objects?"}
+    G -->|No| H["Continue processing"]
+    G -->|Yes| I{"Compelling legitimate grounds<br/>override the objection?"}
+    I -->|Yes| H
+    I -->|No| J["Stop processing"]
+```
+*The three-part test gates entry to this basis, and the right to object can still shut processing off afterward.*
+
 ### The seven GDPR principles and their engineering translations
 
 | GDPR Principle | Article | Engineering translation |
@@ -66,6 +83,21 @@ Engineer's implication: if you rely on legitimate interests, you need: (a) a doc
 
 **Right to erasure (Art. 17) — the "right to be forgotten."** In certain circumstances (data no longer necessary, consent withdrawn, objection upheld, unlawful processing), the data subject can request deletion. Not absolute — overridden by legal obligations to retain. But where it applies, deletion must be complete across all systems including processors.
 
+```mermaid
+flowchart TD
+    A["Erasure request received"] --> B{"Grounds apply?<br/>(no longer necessary, consent withdrawn,<br/>objection upheld, unlawful processing)"}
+    B -->|No| C["Request denied, explain reason"]
+    B -->|Yes| D{"Overridden by a legal<br/>obligation to retain?"}
+    D -->|Yes| C
+    D -->|No| E["Delete across all systems"]
+    E --> F["Primary database"]
+    E --> G["Backups"]
+    E --> H["Analytics warehouse"]
+    E --> I["Event logs"]
+    E --> J["Processors"]
+```
+*Erasure is conditional twice over, and once it applies it has to fan out to every system holding the data.*
+
 **Right to restriction (Art. 18).** The data subject can request that processing be halted (while keeping the data) in certain circumstances — while accuracy is contested, while a legitimate-interests objection is assessed. Technically: a "restricted" flag on the record, and all processing pipelines must honor it.
 
 **Right to data portability (Art. 20).** Where processing is based on consent or contract and done by automated means, the data subject can request their data in a structured, commonly used, machine-readable format (JSON, CSV). You do not need to provide it in any specific format, but it must be machine-readable and complete.
@@ -82,6 +114,25 @@ A DSAR arrives: "Please provide all the personal data you hold about me." The 30
 2. **Scope the data.** Query across all systems for data linked to this individual. That means: primary database (user record, preferences, history), event logs (keyed by user ID or session ID), analytics warehouse, ML feature store, email delivery logs, support ticket system, and any third-party processors.
 3. **Collate and format.** Compile the data into a human-readable (and for portability: machine-readable) format. Redact third-party personal data if the response would expose it.
 4. **Deliver within deadline.** One month from receipt of the request. Extension to three months must be notified to the data subject within the first month.
+
+```mermaid
+sequenceDiagram
+    participant Subject as Data Subject
+    participant Intake
+    participant Orchestrator
+    participant Services as All Systems
+    participant Reviewer
+
+    Subject->>Intake: DSAR received, day 0 clock starts
+    Intake->>Intake: Verify identity
+    Intake->>Orchestrator: Verified request
+    Orchestrator->>Services: Query each service by user ID
+    Services-->>Orchestrator: Return personal data
+    Orchestrator->>Orchestrator: Collate, format, redact third-party data
+    Orchestrator->>Reviewer: Draft response
+    Reviewer-->>Subject: Deliver response, within 30 days
+```
+*Each service needs its own DSAR-query interface before an orchestrator can call them all and collate the results.*
 
 If your data is spread across multiple services with different query interfaces, each keyed by a different user identifier, the DSAR is a manual disaster. The right architecture: a consistent user ID across all services, a DSAR-query interface per service that accepts a user ID and returns all personal data, and a DSAR orchestration service that calls each interface and collates the results.
 

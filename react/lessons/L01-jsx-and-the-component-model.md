@@ -81,6 +81,17 @@ function Greeting() {
 2. A React element is just a description — a lightweight object with a `type` (string like `"div"`, or a component function), a `props` object, and some internal bookkeeping fields. It has no DOM node attached to it yet.
 3. React's renderer (react-dom for the browser) reads those element objects and decides what real DOM operations to perform.
 
+```mermaid
+flowchart TD
+    A["JSX source"] --> B["Build tool<br/>(Babel / SWC)"]
+    B --> C["jsx() / jsxs() call"]
+    C --> D["React element object<br/>(type, props, no DOM attached)"]
+    D --> E["react-dom renderer"]
+    E --> F["Real DOM nodes"]
+```
+
+*JSX never touches the DOM directly — it's a function call that produces a description, which react-dom later turns into real nodes.*
+
 ### Components are just functions
 
 A React component is a JavaScript function that:
@@ -112,6 +123,15 @@ The capital/lowercase distinction is the only way the JSX compiler decides wheth
 When React renders your app, it starts at a root component (typically `<App />`), calls that function, gets back a React element, then calls the functions for any nested components in that element, and so on — building a **tree of elements** in memory. This in-memory description is sometimes called the **virtual DOM** (though React's team prefers "React element tree" to avoid confusion).
 
 React then compares this tree to what is currently on screen and applies the minimum necessary changes to the real DOM. You will dive much deeper into this mechanism in Lesson 7 (Reconciliation). For now, just know: your functions return descriptions; React handles the rest.
+
+```mermaid
+flowchart TD
+    Root["App()"] --> H["ProfileHeader()"]
+    Root --> Bo["ProfileBody()"]
+    Root --> F["ProfileFooter()"]
+```
+
+*Rendering starts at the root and calls each nested component's function, building the element tree top-down.*
 
 ### Expressions in braces `{}`
 
@@ -221,6 +241,16 @@ function ProfileCard({ user }) {
   );
 }
 ```
+
+```mermaid
+flowchart TD
+    Q{"What kind of branching<br/>do you need?"}
+    Q -->|"choose between two things"| T["Ternary<br/>cond ? a : b"]
+    Q -->|"show something or nothing"| L["Logical AND<br/>cond && element"]
+    Q -->|"complex, multi-condition logic"| E["Early return"]
+```
+
+*Which conditional tool to reach for depends on how many branches you actually have.*
 
 ### List rendering
 

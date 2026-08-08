@@ -62,6 +62,18 @@ Every CI/CD pipeline, regardless of the tool — whether it lives in a YAML file
 
 **Beat 7 — Report.** The pipeline emits a verdict. Green: every step exited cleanly. Red: some step exited with a failure, and the run stopped (or continued gathering failures, depending on your configuration). The verdict is posted back to the pull request or branch, visible to the whole team.
 
+```mermaid
+flowchart TD
+    A["Beat 1<br/>Trigger"] --> B["Beat 2<br/>Runner allocation"]
+    B --> C["Beat 3<br/>Checkout"]
+    C --> D["Beat 4<br/>Install / prepare"]
+    D --> E["Beat 5<br/>Build"]
+    E --> F["Beat 6<br/>Test"]
+    F --> G["Beat 7<br/>Report"]
+```
+
+*The names differ across tools, but every pipeline moves through the same seven beats.*
+
 ### Exit codes drive the verdict
 
 Every step in a pipeline is ultimately a shell command or script. When a command finishes, it exits with a number. Exit code zero means success. Any non-zero exit code — 1, 2, 127, 255, anything except zero — means failure.
@@ -72,9 +84,37 @@ This is the fail-fast principle in its simplest form. You do not spend time runn
 
 Understanding exit codes also explains why poorly written scripts can fool a pipeline. A script that catches all errors and always exits zero will look green even when something inside went wrong. The pipeline trusts the exit code. If your script lies about its exit code, the pipeline will believe the lie.
 
+```mermaid
+flowchart TD
+    S["Step runs"] --> X{"Exit code?"}
+    X -->|"0"| N["Proceed to next step"]
+    X -->|"non-zero"| R["Mark step failed<br/>stop the run"]
+    N --> S2["Next step runs"]
+    S2 --> X2{"Exit code?"}
+    X2 -->|"0"| V["VERDICT: GREEN"]
+    X2 -->|"non-zero"| R
+    R --> D["VERDICT: RED"]
+```
+
+*One non-zero exit code halts the line — the deploy step never even gets scheduled.*
+
 ### The feedback loop
 
 The feedback loop is what makes CI valuable. Without a pipeline, the feedback loop for "is this change broken?" might be: merge the code, deploy to a server, wait for someone to notice, file a bug, trace back to the commit that caused it — hours or days after the merge. With a pipeline, the loop is: push the commit, wait a few minutes, see green or red *before* the code goes anywhere.
+
+```mermaid
+flowchart LR
+    subgraph Without["Without a pipeline"]
+        direction LR
+        W1["Merge"] --> W2["Deploy to server"] --> W3["Someone notices"] --> W4["File a bug"] --> W5["Trace to commit<br/>(hours/days later)"]
+    end
+    subgraph With["With a pipeline"]
+        direction LR
+        P1["Push commit"] --> P2["Wait minutes"] --> P3["See green or red<br/>before code goes anywhere"]
+    end
+```
+
+*Same problem, found in minutes instead of days — while the author still remembers the change.*
 
 The earlier you find a problem, the cheaper it is to fix. A failing test caught at push time is a matter of looking at the diff you just wrote and fixing it immediately. The same bug caught in production is a matter of a rollback, a hotfix, a post-mortem, and possibly an incident report.
 

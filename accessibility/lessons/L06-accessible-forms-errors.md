@@ -133,6 +133,18 @@ When a field fails validation, set `aria-invalid="true"` on the input. The brows
 
 Remove `aria-invalid` (or set it to `false`) when the user corrects the value and it passes validation. Don't leave stale `aria-invalid` on correct fields.
 
+```mermaid
+stateDiagram-v2
+    [*] --> Untouched
+    Untouched --> Valid : field passes validation
+    Untouched --> Invalid : field fails validation
+    Valid --> Invalid : edited to a bad value
+    Invalid --> Valid : corrected, aria-invalid removed
+    Invalid --> Invalid : still failing, aria-invalid stays true
+```
+
+*A field's `aria-invalid` state only ever reflects its current value — never left stale after a fix.*
+
 **2. Error message associated to the field**
 
 The error message text must be programmatically associated with the field via `aria-describedby`. When the user tabs to or arrow-keys through the field, they hear the label, then "invalid," then the description (which now includes the error).
@@ -180,6 +192,27 @@ Between the summary receiving focus (which causes its content to be read) and th
 
 Some patterns use a `role="status"` or `aria-live="polite"` region to announce "Form submitted with 2 errors" as a softer announcement. This can complement the summary but should not replace it — live region announcements are queued and may be delayed or missed if the user is actively navigating.
 
+```mermaid
+sequenceDiagram
+    participant U as User
+    participant F as Form
+    participant SR as Screen Reader
+    U->>F: Submit form
+    F->>F: Run validation
+    F->>F: Set aria-invalid on failing fields
+    F->>F: Build error summary with links
+    F->>F: Call focus() on summary
+    F->>SR: Focus moves to summary
+    SR->>U: Announce summary heading and error list
+    U->>F: Activate link to first error field
+    F->>SR: Focus moves to field
+    SR->>U: Announce label, invalid, error message
+    U->>F: Correct value, leave field
+    F->>F: Remove aria-invalid, remove error id from aria-describedby
+```
+
+*Focus-to-summary plus per-field association gives the user both the big picture and the specific fix, without doubling up on announcements.*
+
 ---
 
 ### Validation timing: a deliberate tradeoff
@@ -193,6 +226,19 @@ When to validate is a design decision with accessibility implications.
 **Live/async validation** is needed for things like username availability checks. Use `aria-live="polite"` on the message container so the result is announced without interrupting whatever the user is currently doing. Keep the message brief ("Username available" / "Username taken — try another"). Don't announce on every keystroke — debounce to avoid a barrage of announcements.
 
 A pragmatic approach: default to on-submit for most forms. Add on-blur for fields with known tricky formats (passwords, phone numbers) after the user has interacted and left. Add async live regions only where server-side uniqueness checks are required.
+
+```mermaid
+flowchart TD
+    A["Choosing validation timing"] --> B{"Field has a known tricky format?<br/>(password, phone)"}
+    B -->|Yes, and user has left the field| C["On-blur: validate after<br/>the field is touched and left"]
+    B -->|No| D["On-submit: validate everything,<br/>build summary, focus it"]
+    C --> E{"Needs a server-side check?<br/>(username availability)"}
+    D --> E
+    E -->|Yes| F["Add async live region,<br/>aria-live polite, debounced"]
+    E -->|No| G["Done"]
+```
+
+*Timing is layered, not chosen once: on-submit is the default, on-blur is added selectively, live regions only where a server round-trip is unavoidable.*
 
 ---
 

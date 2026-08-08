@@ -139,6 +139,26 @@ Authorization: Bearer ya29.A0ARrdaM...
 
 The resource server validates the token (by verifying a JWT signature or by calling the authorization server's introspection endpoint) and serves the response if the token has the right scope and has not expired.
 
+```mermaid
+sequenceDiagram
+    participant U as Resource Owner
+    participant C as Client (Server)
+    participant A as Auth Server
+    participant R as Resource Server
+
+    U->>C: Click "Connect"
+    C->>U: Redirect with response_type=code, client_id, redirect_uri, scope, state
+    U->>A: Follow redirect, authenticate and consent
+    A->>U: Redirect to callback with code and state
+    U->>C: Deliver code and state
+    C->>C: Validate state matches stored value
+    C->>A: POST /token (back-channel, code + client_id + client_secret)
+    A->>C: access_token + refresh_token
+    C->>R: GET with Authorization Bearer access_token
+    R->>C: Protected resource response
+```
+*The code travels through the browser, but the exchange for a token happens server-to-server.*
+
 ### Scopes: Least Privilege by Design
 
 Scopes are the mechanism OAuth2 uses to implement least privilege. When the client requests authorization, it specifies the scopes it needs. The user sees those scopes on the consent screen. The access token is issued with exactly those scopes (or a subset if the authorization server restricts them).
@@ -161,6 +181,23 @@ The fix is the `state` parameter:
 
 Because Mallory cannot read your session cookie (same-origin policy), she cannot know what `state` value your browser is expecting, so her crafted callback will fail validation.
 
+```mermaid
+sequenceDiagram
+    participant M as Mallory
+    participant V as Victim (You)
+    participant A as Auth Server
+    participant Y as YourApp
+
+    M->>A: Start OAuth flow, generate authorization URL
+    M->>V: Send crafted authorization URL, do not visit it herself
+    V->>A: Visit URL, authenticate and consent
+    A->>V: Redirect to callback with Mallory's code and state
+    V->>Y: Browser delivers code and state
+    Y->>Y: Compare returned state to state stored in victim's session
+    Note over Y: Mismatch, callback rejected, attack blocked
+```
+*Mallory cannot read the victim's session cookie, so she cannot forge the `state` value the callback checks against.*
+
 State validation is not optional. Many OAuth2 libraries do it for you — but verify that yours does, and that you are storing state bound to a session rather than globally.
 
 ### Confidential vs Public Clients
@@ -175,6 +212,16 @@ This distinction shapes the entire security posture of an OAuth2 integration.
 - The mitigation for public clients is **PKCE** (Proof Key for Code Exchange), which is the topic of Rung 7. PKCE dynamically proves that the entity exchanging the code is the same one that initiated the flow, without requiring a static shared secret.
 
 Recognizing which type of client you have determines which security controls are available to you.
+
+```mermaid
+flowchart TD
+    Q1{"Can the client keep a secret<br/>(server-side, never shipped to browser or device)?"}
+    Q1 -->|Yes| CC["Confidential client<br/>(server-side web app)"]
+    CC --> CC1["Authenticate token exchange with<br/>client_id + client_secret"]
+    Q1 -->|No| PC["Public client<br/>(SPA or native mobile app)"]
+    PC --> PC1["Use PKCE, no static secret<br/>required for token exchange"]
+```
+*The one question - can this client hold a secret - decides which control seals the code exchange.*
 
 ### Why Implicit and Password Grants Are Discouraged
 

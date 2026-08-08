@@ -28,6 +28,19 @@ Promotion eliminates that gap. You build once — in the earliest stage, the mom
 
 Promotion is therefore a decision event, not a build event. Something — a person pressing an approval button, an automated gate checking that tests passed, a scheduled promotion window — makes the judgment: "this version is ready to advance to the next environment." That decision is recorded. The pipeline or deployment system then fetches the already-built artifact and deploys it into the target environment.
 
+```mermaid
+flowchart LR
+    Commit["Commit lands"] --> Build["Build once<br/>artifact registry: app:sha-a3f4b2c"]
+    Build --> Dev["Deploy to dev<br/>(fetch by address)"]
+    Dev --> GateStage{"Gate:<br/>tests passed?"}
+    GateStage -->|yes| Staging["Deploy to staging<br/>(fetch same artifact)"]
+    GateStage -->|no| Blocked1["Promotion blocked"]
+    Staging --> GateProd{"Gate:<br/>approval + soak"}
+    GateProd -->|yes| Prod["Deploy to prod<br/>(fetch same artifact)"]
+    GateProd -->|no| Blocked2["Promotion blocked"]
+```
+*The same artifact address moves through every gate — nothing downstream ever rebuilds it.*
+
 ### Config injection: the only thing that changes
 
 If the artifact is constant, something must vary between environments — and that something is configuration. The application image you built does not know whether it is in dev, staging, or production. It reads its configuration at startup. Configuration includes things like:
@@ -74,6 +87,25 @@ The reconciler is the engine of GitOps. It is a process — typically running in
 
 When the diff is empty, the reconciler does nothing. When someone merges a change to the environment repo — updating the artifact version, changing a replica count, modifying a config value — the reconciler notices the new desired state, computes what needs to change, and applies it. This is a deploy. No one SSHd into a server. No one ran a script. The deploy happened because the reconciler read the new declaration and converged.
 
+```mermaid
+sequenceDiagram
+    participant Repo as Environment repo
+    participant Recon as Reconciler
+    participant Env as Live environment
+
+    loop Every reconciliation cycle
+        Recon->>Repo: Read desired state
+        Recon->>Env: Read actual state
+        Recon->>Recon: Compute diff
+        alt Diff is empty
+            Recon-->>Recon: Do nothing
+        else Diff found
+            Recon->>Env: Apply changes to close gap
+        end
+    end
+```
+*The reconciler pulls from both sides on a loop, nobody pushes commands into the environment.*
+
 The "pull-based" aspect is crucial. The reconciler reaches outward from the environment to read the repository. The repository does not push commands into the environment. This has a security implication: the environment's network boundary does not need an inbound port for deployment tooling to reach through. The credentials for write access to the environment live *inside* the environment (held by the reconciler), not in the CI system. This is particularly valuable when the environment is in a locked-down network, a customer's cloud account, or a highly regulated perimeter where you want a small, audited surface for what can modify production.
 
 ### Pull-based reconciliation vs push-based deploys
@@ -105,6 +137,19 @@ The tradeoff is complexity and lag. With push-based deployment, the pipeline kno
 **A rollback** is a revert commit in the environment repo. You identify the last known-good state in Git history — the commit that declared version 2.7.12 before you merged 2.7.14 — and you create a new commit that restores those file contents. The reconciler detects the change to desired state and applies it, effectively re-deploying the previous artifact version. Because the artifact is immutable and still in the registry under its original address, the rollback does not require rebuilding anything; it is purely a change to what the environment is pointing at.
 
 **Drift** is the state where the live environment has diverged from what the repository declares. This happens when someone bypasses the GitOps flow and makes a direct change to the running environment — editing a config value via a dashboard, scaling a service manually from the CLI, patching a running container. The reconciler, on its next reconciliation loop, compares desired state to actual state, finds the gap, and corrects it — reverting the manual change. This can surprise operators who are used to being able to make quick fixes by hand. The discipline of GitOps is that the repository is the only place you make changes. If you need to make an emergency change, you make it in the repository (even if you merge without full review in an incident), and the reconciler applies it.
+
+```mermaid
+flowchart TD
+    Converged["Converged<br/>(actual = desired)"]
+    Converged -->|"PR merged: new artifact version"| Deploy["Deploy<br/>reconciler applies new desired state"]
+    Deploy --> Converged
+    Converged -->|"Revert commit merged"| Rollback["Rollback<br/>reconciler applies prior desired state"]
+    Rollback --> Converged
+    Converged -->|"Manual change to live env<br/>(bypasses repo)"| Drift["Drift<br/>actual != desired"]
+    Drift -->|"Next reconciliation loop"| Correct["Reconciler corrects<br/>+ emits drift alert"]
+    Correct --> Converged
+```
+*Deploy and rollback both start with a Git change; drift starts without one, and the reconciler erases it regardless.*
 
 ### The relationship to deploy strategies
 

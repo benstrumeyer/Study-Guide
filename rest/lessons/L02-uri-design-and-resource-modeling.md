@@ -57,6 +57,16 @@ Neither is universally correct. The judgment call is: **does B have an independe
 
 Comments on a blog post are a canonical case for nesting — a comment without a post has no meaning. User profiles, on the other hand, could be either: `/users/99/profile` (nested) or `/profiles/99` (standalone). If a profile can be surfaced independently — e.g. a public profile page — standalone is often cleaner.
 
+```mermaid
+flowchart TD
+    Q{"Does B have<br/>independent identity<br/>apart from A?"}
+    Q -->|"No, only meaningful<br/>attached to A"| NEST["Nest: /a/{id}/b"]
+    Q -->|"Yes, can be<br/>addressed on its own"| REF["Reference: /b?a_id={id}"]
+    NEST --> EX1["e.g. /posts/42/comments"]
+    REF --> EX2["e.g. /profiles/99"]
+```
+*The nesting call comes down to one question: can B stand alone?*
+
 A practical rule: nest one level deep when the child is strongly owned by the parent. Stop nesting when you reach two or three levels; beyond that, paths become unwieldy and the hierarchy starts leaking database join structure rather than domain meaning.
 
 ### The identifier: numeric ID vs. slug
@@ -82,6 +92,14 @@ The split rule:
 - **Query parameters** filter, sort, paginate, or project a collection: `/posts?author=99&tag=rest&sort=published_at&page=2`.
 
 A path parameter says "give me this exact thing." A query parameter says "give me things from this set that match these criteria."
+
+```mermaid
+flowchart TD
+    Q{"Does this value identify<br/>one specific resource,<br/>or filter/sort/page a set?"}
+    Q -->|"Identifies one thing"| PATH["Path parameter<br/>/posts/42"]
+    Q -->|"Filters, sorts, or<br/>paginates a collection"| QUERY["Query parameter<br/>/posts?status=published"]
+```
+*"Give me this exact thing" is a path; "give me things matching this" is a query string.*
 
 One common mistake: putting filter criteria in the path because "it feels more RESTy." It isn't. `/posts/published` as a collection of published posts looks clean but breaks your collection pattern — is `published` an ID? A filter? A category? Stick to `/posts?status=published`.
 
@@ -248,6 +266,21 @@ Collect your query parameters here so they are consistent across all list endpoi
 **Why it hurts:** Every level of nesting forces the client to know the full ancestor chain to address any resource. The path becomes brittle — if comments move to a different context, all paths break.
 
 **Fix:** Ask whether the deeply-nested resource needs to be addressed independently. If so, give it a top-level path and use query parameters for context: `/likes?comment_id={comment_id}`. A rule of thumb: stop nesting at two levels.
+
+```mermaid
+flowchart LR
+    subgraph Mistake["Mistake: five levels deep"]
+        direction LR
+        P1["posts/{id}"] --> C1["comments/{id}"] --> R1["replies/{id}"] --> L1["likes/{id}"]
+    end
+    subgraph Fix["Fix: flatten, keep context as a filter"]
+        direction LR
+        L2["/likes/{id}"]
+        Q2["?comment_id={id}"]
+        L2 -.-> Q2
+    end
+```
+*Every extra level forces the client to know the whole ancestor chain just to build a URL.*
 
 ---
 

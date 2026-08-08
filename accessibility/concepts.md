@@ -12,6 +12,16 @@ Before any ARIA, before any framework, there is the document — and from it the
 
 This is why semantic HTML is the foundation of the entire ladder and not a style preference. When you build a control out of `<div onclick>`, you have handed assistive tech an empty floor plan: no role to announce, no name, no keyboard activation, no place in the tab order. You then have to rebuild all of that by hand with ARIA and JavaScript — more work, more bugs — to limp back to what `<button>` gave you for free. The skill at this rung is reflexively reaching for the right element and being able to read the accessibility tree (in DevTools) to verify what you actually produced.
 
+```mermaid
+flowchart LR
+    A["&lt;div onclick&gt;"] --> B["DOM node: div"]
+    B --> C["Accessibility tree node<br/>role: generic<br/>name: none<br/>focusable: no"]
+    D["&lt;button&gt;"] --> E["DOM node: button"]
+    E --> F["Accessibility tree node<br/>role: button<br/>name: from text content<br/>focusable: yes"]
+```
+
+*Same markup effort, two different accessibility-tree outcomes — one built by hand, one given for free.*
+
 **Handle:** Take a page built from `<div>`s and `onclick` handlers (a fake button, a fake heading, an unlabelled input, an `alt`-less image). Open the browser's accessibility-tree inspector, and for each element write what its role/name/state is now versus what it would be if built from the correct native element — and rebuild it correctly.
 
 ---
@@ -46,6 +56,23 @@ The mechanics worth internalizing: native interactive elements are in the tab or
 
 Two perceivability essentials sit here. First, the **accessible name**: every control must announce *what it is*, and the platform computes that name from a defined precedence (visible text content, then `<label>`, then `aria-labelledby`, then `aria-label`, with `title` as a weak last resort). An icon-only button with no text needs an `aria-label`; an input needs a real label. The failure mode is the control that announces just "button" — a user has no idea what it does. You learn to verify the computed name, not assume it.
 
+```mermaid
+flowchart TD
+    A["Compute accessible name"] --> B{"Visible text content present?"}
+    B -->|Yes| Z["Use visible text content"]
+    B -->|No| C{"Associated &lt;label&gt;?"}
+    C -->|Yes| Z2["Use label text"]
+    C -->|No| D{"aria-labelledby set?"}
+    D -->|Yes| Z3["Use referenced element's text"]
+    D -->|No| E{"aria-label set?"}
+    E -->|Yes| Z4["Use aria-label value"]
+    E -->|No| F{"title attribute set?"}
+    F -->|Yes| Z5["Use title, a weak last resort"]
+    F -->|No| G["Name is empty, announces as just the role"]
+```
+
+*The platform stops at the first source it finds, so a missing label further up the chain silently falls through to nothing.*
+
 Second, **color and contrast**. Text and meaningful UI must meet a **contrast ratio** against their background so low-vision users can read them — a measurable threshold, not an eyeball judgment. And the rule that catches nearly everyone: **never use color alone** to convey information. A field error shown only by a red border is invisible to color-blind users and to anyone who can't perceive the color difference; the robust pattern is red *and* an icon *and* text. The same applies to status dots, chart series, "required" markers, and links distinguished from body text only by hue. Color is a *reinforcing* channel, never the sole one.
 
 **Handle:** Audit one component for both. List every control and its computed accessible name (fix any that are empty or unhelpful). Then find every place meaning rides on color alone and add a redundant cue (icon, text, shape, underline), and check each text/UI color pairing against the required contrast ratio.
@@ -59,6 +86,18 @@ Second, **color and contrast**. Text and meaningful UI must meet a **contrast ra
 ARIA (Accessible Rich Internet Applications) lets you add **roles, states, and properties** to the accessibility tree where native semantics fall short. It is necessary for things HTML can't express (a `tablist`, a live announcement, marking an element `aria-hidden`). It is also the single biggest source of *self-inflicted* accessibility bugs, because ARIA only changes what's *announced* — it changes no behavior. Putting `role="button"` on a `<div>` makes a screen reader say "button" while the thing remains unfocusable and dead to the keyboard. The governing wisdom is the **five rules of ARIA**, the first of which is: don't use ARIA if a native element will do; and the blunt corollary — **no ARIA is better than bad ARIA**.
 
 The competence here is knowing the toolkit and its discipline: `aria-label` / `aria-labelledby` / `aria-describedby` for naming and describing; state attributes (`aria-expanded`, `aria-checked`, `aria-selected`, `aria-disabled`) that you must keep in sync with reality; **live regions** (`aria-live="polite"`/`"assertive"`) for announcing changes that happen without focus moving; and `aria-hidden` to hide redundant or decorative noise. The mental model: **adding a role is a promise** to also supply the keyboard behavior and the state management that role implies. Break the promise and you've made things worse than a plain `<div>`.
+
+```mermaid
+flowchart TD
+    A["Need a role, state, or behavior<br/>not native to HTML?"] --> B{"Does a native element provide it?"}
+    B -->|Yes| C["Use the native element, skip ARIA"]
+    B -->|No| D["Add the ARIA role/attribute"]
+    D --> E["Also implement the keyboard<br/>behavior the role implies"]
+    E --> F["Also keep state attributes<br/>synced with reality"]
+    F --> G["Promise fulfilled"]
+```
+
+*Adding the role is the easy half of the promise, the keyboard behavior and synced state are the half that's usually skipped.*
 
 **Handle:** Take an over-ARIA'd component (e.g., a `<div role="button">` with no keyboard handling, or redundant roles on native elements). For each ARIA attribute, decide: delete it in favor of a native element, or keep it and complete the contract it promised (focusability, keyboard handler, synced state). Document the before/after announcement.
 
@@ -81,6 +120,22 @@ The harder, more-skipped half is **error handling and recovery**. A silent red o
 **Cluster: Building what the platform didn't give you**
 
 Sooner or later you must build interaction the platform has no element for: a modal dialog, a menu, a set of tabs, a combobox, a tree, a disclosure. These **composite widgets** are where accessibility gets genuinely hard, because you are now responsible for everything the platform used to do — and the central new responsibility is **focus management**. When a dialog opens, focus must move *into* it; focus must be **trapped** inside while it's open (Tab cycles within, Escape closes); and on close, focus must **return to the trigger** that opened it, or the user is dumped at the top of the page, lost.
+
+```mermaid
+sequenceDiagram
+    participant User
+    participant Trigger
+    participant Dialog
+    User->>Trigger: Activates trigger
+    Trigger->>Dialog: Opens
+    Dialog->>Dialog: Focus moves in
+    User->>Dialog: Tab / Shift+Tab
+    Dialog->>Dialog: Focus trapped, cycles within
+    User->>Dialog: Presses Escape
+    Dialog->>Trigger: Closes, focus returns to trigger
+```
+
+*Skip the last step and the user isn't returned anywhere, they're dumped at the top of the page.*
 
 You don't invent these behaviors — they're documented in the **WAI-ARIA Authoring Practices** as named patterns, each specifying the expected roles, states, and keystrokes. You learn the recurring techniques: arrow-key navigation *within* a widget (a menu or tablist is one Tab stop, with arrows moving inside), implemented via either **roving tabindex** (move `tabindex="0"` to the active item) or **`aria-activedescendant`** (focus stays on the container, a pointer attribute names the active child); keeping `aria-expanded`/`aria-selected`/`aria-checked` truthful; and the open/trap/return focus lifecycle. The competence is taking a mouse-only custom widget and making it match what assistive tech expects keystroke-for-keystroke.
 

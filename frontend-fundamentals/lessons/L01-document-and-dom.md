@@ -12,6 +12,16 @@ When you load a web page, the browser receives a stream of HTML text — just ch
 
 This sounds almost too basic to state, but it's the foundation that everything else rests on, and most confusion about frontend frameworks dissolves once it's solid. React, Vue, Svelte, Angular — every one of them is, at bottom, a machine for deciding how to mutate this tree on your behalf. They differ in *how they decide*, but the thing being decided is always the same: which nodes to create, change, move, or remove. If you can see the tree clearly, you can see what your framework is actually doing, and why it's fast or slow.
 
+```mermaid
+flowchart TD
+    A["HTML text<br/>(just characters)"] --> B["Browser parses it"]
+    B --> C["DOM tree<br/>(live node objects)"]
+    C --> D["Rendered pixels on screen"]
+    D -.->|"tree changes"| C
+```
+
+*Once parsed, the HTML text stops mattering — only tree mutations affect what's on screen.*
+
 The second thing to internalize is that the DOM is *expensive*. It's a large, stateful structure the browser owns, wired into layout, styling, and rendering. Touching it — especially in ways that ask the browser to recompute geometry — costs real time. A huge fraction of frontend performance work, and the entire reason virtual DOMs and fine-grained reactivity exist, is about *minimizing* how much you disturb this tree. You can't reason about that if you think of "updating the UI" as free.
 
 ---
@@ -26,9 +36,36 @@ Every element — `<body>`, `<div>`, `<p>`, a text run — is a node, with a par
 
 Here's the tension that defines frontend work. You have *data* in JavaScript — an array of to-do items, a `count` variable, a logged-in user object. And you have the *DOM* — the tree the user sees. These are two separate representations of (ideally) the same truth, and **nothing keeps them in sync automatically**. If you `count++` in JS, the number on screen does *not* change — the DOM text node still holds the old value. You have to *also* find that text node and update it. The entire job of a UI layer is bridging this gap: when the data changes, make the corresponding tree changes. Doing it by hand is tedious and error-prone (you forget a spot, the screen drifts from the data — Rung 4's drift bug). Automating it correctly and efficiently is what frameworks sell.
 
+```mermaid
+sequenceDiagram
+    participant JS as JS data (count)
+    participant DOM as DOM text node
+    participant Screen as Screen
+
+    JS->>JS: count++
+    Note over DOM: unchanged, still holds old value
+    Note over Screen: still shows old value
+    JS->>DOM: manually find node, update text
+    DOM->>Screen: now reflects new value
+```
+
+*Incrementing `count` in JS never touches the DOM by itself — the sync is a step you have to do yourself.*
+
 ### Touching the DOM has a cost — and not all touches cost the same
 
 Reading or writing a single property is cheap-ish. But some operations cascade. Setting `innerHTML` on a container tells the browser: throw away this entire subtree, re-parse this HTML string, and build a fresh subtree. Even if 99% of the result is identical to what was there, the browser did the full demolition-and-rebuild — destroying nodes (and their state, like focus, scroll position, and event listeners) and creating new ones. By contrast, creating one node and appending it leaves the existing tree — and all its state — untouched, and asks the browser to integrate just one new node. The visible result can look identical; the work the browser did is wildly different. This difference, scaled up, is the entire motivation for reconciliation (Rung 5).
+
+```mermaid
+flowchart TD
+    Start["Add one item to the list"] --> A{"Which mutation?"}
+    A -->|"innerHTML ="| B["Destroy all existing li nodes"]
+    B --> C["Re-parse the full HTML string"]
+    C --> D["Build a brand-new subtree<br/>(loses focus, scroll, listeners)"]
+    A -->|"appendChild(newNode)"| E["Create one new li node"]
+    E --> F["Attach it to the existing tree<br/>(everything else untouched)"]
+```
+
+*Same visible result, wildly different work — one path rebuilds the whole subtree, the other touches only the delta.*
 
 ### Why this matters even though you'll rarely write raw DOM code
 

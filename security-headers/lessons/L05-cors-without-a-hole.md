@@ -66,6 +66,26 @@ A preflight is an `OPTIONS` request to the same URL, carrying two special reques
 
 The server must respond to this `OPTIONS` request with the appropriate `Access-Control-Allow-*` headers before the browser will send the real request. If the server returns a non-permissive preflight response, or returns an error, the real request never fires. The browser simply refuses.
 
+```mermaid
+sequenceDiagram
+    participant JS as Page script
+    participant B as Browser
+    participant S as Server
+
+    JS->>B: fetch (PUT / JSON body / custom header)
+    B->>S: OPTIONS (preflight)<br/>Access-Control-Request-Method<br/>Access-Control-Request-Headers
+    alt Server responds permissively
+        S-->>B: 204, Allow-Methods, Allow-Headers, Allow-Origin
+        B->>S: Real request (with credentials if allowed)
+        S-->>B: Response
+        B-->>JS: Response body exposed
+    else Server refuses or errors
+        S-->>B: Non-permissive or error response
+        B-->>JS: Request blocked, real request never sent
+    end
+```
+*The real request only fires once the OPTIONS preflight comes back permissive.*
+
 This is important for security: if you have a mutation endpoint (`POST /api/transfer`) that accepts `application/json`, every browser-based cross-origin attempt will preflight first. An attacker cannot skip the preflight from a browser context. However — and this is critical — simple requests do not preflight. A cross-origin `POST` with `Content-Type: text/plain` sends without preflight. This is the attack surface that the rung 6 lesson on SameSite cookies addresses directly.
 
 ### The spectrum from locked to open
@@ -81,6 +101,18 @@ CORS configurations form a spectrum, not a binary:
 **Exact allow-list, no credentials.** Your server maintains a list of permitted origins, validates the incoming `Origin` header against it exactly, and if it matches, returns that origin in `Access-Control-Allow-Origin`. No `Access-Control-Allow-Credentials`. This is the right configuration for APIs that serve multiple trusted frontends but carry no per-user data.
 
 **Exact allow-list with credentials.** The most powerful and most dangerous configuration. Used when your API returns user-specific data and your frontend lives on a different origin. Every detail must be deliberate. The allow-list must be airtight. Validation must be exact-match. This is the configuration where the misconfig described below causes real damage.
+
+```mermaid
+flowchart TD
+    A{"Called cross-origin<br/>by a browser page?"} -->|No| B["No CORS headers<br/>(default-safe)"]
+    A -->|Yes| C{"Response contains<br/>per-user data or needs<br/>cookies/Authorization?"}
+    C -->|No| D["Access-Control-Allow-Origin: *<br/>no credentials"]
+    C -->|Yes| E["Exact allow-list, no wildcard"]
+    E --> F{"Origin matches<br/>allow-list exactly?"}
+    F -->|Yes| G["Return matched origin +<br/>Allow-Credentials: true"]
+    F -->|No| H["Return no Allow-Origin header<br/>(silent block)"]
+```
+*Wildcard-plus-credentials is never a reachable branch — the spec forbids that combination outright.*
 
 ### The catastrophe: origin reflection
 
@@ -114,6 +146,21 @@ fetch("https://bank.example.com/api/account-summary", {
 ```
 
 The browser sends the request. It includes Alice's session cookie — because `credentials: "include"` was specified and the server has declared `Access-Control-Allow-Credentials: true`. The server receives a fully authenticated request, processes it, and returns Alice's account data. The browser receives the response and checks `Access-Control-Allow-Origin`. The server reflected `https://evil.attacker.com` back. The browser sees a match. It hands the response body to the attacker's script. The script exfiltrates Alice's data.
+
+```mermaid
+sequenceDiagram
+    participant Alice as Alice's browser
+    participant Evil as evil.attacker.com
+    participant Bank as bank.example.com
+
+    Alice->>Evil: Visits steal.html (phishing link)
+    Evil->>Alice: Script runs, fetch with credentials, include
+    Alice->>Bank: GET /api/account-summary<br/>Origin, evil.attacker.com, Cookie, session
+    Bank-->>Alice: Access-Control-Allow-Origin, evil.attacker.com<br/>Access-Control-Allow-Credentials, true<br/>account data
+    Alice->>Alice: Origin header matches, response exposed to script
+    Alice->>Evil: POST /collect, Alice's account data
+```
+*The server reflected the attacker's origin back as if it were on the allow-list, so the browser released the response.*
 
 Alice saw nothing. No prompts. No warnings. She just visited a page.
 

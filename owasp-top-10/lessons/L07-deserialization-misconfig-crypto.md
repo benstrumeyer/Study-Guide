@@ -30,9 +30,31 @@ A gadget chain exploits this. The attacker does not need to inject a class from 
 
 The practical consequence is that deserializing untrusted data with a native format can produce remote code execution with no other prerequisite. No SQL parser, no browser, no second step. Just: receive bytes, call deserialize, own the server. This is why the remedy is categorical, not surgical. You do not filter the input and use native deserialization anyway. You do not write a blocklist of dangerous class names and hope you caught them all. You stop deserializing untrusted input with native object formats, full stop.
 
+```mermaid
+flowchart TD
+    A["Attacker crafts serialized blob"] --> B["Deserializer reconstructs objects"]
+    B --> C["Class A readObject calls Class B invoke"]
+    C --> D["Class B invoke calls Class C toString"]
+    D --> E["Class C toString calls Runtime.exec"]
+    E --> F["Remote code execution"]
+```
+
+*Each class is already on the application's classpath, the attacker only supplies the order and field values.*
+
 The alternative is a data-only format. JSON is the canonical example: it carries strings, numbers, arrays, and maps. It has no concept of "execute this constructor" or "call this lifecycle hook." When you receive untrusted input, you parse it as JSON — or any other data-only format — and you get back a data structure, not a live object. This does not mean you are done. Parsed data is still untrusted. A JSON payload can carry unexpected fields, mistyped values, oversized arrays, or semantically invalid shapes. This is where schema validation comes in: you define the structure you expect and reject anything that does not conform before you act on the values.
 
 The decision tree for any untrusted parse point is: can I use a data-only format here? If yes, do so, then validate the schema. If a legacy system absolutely requires native deserialization, the mitigations become layered and difficult — sandboxing, class allow-lists, integrity signing of serialized blobs — but none of them is as clean or as reliable as not doing it at all.
+
+```mermaid
+flowchart TD
+    Q1{"Untrusted parse point found"} --> Q2{"Can a data-only format be used?"}
+    Q2 -->|Yes| A["Parse as JSON<br/>Apply schema validation"]
+    Q2 -->|No, legacy requires native| Q3{"Cryptographic integrity<br/>check on blob?"}
+    Q3 -->|Yes, signed and verified| B["Layered mitigation<br/>sandbox + class allow-list"]
+    Q3 -->|No| C["Flag HIGH severity<br/>Plan removal"]
+```
+
+*Take the data-only branch whenever it exists, the native-format branch is a fallback with weaker guarantees at every step.*
 
 One nuance worth naming: "our own format" does not automatically mean "trusted." Internal microservices can be compromised. Message queues can be poisoned by an attacker who gained partial access earlier. Serialized blobs stored in databases were written by code that may have had a bug. The trust model for deserialization must be "does this blob have a cryptographic integrity guarantee I control?" not "is it ours?" If the answer is no, treat it as untrusted and use a data-only path with validation.
 
@@ -71,6 +93,17 @@ Cryptography is a domain where being almost right is indistinguishable from bein
 Predictable randomness is a separate failure that looks like cryptography but is not: generating tokens, session identifiers, or keys using a random number generator that is not cryptographically secure. Ordinary random number generators are designed for statistical distribution — they make reasonable dice, not unpredictable secrets. A cryptographically secure pseudo-random number generator (CSPRNG) is what you use for anything security-sensitive. In every major language runtime there is an established API for this. Use it by default. Do not reach for the convenience random function for anything that needs to be a secret.
 
 **Reversible or plaintext storage.** Encrypting data symmetrically with a key you control is reversible — given the key, you can get the original back. That property is appropriate for data you need to retrieve in its original form (credit card numbers stored for future charges, for example). It is not appropriate for passwords, because you never need to retrieve the original password — you only need to verify that the user knows it. Using reversible storage for passwords means that a breach of the database plus a breach of the key gives the attacker everyone's passwords. The categories are not interchangeable: use password hashing for passwords, use encryption for data-you-need-back, use secret management for the keys.
+
+```mermaid
+flowchart TD
+    D{"What are you protecting?"}
+    D -->|"Password, never need original back"| P["Password hashing function<br/>(slow, salted, tunable work factor)"]
+    D -->|"Data you need to retrieve later"| E["Symmetric encryption<br/>(key you control)"]
+    D -->|"Key or credential itself"| S["Secret management system"]
+    D -->|"Token, session id, reset code"| R["CSPRNG"]
+```
+
+*Picking encryption for a password is the same category mistake as picking a fast hash, the fix is choosing the right box, not a better version of the wrong box.*
 
 ### The connective tissue
 

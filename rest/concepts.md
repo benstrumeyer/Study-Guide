@@ -30,6 +30,19 @@ Collections vs singletons vs sub-resources, plural nouns, hierarchy and nesting 
 
 Safe methods (GET, HEAD) have no side effects and may be prefetched or cached freely. Idempotent methods (PUT, DELETE, and GET) can be retried without changing the outcome beyond the first call — this matters enormously for retry logic and distributed systems. Choosing correct status codes across the 2xx/3xx/4xx/5xx families is equally important: 200 vs 201 vs 204, 400 vs 401 vs 403 vs 404 vs 409 vs 422, and never returning 200 with an error body. Use a `Location` header when returning 201 on resource creation.
 
+```mermaid
+flowchart TD
+    A["Request handled"] --> B{"What happened?"}
+    B -->|"Created new resource"| C["201 Created + Location header"]
+    B -->|"Read succeeded"| D["200 OK"]
+    B -->|"Update/replace succeeded, no body needed"| E["204 No Content"]
+    B -->|"Resource not found"| F["404 Not Found"]
+    B -->|"Validation failed"| G["422 Unprocessable Entity"]
+    B -->|"Duplicate resource"| H["409 Conflict"]
+```
+
+*The status code you choose is a direct report of what happened server-side, not a formality.*
+
 **Handle:** Build a status-code + method decision table for one resource's full lifecycle (create, read, update, replace, delete, plus three failure cases: "not found", "validation failed", "duplicate"). Mark each method safe/idempotent/neither and state why.
 
 ---
@@ -60,6 +73,22 @@ Statelessness means every request carries all the information needed to process 
 
 `Cache-Control` directives (`max-age`, `no-store`, `private`, `public`) tell clients and intermediaries how long a response is fresh. `ETag` and `Last-Modified` are validators: on a re-request, the client sends `If-None-Match` or `If-Modified-Since`, and the server returns `304 Not Modified` (no body, saves bandwidth) if nothing changed. The same ETag validator doubles as an optimistic concurrency lock for writes: a `PUT` or `PATCH` sends `If-Match: "<etag>"`, and the server returns `412 Precondition Failed` if the resource was modified by someone else since the client last read it, preventing lost updates. Caching can live at the client, CDN, or reverse proxy — knowing which layer holds a stale copy is essential for debugging.
 
+```mermaid
+sequenceDiagram
+    participant C as Client
+    participant S as Server
+    C->>S: GET /resource
+    S-->>C: 200 OK, ETag "abc123"
+    Note over C,S: Later, client re-requests
+    C->>S: GET /resource, If-None-Match "abc123"
+    S-->>C: 304 Not Modified, no body
+    Note over C,S: Client attempts a write against its stale copy
+    C->>S: PUT /resource, If-Match "abc123"
+    S-->>C: 412 Precondition Failed, resource changed since read
+```
+
+*The same ETag that saves bandwidth on reads also guards writes from clobbering someone else's change.*
+
 **Handle:** Add HTTP caching to one read endpoint (set `Cache-Control` + emit an `ETag`, then demonstrate a `304` on a conditional re-request) and add optimistic concurrency to its update endpoint (require `If-Match`, return `412` on a stale write). Document the full request/response pair for each scenario.
 
 ---
@@ -69,6 +98,19 @@ Statelessness means every request carries all the information needed to process 
 **Cluster: Making unsafe operations safe to retry, partial updates done right, and machine-readable errors.**
 
 Network failures happen after the server processes a request but before the client receives the response — for non-idempotent POSTs (like charging a card or creating an order), this means retrying can duplicate side effects. Idempotency keys solve this: the client generates a unique key per logical operation, sends it in a header, and the server deduplicates on it for a window of time. For partial updates, PATCH is the right verb, but you must pick a patch format: JSON Merge Patch (RFC 7396) is simple and human-readable but cannot explicitly set a field to null in all cases; JSON Patch (RFC 6902) is a precise operation list (`add`, `remove`, `replace`) but verbose. Bulk operations that partially succeed need a clear response shape. Machine-readable error bodies via RFC 9457 (`application/problem+json`) — with `type`, `title`, `status`, `detail`, and per-field extensions — give API consumers something they can act on rather than just display.
+
+```mermaid
+sequenceDiagram
+    participant C as Client
+    participant S as Server
+    C->>S: POST /orders, Idempotency-Key "xyz"
+    S-->>C: 201 Created, order #42
+    Note over C,S: Response lost in transit, client retries
+    C->>S: POST /orders, Idempotency-Key "xyz"
+    S-->>C: 201 Created, order #42, deduplicated, no new order
+```
+
+*The server never learns whether the first response was lost, only that the key was already seen.*
 
 **Handle:** Specify three things for one write-heavy resource: (1) an idempotency-key flow for create with the deduplication behavior documented, (2) a PATCH contract naming which patch format you chose and why, and (3) a `problem+json` error body covering a validation failure with per-field detail.
 
@@ -89,6 +131,15 @@ Authentication answers "who are you?" (Bearer tokens in the `Authorization` head
 **Cluster: Evolving an API without breaking clients, and mapping how "RESTful" an API actually is.**
 
 A breaking change is anything that forces existing clients to update: removing a field, renaming a field, changing a field's type, changing a status code, or removing an endpoint. Non-breaking changes are additive: new optional fields, new endpoints, new optional query parameters. Additive evolution lets you avoid versioning for a long time — if you're careful. When you do version, the three common strategies are URI versioning (`/v2/users`, simple and visible), header/media-type versioning (cleaner URIs, harder to test in a browser), and "never version" via strict additive-only discipline. Deprecation requires communication: sunset headers, documentation, and a reasonable migration window. HATEOAS (Hypermedia as the Engine of Application State) takes this further: responses include links and link relations so clients discover what transitions are available rather than hardcoding URLs. The Richardson Maturity Model maps the RESTfulness spectrum from Level 0 (one endpoint, one verb, RPC over HTTP) through Level 1 (multiple resources), Level 2 (HTTP verbs and status codes used correctly), to Level 3 (hypermedia controls) — most production APIs target Level 2.
+
+```mermaid
+flowchart TD
+    L0["Level 0<br/>One endpoint, one verb<br/>(RPC over HTTP)"] --> L1["Level 1<br/>Multiple resources"]
+    L1 --> L2["Level 2<br/>HTTP verbs + status codes used correctly<br/>(most production APIs)"]
+    L2 --> L3["Level 3<br/>Hypermedia controls (HATEOAS)"]
+```
+
+*Each level is a stricter commitment to letting HTTP itself carry the meaning, culminating in responses that tell clients what they can do next.*
 
 **Handle:** Pick a real breaking change (e.g. renaming a field or splitting a resource) and write the migration: classify it as breaking, choose a versioning strategy with rationale, and write the deprecation plan (what you communicate, when, and how long you maintain both). Separately, place an existing API of yours on the Richardson Maturity Model and justify the level with specific examples.
 

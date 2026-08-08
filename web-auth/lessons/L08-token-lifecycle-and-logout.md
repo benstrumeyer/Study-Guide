@@ -64,6 +64,22 @@ When a refresh token arrives at the token endpoint, the server checks:
 
 From the user's perspective, their next request will fail, and they will be prompted to log in again. Annoying, but far better than silent, indefinite compromise. The attacker is also kicked out simultaneously.
 
+```mermaid
+sequenceDiagram
+    participant C as Client
+    participant AS as Authorization Server
+
+    C->>AS: Redeem refresh token R1
+    alt R1 not yet redeemed
+        AS->>AS: Invalidate R1, mint R2 + new access token
+        AS-->>C: New access token, R2
+    else R1 already redeemed
+        AS->>AS: Revoke entire token family, "R1, R2, ..."
+        AS-->>C: Error, re-authenticate
+    end
+```
+*Redeeming an already-spent refresh token is treated as a theft signal, not a bug — the whole family dies at once.*
+
 The practical implication: you need to store enough family metadata server-side to implement this. A pure stateless approach cannot do reuse detection, because you need to know whether a given refresh token has already been spent. Some implementations use a simple database row per refresh token. Others use a signed token with a generation counter and store only the latest generation per session. The details vary, but some server-side state is required.
 
 ### JWKS handling for asymmetric tokens
@@ -107,6 +123,17 @@ From the resource server's side, key rotation can cause verification failures if
 3. Do not blindly accept a token whose `kid` is absent without finding a matching key.
 
 This one-refetch-on-miss pattern handles the gap between when the authorization server starts signing with a new key and when your resource server's cache catches up. Without it, every key rotation causes a brief period of failed verifications.
+
+```mermaid
+flowchart TD
+    A["JWT arrives<br/>(has kid claim)"] --> B{"kid in cached JWKS?"}
+    B -->|Yes| C[Verify signature with that key]
+    B -->|No| D[Refetch JWKS from issuer]
+    D --> E{"kid found now?"}
+    E -->|Yes| C
+    E -->|No| F[Reject the token]
+```
+*Select by `kid` first; only refetch once on a miss, don't loop over every key in the set.*
 
 ### Why logout is architecturally hard
 
@@ -167,6 +194,24 @@ The attacker, some time later, also presents R1. The server sees that R1 has alr
 The legitimate user's next refresh attempt (with R2) also fails, because R2 was revoked. The user is logged out. They log in again.
 
 From the attacker's perspective, they got no access — R1 was already spent when they tried it, and the family was blown. From the user's perspective, they experienced an unexpected logout. This is the signal that something went wrong.
+
+```mermaid
+sequenceDiagram
+    participant U as Legitimate user
+    participant Atk as Attacker
+    participant AS as Authorization Server
+
+    Note over Atk: Exfiltrates R1 via XSS/log leak
+    U->>AS: Redeem R1
+    AS-->>U: Issue A2 + R2, mark R1 redeemed
+    Atk->>AS: Redeem R1 (stolen, already spent)
+    AS->>AS: Detect reuse, revoke family "R1, R2"
+    AS-->>Atk: Error
+    U->>AS: Redeem R2 (next cycle)
+    AS-->>U: Error, R2 was revoked
+    Note over U: Logged out, must re-authenticate
+```
+*Both the thief and the legitimate user get locked out — the noisy failure is the point.*
 
 **Without rotation:**
 

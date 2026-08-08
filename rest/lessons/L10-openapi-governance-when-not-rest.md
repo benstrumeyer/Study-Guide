@@ -73,6 +73,16 @@ Linting is necessary but not sufficient. Governance also means:
 
 **A deprecation policy.** Endpoints do not disappear overnight. The policy says: we announce deprecation via a `Deprecation` response header and sunset date (the IETF `Sunset` header is a real standard; verify current status in docs), we maintain deprecated endpoints for a stated period (six months, a year), and we remove them on the announced date. This lets client teams plan. Without a policy, every removal is a crisis.
 
+```mermaid
+stateDiagram-v2
+    [*] --> Active
+    Active --> Deprecated: Deprecation header + Sunset date announced
+    Deprecated --> Removed: Sunset date reached, after notice period
+    Removed --> [*]
+```
+
+*An endpoint is in exactly one of these states, and the sunset date is the only thing allowed to move it forward.*
+
 **A changelog.** Machine-readable (keep a `CHANGELOG.md` with a consistent format) and communicated to consuming teams. Breaking changes get a migration guide.
 
 ### Webhooks and server-push in a REST platform
@@ -87,6 +97,21 @@ A well-governed webhook system needs:
 - Retry logic with exponential backoff on delivery failure
 - A delivery log API so clients can inspect failed deliveries
 - An explicit event catalog in the spec or docs
+
+```mermaid
+sequenceDiagram
+    participant Client
+    participant Server
+    Client->>Server: POST /webhooks (register callback URL)
+    Note over Server: Event occurs
+    Server->>Client: POST callback URL, event envelope + HMAC signature
+    Client->>Client: Verify HMAC signature
+    alt Delivery fails
+        Server->>Client: Retry with exponential backoff
+    end
+```
+
+*The client registers once, then the server pushes events out of band, signing each one so the client can reject spoofed requests.*
 
 OpenAPI 3.1 added a first-class `webhooks` section in the spec document so you can document the shape of the payloads your server will send, not just the endpoints clients call.
 
@@ -141,6 +166,26 @@ Ask three questions in order:
 3. **What are the operational constraints?** Caching critical → REST. Latency and throughput critical in a controlled network → gRPC. Developer velocity and flexible queries → GraphQL.
 
 The answers rarely all point the same way. That is fine — the memo articulates which tradeoffs you are accepting.
+
+```mermaid
+flowchart TD
+    Q1{"Who are the clients?"}
+    Q1 -->|"Public / third-party / browser"| A1["REST, almost always"]
+    Q1 -->|"Internal services"| A2["gRPC worth evaluating"]
+    Q1 -->|"Mobile, complex views"| A3["GraphQL worth evaluating"]
+
+    Q2{"What is the data model?"}
+    Q2 -->|"Resource-shaped CRUD"| B1["REST"]
+    Q2 -->|"Graph, variable client needs"| B2["GraphQL"]
+    Q2 -->|"Typed method calls on services"| B3["gRPC"]
+
+    Q3{"What are the operational constraints?"}
+    Q3 -->|"Caching critical"| C1["REST"]
+    Q3 -->|"Latency/throughput critical, controlled network"| C2["gRPC"]
+    Q3 -->|"Developer velocity, flexible queries"| C3["GraphQL"]
+```
+
+*Three independent questions, each casting a vote — the memo weighs the votes rather than expecting them to agree.*
 
 ---
 

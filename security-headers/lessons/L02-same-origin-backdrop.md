@@ -44,6 +44,19 @@ The port rule has a subtlety: `https://example.com` and `https://example.com:443
 
 Write this down and remember it. The origin triple is the single most important concept in browser security.
 
+```mermaid
+flowchart TD
+    A["Compare URL A and URL B"] --> B{"Scheme matches?<br/>(http vs https)"}
+    B -- No --> X["Different origins"]
+    B -- Yes --> C{"Host matches exactly?<br/>(no subdomain slack)"}
+    C -- No --> X
+    C -- Yes --> D{"Port matches?<br/>(default port implied)"}
+    D -- No --> X
+    D -- Yes --> Y["Same origin"]
+```
+
+*All three axes have to agree, one mismatch and the pair is cross-origin regardless of the path.*
+
 ### The same-origin policy: what it actually blocks
 
 The same-origin policy (SOP) is a rule the browser enforces on JavaScript. It says: script running on origin A cannot freely read responses from requests to origin B.
@@ -51,6 +64,21 @@ The same-origin policy (SOP) is a rule the browser enforces on JavaScript. It sa
 Notice two important qualifications in that sentence. First, "JavaScript" — the SOP governs script access to responses. It does not govern all network traffic. Second, "freely read" — the browser may still *send* a request and *receive* a response; what it blocks is the script's ability to *inspect* that response.
 
 Here is the canonical example of what the SOP prevents. You are logged into your webmail at `https://mail.example.com`. You navigate to a different tab and visit `https://evil-site.com`. The attacker's page runs JavaScript. That JavaScript tries to use `fetch("https://mail.example.com/api/messages")`. Your browser *does* send that request (because your mail cookies ride along), and the mail server *does* return your inbox. But the attacker's script on `https://evil-site.com` cannot read the response. The browser intercepts it. The SOP says: you are on `evil-site.com`; this response came from `mail.example.com`; those are different origins; you do not get to read it.
+
+```mermaid
+sequenceDiagram
+    participant Script as evil-site.com JS
+    participant Browser
+    participant Mail as mail.example.com
+
+    Script->>Browser: fetch("https://mail.example.com/api/messages")
+    Browser->>Mail: GET /api/messages (with mail session cookie)
+    Mail-->>Browser: 200 OK, inbox contents
+    Browser-->>Browser: Compare response origin to script origin, mismatch
+    Browser--xScript: Response withheld, SOP blocks the read
+```
+
+*The request is sent and answered, the cookie rides along either way, only the read is blocked.*
 
 Without this policy, every malicious page you visited could silently read your email, your banking balance, your private messages — anything hosted at any origin where your browser has an active session.
 
@@ -87,6 +115,18 @@ Now that you understand the wall, you can see every security header in this guid
 **Headers that govern what crosses the wall even when a request is permitted** do not change whether a request can be sent or a response can be read, but they control what credentials or context travel along. `SameSite` on a cookie says: even when the browser would ordinarily send this cookie on a cross-site request, do not. The cookie does not cross the wall without explicit permission. This does not change origin matching; it changes what rides along when origins interact.
 
 Understanding which category a header falls into tells you immediately what attack it is preventing and what it costs to enable it.
+
+```mermaid
+flowchart TD
+    A["What does this header do to the wall?"] --> B{"Does it grant a<br/>cross-origin read that<br/>the SOP would otherwise block?"}
+    B -- Yes --> R["Relaxes the wall<br/>(e.g. Access-Control-Allow-Origin)"]
+    B -- No --> C{"Does it add a restriction<br/>the SOP does not already provide?<br/>(e.g. framing)"}
+    C -- Yes --> T["Tightens the wall<br/>(e.g. frame-ancestors, X-Frame-Options)"]
+    C -- No --> D{"Does it control what<br/>credentials ride along<br/>on a permitted request?"}
+    D -- Yes --> G["Governs transit<br/>(e.g. SameSite cookies)"]
+```
+
+*Same three questions every time: does it open a read, add a restriction, or just decide what travels with the request.*
 
 ### The shared threat model
 

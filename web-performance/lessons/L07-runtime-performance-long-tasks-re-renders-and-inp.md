@@ -64,6 +64,20 @@ INP is defined as the latency of the single worst (or near-worst) discrete inter
 
 The passing threshold is under 200ms. Needs improvement: 200–500ms. Poor: above 500ms. These are not arbitrary — they reflect the thresholds at which responsiveness shifts from imperceptible to frustrating to outright broken-feeling.
 
+```mermaid
+sequenceDiagram
+    participant U as User
+    participant MT as Main Thread
+    U->>MT: Taps button
+    Note over MT: Input delay<br/>(thread busy with other work)
+    MT->>MT: Event handler executes
+    Note over MT: Processing time
+    MT->>MT: Style recalc, layout, paint
+    Note over MT: Presentation delay
+    MT-->>U: Next paint shown
+```
+*INP is not one number's worth of blame — it is three sequential phases, each with a different cause.*
+
 ### Decomposing INP: three parts, three different fixes
 
 INP is a single number, but it is made of three distinct phases. This decomposition is the most important thing in this lesson, because each phase has a fundamentally different cause and a fundamentally different fix. Confusing them is how engineers spend days optimizing the wrong thing.
@@ -215,6 +229,20 @@ Follow this sequence every time you investigate a slow interaction. Do not skip 
    - Purple bars *after* the handler → presentation delay → fix: reduce rendering work (see Rung 8)
    - Extensive yellow framework-internal bars → likely re-render cost → fix: profile with framework devtools, then memoize precisely
 
+```mermaid
+flowchart TD
+    A["Long task found near the interaction"] --> B{"When did it occur<br/>relative to the handler?"}
+    B -->|"Before handler ran"| C["Input delay"]
+    B -->|"During the handler"| D["Processing time"]
+    B -->|"Purple bars after the handler"| E["Presentation delay"]
+    B -->|"Extensive yellow<br/>framework-internal bars"| F["Re-render cost"]
+    C --> C1["Fix: chunk background work,<br/>defer 3rd-party init, yield"]
+    D --> D1["Fix: yield the handler,<br/>offload to a worker, reduce state scope"]
+    E --> E1["Fix: reduce rendering work<br/>(see Rung 8)"]
+    F --> F1["Fix: profile with framework devtools,<br/>then memoize precisely"]
+```
+*Same symptom, four different roots — the flame chart tells you which branch you're on before you touch anything.*
+
 7. **Apply the fix.** The fix depends entirely on the classification from step 6. Do not apply a generic fix. Match the remedy to the diagnosed part.
 
 8. **Re-measure.** Record the same interaction again under the same throttling conditions. Read the new interaction breakdown. Confirm the dominant phase shrank. Confirm the total INP improved.
@@ -295,6 +323,15 @@ This document is your proof of work. Vague statements like "it felt faster" are 
 **Pitfall 4: Reading a layout property mid-handler (forced synchronous layout).**
 *The tell:* Your event handler reads `element.offsetWidth` or `element.getBoundingClientRect()` after modifying a style. The flame chart shows a purple layout bar appearing *inside* the yellow JavaScript task, not after it.
 *Fix:* This is forced synchronous layout — the browser has to run layout immediately because your JS read a property that requires up-to-date geometry. If you must both read and write layout properties, batch all reads together first, then all writes. Reading before any writes avoids triggering a forced recalc. Libraries like FastDOM formalize this pattern.
+
+```mermaid
+flowchart TD
+    A["Handler needs to both read<br/>and write layout properties"] --> B{"Order of operations?"}
+    B -->|"Write a style,<br/>then read offsetWidth"| C["Browser forces layout<br/>immediately, mid-script"]
+    C --> D["Forced synchronous layout<br/>(purple bar inside the yellow task)"]
+    B -->|"Batch: read all first,<br/>then write all"| E["Layout runs once,<br/>on the normal schedule"]
+```
+*The fix isn't doing less work — it's reordering the same reads and writes so the browser only has to compute geometry once.*
 
 **Pitfall 5: Treating one slow render in a lab trace as representative of INP.**
 *The tell:* You record a performance trace on your fast laptop with no throttling, see one component that took 40ms to render, fix it, and declare INP fixed. Field data still shows INP at 600ms.

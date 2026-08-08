@@ -16,6 +16,16 @@ That is exactly what a rigged options section feels like to an experienced reade
 
 Experienced reviewers recognize this pattern instantly, and when they do, something quietly breaks. They stop reading the options as analysis and start reading them as advocacy. They stop asking "which choice is best" and start asking "what is this person trying to get me to approve." The doc loses its function as a thinking tool and becomes a political document. Worse: once you catch a writer rigging one comparison, you carry that suspicion into every doc they ever write. The trust cost compounds.
 
+```mermaid
+stateDiagram-v2
+    [*] --> TrustingReader
+    TrustingReader --> ReadingAsAnalysis : opens the doc
+    ReadingAsAnalysis --> DetectsRigging : spots sacrificial options
+    DetectsRigging --> ReadingAsAdvocacy : "what is this selling me?"
+    ReadingAsAdvocacy --> PermanentSuspicion : carried into every future doc
+```
+*Once a reviewer catches the rig, they don't just distrust this doc — they distrust the next one too.*
+
 The antidote is not elaborate. It is three things:
 
 First, generate at least three options that are genuinely different from each other — not three flavors of the same idea wearing different hats.
@@ -132,6 +142,22 @@ Go through each entry and tag the claims that, if wrong, would change the recomm
 
 **Step 7: Draft the recommendation note (optional at this stage).**
 You do not need a recommendation in the options section — that belongs in the decision record (rung 5). But if you are writing a design doc that includes a recommendation, write a one-paragraph note after the options block that states which option you are recommending, the primary criterion it wins on, and the key condition under which you would revisit that recommendation.
+
+```mermaid
+flowchart TD
+    S1["Step 1: Brainstorm 5-7 options,<br/>include do-nothing"]
+    S2["Step 2: Identify the 3-4<br/>genuinely different ones"]
+    S3["Step 3: Write buys/costs/when-wins<br/>for each, in that order"]
+    S4["Step 4: Check for asymmetric coverage"]
+    S5{"Step 5: Write the steelman<br/>for each rejected option"}
+    S6["Step 6: Tag load-bearing claims<br/>fact / estimate / guess"]
+    S7["Step 7: Draft recommendation note<br/>(optional)"]
+
+    S1 --> S2 --> S3 --> S4 --> S5
+    S5 -- "can't write it" --> S1
+    S5 -- "steelman written" --> S6 --> S7
+```
+*Step 5 is a checkpoint, not just a task — failing to write a steelman sends you back to the brainstorm.*
 
 ---
 
@@ -260,3 +286,12 @@ This is the best practice exercise because it removes the pressure of an open de
 **Practice (live):** For your next technical decision that would clear the bar from rung 2 (irreversible, wide-reaching, or contested), write the options section before any discussion. Bring it to a colleague who will push back. Watch where they push. The places they push are the places your analysis was thinnest — and that is where the confidence labels and when-it-wins entries will have done the most to focus the conversation.
 
 **Bridge to Rung 5:** A strong options section is one component of the canonical decision record. In rung 5 you will learn to assemble the full ADR spine: context (from rung 3) + options (this rung) + decision with status and date + honestly-stated consequences. The options section you have built here slots directly into that structure. The main thing that changes is formality: in a standalone ADR, the decision is recorded as an immutable fact with a date, and the consequences (not just the anticipated costs, but what actually changes as a result of the decision) are named explicitly. Rung 5 also introduces the practice of supersession — what you do when circumstances change and the decision needs to be revisited — which depends on having an honest options record to look back at.
+
+```mermaid
+flowchart TD
+    C["Context<br/>(Rung 3)"] --> O["Options<br/>(Rung 4, this doc)"]
+    O --> D["Decision<br/>(status + date)"]
+    D --> Cons["Consequences<br/>honestly stated"]
+    Cons -.->|"circumstances change"| Super["Supersession"]
+```
+*The options section doesn't stand alone — it's the load-bearing middle of the ADR spine.*

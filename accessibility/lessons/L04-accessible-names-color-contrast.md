@@ -60,6 +60,22 @@ If nothing else provides a name, the browser falls back to `title`. The `title` 
 
 If `aria-labelledby` produces a string, the browser uses it and ignores everything else. If it's empty, it tries `aria-label`. And so on down the chain. This means if you put an `aria-labelledby` on an element and the referenced element has no text, you get an empty name — not a fallback to the next technique. An empty `aria-labelledby` suppresses the fallback. Always verify the referenced element actually has content.
 
+```mermaid
+flowchart TD
+    A["aria-labelledby present?"] -->|"yes, resolves to text"| N1["Name = referenced text<br/>chain stops"]
+    A -->|"no or empty"| B["aria-label present?"]
+    B -->|"yes"| N2["Name = aria-label text<br/>chain stops"]
+    B -->|"no"| C["Form input with<br/>associated label element?"]
+    C -->|"yes"| N3["Name = label text<br/>chain stops"]
+    C -->|"no"| D["Text content or<br/>alt-bearing image present?"]
+    D -->|"yes"| N4["Name = text content or alt<br/>chain stops"]
+    D -->|"no"| E["title attribute present?"]
+    E -->|"yes"| N5["Name = title, weak fallback"]
+    E -->|"no"| F["Unnamed — FAIL"]
+```
+
+*First non-empty technique wins and the chain stops there — an empty `aria-labelledby` does not fall through to the next step.*
+
 ### The accessible description: a companion, not a replacement
 
 The accessible name identifies the control. The accessible description provides supplementary information about it — a hint, a constraint, an error message. These are two separate things announced in sequence: name first, then role, then state, then description.
@@ -67,6 +83,13 @@ The accessible name identifies the control. The accessible description provides 
 `aria-describedby` works like `aria-labelledby` in structure — it references other elements by ID — but it feeds the description rather than the name. Screen readers typically announce descriptions after a brief pause following the name. The description might say "Must be at least eight characters" after the name "Password."
 
 Do not use `aria-describedby` when you mean `aria-labelledby`. A description is supplementary. The name is mandatory. An input that has only a description and no name is still unnamed.
+
+```mermaid
+flowchart LR
+    A["Name"] --> B["Role"] --> C["State"] --> D["Description"]
+```
+
+*Screen readers announce these in a fixed order — a description never substitutes for a missing name.*
 
 ### Common name failures
 
@@ -95,6 +118,19 @@ AAA targets are higher and are generally treated as aspirational rather than man
 **Focus indicators.** The visible ring or outline that shows which element has keyboard focus is a non-text UI component. It must meet contrast requirements. A browser's default blue outline on a white background typically passes. A thin dotted outline on a dark-themed site may not. Many designers suppress the default focus ring for visual reasons without providing an accessible replacement — this is both a contrast failure and a keyboard operability failure.
 
 **Disabled states.** Disabled controls are often exempted from contrast requirements in the standard, on the theory that they're not operable and the low contrast communicates inactivity. This is worth knowing, but be cautious: users who cannot perceive the low-contrast disabled state may spend time trying to interact with an inoperable element. Consider whether the disabled affordance actually communicates its purpose, and test with real users when possible.
+
+```mermaid
+flowchart TD
+    A["What are you measuring?"] --> B{"Is it disabled?"}
+    B -->|"yes"| X["Exempt from ratio<br/>(verify UX still communicates it)"]
+    B -->|"no"| C{"Text or<br/>non-text UI component?"}
+    C -->|"non-text<br/>(icon, border, focus ring)"| T1["3:1 required"]
+    C -->|"text"| D{"Large? (~18pt/24px normal<br/>or ~14pt/18.67px bold)"}
+    D -->|"yes"| T2["3:1 required"]
+    D -->|"no"| T3["4.5:1 required"]
+```
+
+*The applicable ratio depends on whether the element is text, its size and weight, and whether it's exempt as disabled.*
 
 ### Color is never the sole information channel
 

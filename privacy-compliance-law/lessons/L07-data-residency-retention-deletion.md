@@ -15,6 +15,22 @@ A research platform stores EU panelist data in an AWS PostgreSQL database in eu-
 - The ML training pipeline runs on a US-based GPU cluster and pulls from the EU database. Training data — personal data — is being transferred to the US every training run.
 - S3 backups of the EU database are configured with cross-region replication to us-east-1 for disaster recovery.
 
+```mermaid
+flowchart TD
+    DB["EU PostgreSQL<br/>(eu-west-1, Ireland)"]
+    DB -->|"log lines w/ panelist IDs, IPs"| DD["Datadog<br/>(US)"]
+    DB -->|"query results w/ participant data"| SF["Snowflake<br/>(us-east-1)"]
+    DB -->|"training data, every run"| ML["GPU training cluster<br/>(US)"]
+    DB -->|"cross-region replication"| S3["S3 backups<br/>(us-east-1)"]
+
+    style DB fill:#e8f4ea,stroke:#2e7d32
+    style DD fill:#fdeaea,stroke:#c62828
+    style SF fill:#fdeaea,stroke:#c62828
+    style ML fill:#fdeaea,stroke:#c62828
+    style S3 fill:#fdeaea,stroke:#c62828
+```
+*One database with an EU region setting, four invisible transfers to the US — none of them covered by an SCC.*
+
 Four data flows, each involving transfer of EU personal data to the US, none visible from looking at the production database's AWS region setting. None had an SCC in the contract. The data map said "stored in EU." The reality was not.
 
 ---
@@ -32,6 +48,18 @@ GDPR Chapter V restricts transfers of EU personal data to countries outside the 
 3. **Binding Corporate Rules (BCRs)**: for intra-group transfers within a multinational company. Expensive to establish; approved by a lead DPA.
 
 4. **Other derogations (Article 49)**: explicit consent (for occasional transfers), performance of a contract, vital interests, public register. Article 49 derogations are narrow and not intended for systematic commercial transfers.
+
+```mermaid
+flowchart TD
+    Q1{"Is the destination<br/>country adequate?"}
+    Q1 -->|Yes| OK["No additional mechanism needed"]
+    Q1 -->|No| Q2{"Intra-group transfer<br/>within one company?"}
+    Q2 -->|Yes| BCR["Binding Corporate Rules<br/>(expensive, lead-DPA approved)"]
+    Q2 -->|No| Q3{"Occasional transfer,<br/>consent/contract basis?"}
+    Q3 -->|Yes| A49["Article 49 derogation<br/>(narrow, not for systematic transfers)"]
+    Q3 -->|No| SCC["Standard Contractual Clauses<br/>+ Transfer Impact Assessment"]
+```
+*For most commercial vendor relationships, this decision tree ends at SCCs.*
 
 For most commercial products, the mechanism is SCCs in the vendor contract. The practical checklist:
 - Every vendor that receives EU personal data and is based in a non-adequate country must have SCCs in the contract.
@@ -74,6 +102,21 @@ GDPR's storage limitation principle (Article 5(1)(e)) requires data to be kept "
 3. **Handle legal-hold overrides.** Certain data must be retained for legal compliance even after the privacy retention period: tax records (typically 7 years in the UK, varies by jurisdiction), legal dispute holds, fraud investigation records. The system must be able to place a legal hold on specific data that overrides the automated deletion.
 
 4. **Address backups explicitly.** Backups are the most common retention gap. If you delete a user from the primary database but the backup from 30 days ago still contains them, and you restore the backup for DR, the deleted user reappears. Options: (a) maintain a deletion log and replay it after any backup restore, (b) set backup retention periods shorter than the primary retention periods, (c) use backup encryption and key deletion (crypto-shredding) to make old backups unintelligible.
+
+```mermaid
+sequenceDiagram
+    participant U as User
+    participant P as Primary DB
+    participant B as Backup (30 days old)
+    participant O as Ops team
+
+    U->>P: Deletion request, user erased
+    Note over B: Backup from before the request<br/>still contains the user
+    O->>B: Restore backup for disaster recovery
+    B->>P: Restore overwrites primary
+    Note over P: Deleted user reappears
+```
+*Without a deletion log to replay, or shorter backup retention, a DR restore silently undoes the erasure.*
 
 ### Deletion: what "complete" actually means
 

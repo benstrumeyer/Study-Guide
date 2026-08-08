@@ -30,7 +30,28 @@ The .NET GC divides the managed heap into **generations**:
 
 The GC promotes an object if it is still alive at collection time. If your method allocates a `List<string>` as a local variable but the request lives long enough to survive a Gen 0 sweep, that list gets promoted to Gen 1. If the request lives longer still — or you cache results incorrectly — it lands in Gen 2. Now it only gets freed during a full GC.
 
+```mermaid
+stateDiagram-v2
+    [*] --> Gen0: object allocated
+    Gen0 --> Gen0: collected (dies, common case)
+    Gen0 --> Gen1: survives Gen0 collection
+    Gen1 --> Gen1: collected (dies)
+    Gen1 --> Gen2: survives again
+    Gen2 --> [*]: freed only by full GC
+```
+*Most objects die in Gen 0 for free; only long-lived survivors pay the cost of promotion.*
+
 **Allocation pressure** is the rate at which new memory is handed out. High allocation pressure causes frequent Gen 0 collections, which promote survivors more often, which fill Gen 1 and eventually Gen 2, which trigger full GCs. The chain reaction is why "just allocate less" is the universal first fix.
+
+```mermaid
+flowchart TD
+    A["High allocation rate"] --> B["Frequent Gen 0 collections"]
+    B --> C["More survivors promoted per sweep"]
+    C --> D["Gen 1 fills up"]
+    D --> E["Gen 2 fills up"]
+    E --> F["Full GC triggered<br/>(tens of ms pause)"]
+```
+*"Just allocate less" works because every link in this chain reaction starts with the allocation rate.*
 
 ### Stack vs. Heap
 
@@ -97,6 +118,22 @@ The CLR thread pool maintains a set of worker threads. When you `await` a `Task`
 **Thread pool starvation** is a production failure mode: if synchronous blocking code (`Task.Result`, `Thread.Sleep`, blocking I/O) occupies all pool threads, async continuations queue up and latency spikes. The symptom is high CPU idle combined with queued work — the threads are blocked, not busy.
 
 The thread pool uses a **hill-climbing algorithm** to size itself. It injects threads slowly until throughput stops improving, then backs off. If starvation occurs, the pool will eventually inject more threads, but the recovery is slow (seconds, not milliseconds). The fix is always to write truly async I/O paths and never block synchronously in pool threads.
+
+```mermaid
+sequenceDiagram
+    participant Req as Incoming request
+    participant Pool as Thread pool
+    participant Sync as Blocking call (.Result / Thread.Sleep)
+    participant Async as Async continuation
+
+    Req->>Pool: needs a thread
+    Pool->>Sync: thread picks up sync-over-async code
+    Sync-->>Pool: thread held hostage until call returns
+    Async->>Pool: continuation ready, needs a thread
+    Pool--xAsync: no threads available, queued
+    Note over Pool: hill-climbing injects threads slowly,<br/>recovery takes seconds not milliseconds
+```
+*CPU looks idle because the threads are blocked, not busy — the queue is the tell.*
 
 ### BenchmarkDotNet
 

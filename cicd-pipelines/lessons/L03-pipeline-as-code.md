@@ -66,6 +66,15 @@ Say your main branch deploys to production via ECS. You have a feature branch th
 
 With a UI-configured pipeline, there is typically one pipeline for the repo, and changes to it take effect immediately for everyone. Experimentation is dangerous because a change you make to try something on your branch affects every other branch running through that pipeline at the same time.
 
+```mermaid
+flowchart TD
+    Main["main branch"] --> MainFile["pipeline file on main<br/>(deploys to ECS)"]
+    Feature["feature branch"] --> FeatureFile["pipeline file on feature branch<br/>(deploys to Kubernetes)"]
+    MainFile --> MainRun["CI run uses ECS pipeline"]
+    FeatureFile --> FeatureRun["CI run uses Kubernetes pipeline"]
+```
+*Each branch runs whatever pipeline file is checked out on it, so the experiment cannot leak into main.*
+
 Branch-awareness also matters for long-running parallel development. If your team is working on two separate features simultaneously, each with different infrastructure requirements, they can maintain different pipeline configurations on their respective branches without stepping on each other. The merge resolves conflicts in the pipeline file the same way it resolves conflicts in any other file.
 
 ### Structure: stages, steps, and what to parameterize
@@ -75,6 +84,17 @@ A well-structured pipeline file mirrors the conceptual structure of your deliver
 The stage boundary is a meaningful checkpoint. Stages typically run in sequence, with each stage only beginning if the prior stage succeeded. This is the fail-fast principle in practice: you do not spend ten minutes running integration tests if the unit tests failed in thirty seconds. The cheap check gates the expensive one.
 
 Steps within a stage are the atomic units of work. A step might be a shell command, a call to a reusable action, or a reference to a shared script. Steps within a stage often share an environment — the same working directory, the same set of environment variables — while stages on different runners get genuinely clean environments.
+
+```mermaid
+flowchart TD
+    A["Build stage"] --> B{"Build succeeded?"}
+    B -- No --> X["Pipeline stops, fail fast"]
+    B -- Yes --> C["Test stage"]
+    C --> D{"Tests passed?"}
+    D -- No --> X
+    D -- Yes --> E["Deploy stage"]
+```
+*Each stage gates the next, so an expensive stage never runs after a cheap one has already failed.*
 
 When structuring your file, distinguish between what is structural (the sequence of stages and the commands that execute them) and what legitimately varies (the name of the image to deploy, the timeout for a specific test suite, the region to deploy to). Things that vary by environment or by team preference should be parameterized — turned into variables or inputs — rather than hardcoded. This makes the file adaptable without requiring a reader to hunt for magic strings buried in the middle of commands.
 
@@ -97,6 +117,19 @@ The file should never contain: secrets, passwords, API tokens, private keys, or 
 The reason is not just security (though that alone is sufficient). It is also about correctness. If you hardcode a production database URL into your pipeline file, then every branch, every pull request, every experimental run, is pointing at production. The moment a developer on a feature branch triggers CI, they are running commands against real production infrastructure. This will eventually cause an incident.
 
 The principle is: the pipeline file describes the shape of the delivery process. The runtime environment provides the substance — the actual credentials, the actual endpoints, the actual values that make the process execute against a specific real target. Keeping these two concerns separate makes the file safe to read, safe to share, and safe to merge without any actor in the review chain needing access to production secrets.
+
+```mermaid
+flowchart LR
+    subgraph File["Pipeline file, committed to repo"]
+        S["Stages, steps, commands,<br/>trigger conditions"]
+    end
+    subgraph Runtime["CI runner environment, injected"]
+        R["Secrets, credentials,<br/>environment URLs"]
+    end
+    S --> Run["Pipeline execution"]
+    R --> Run
+```
+*The file describes the shape of the process, the runtime supplies the substance.*
 
 This separation also enables a powerful property: the reproducible-from-repo principle. Someone who clones your repository — including a new team member on their first day, or an auditor reviewing your delivery process — can read your pipeline file and understand the complete intent of how your software is built, tested, and deployed. They may not have the secrets required to execute it against production, and they should not. But the structure, the logic, the sequence, the commands — all of it is visible and auditable from the file.
 

@@ -36,6 +36,14 @@ For most SaaS companies pursuing their first SOC 2, the scope is Security + poss
 
 For a US-focused company selling to enterprise: SOC 2 Type II is the standard ask. For European enterprise customers: ISO 27001 is often preferred. Many companies pursue both.
 
+```mermaid
+flowchart TD
+    A["Where is your enterprise customer base?"] -->|"US-focused"| B["SOC 2 Type II"]
+    A -->|"European enterprise"| C["ISO 27001"]
+    A -->|"Both regions matter"| D["Pursue both"]
+```
+*Which framework to pursue depends on where the enterprise customers are.*
+
 ### The Security criterion's Common Criteria (CC) in engineering terms
 
 The CC are organized around: control environment, communication, risk assessment, monitoring, logical and physical access, system operations, change management, and risk mitigation.
@@ -90,6 +98,14 @@ A compliance failure that auditors commonly find: "We review access quarterly" â
 
 Building for auditability means: before implementing any control, ask "how will we prove this is operating?" and design the evidence collection as part of the control implementation.
 
+```mermaid
+flowchart TD
+    R["Quarterly access review happens"] --> M{"How is it recorded?"}
+    M -->|"Someone remembers a meeting happened"| F["No evidence artifact<br/>Audit exception"]
+    M -->|"Ticketed, approved list stored with timestamp,<br/>removals generate a log entry"| P["Auditor can verify it happened<br/>Passes"]
+```
+*The control is the same either way â€” only the evidence trail decides whether the audit passes.*
+
 Tools that generate audit-ready evidence automatically:
 - **AWS CloudTrail / GCP Cloud Audit Logs / Azure Activity Log**: every API call to the cloud provider, immutable, retained automatically.
 - **Terraform / IaC**: infrastructure changes are in version control; every change is traceable to a PR, a CI/CD run, and a deployment record.
@@ -131,6 +147,16 @@ SOC 2 Type II typically requires a minimum 6-month observation period. During th
 
 **Step 6: Engage an auditor.**
 Select a SOC 2 audit firm. Provide evidence packages organized by control. Respond to findings (exceptions) during the audit. Receive the report.
+
+```mermaid
+flowchart TD
+    S1["1. Define scope<br/>(TSC + system boundary)"] --> S2["2. Map controls to CC"]
+    S2 --> S3["3. Identify evidence gaps"]
+    S3 --> S4["4. Implement controls + document"]
+    S4 --> S5["5. Run observation period<br/>(6+ months)"]
+    S5 --> S6["6. Engage an auditor"]
+```
+*Steps 3 and 4 repeat per control; the observation period only starts once controls are actually operating.*
 
 ---
 

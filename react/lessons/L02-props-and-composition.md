@@ -15,6 +15,14 @@ This is **composition**: building complex UIs by nesting well-shaped pieces, rat
 
 One more thing to anchor before the mechanics: data in React flows in one direction — from parent to child, always. A parent decides what a child sees. The child cannot push data back up through props. It cannot change its own props. It receives them, uses them to build its description of the UI, and that is the end of its role. This is not a limitation; it is the feature. One-way flow is what makes React apps easy to reason about. When you see a bug, you trace *up* the tree to find who owns the data. There is no ambient mutation to hunt for.
 
+```mermaid
+flowchart TD
+    A["Parent component<br/>(owns the data)"] -->|"props flow down"| B["Child component"]
+    B -.->|"❌ no direct write-back"| A
+```
+
+*Props travel one way; a child that wants to affect its parent must be handed a callback instead of writing back.*
+
 ---
 
 ## What's actually happening
@@ -44,6 +52,19 @@ function Card({ title, badge }) {
 ```
 
 Destructuring is not React magic — it is plain ES2015 JavaScript. React does not care which form you use. Destructuring wins in practice because it makes the component's "interface" visible at a glance: every name in the destructure list is something this component expects the caller to provide.
+
+```mermaid
+sequenceDiagram
+    participant J as JSX call site
+    participant R as React
+    participant C as Card component
+    J->>R: Card element with title=Hello, badge=New
+    R->>R: build the props object
+    R->>C: call Card with that object
+    C->>C: destructure title and badge
+```
+
+*React does the object-building; destructuring in the parameter list just names what you expect to find inside it.*
 
 ### Default values live in the destructure
 
@@ -113,6 +134,17 @@ Follow these steps every time you extract a reusable component from repeated mar
 2. **Name what varies.** List every piece that differs between instances. Those become your props.
 
 3. **Decide: data or structure?** If the variation is a *value* (a string, a number, a URL), it is a prop. If the variation is *nested JSX* (a paragraph, a list, a whole sub-tree), it belongs in `children` — or as a named element prop if you need multiple slots.
+
+```mermaid
+flowchart TD
+    V["What varies between instances?"] --> D{"Is it a value?<br/>(string, number, URL)"}
+    D -->|Yes| P["Make it a prop"]
+    D -->|"No, it's nested JSX"| Q{"One slot or multiple?"}
+    Q -->|One| CH["Use children"]
+    Q -->|Multiple| EL["Use named element props"]
+```
+
+*The same question — value or structure? — routes every prop decision in the workflow.*
 
 4. **Write the component signature.** Put all your identified props in the destructure. Give sensible defaults to optional ones. Put `children` last if you use it.
 

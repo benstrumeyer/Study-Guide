@@ -11,6 +11,22 @@ Imagine you walk into a public library. The librarian does not remember you. Eve
 
 That is statelessness. The server has no per-client session. Every HTTP request is self-contained. The consequence for scaling is profound: you can run a hundred copies of your server behind a load balancer and route any request to any instance. No sticky sessions, no session replication, no shared in-memory state that breaks when a node restarts. The horizontal scaling story for REST APIs is entirely predicated on this property.
 
+```mermaid
+sequenceDiagram
+    participant C as Client
+    participant LB as Load Balancer
+    participant S1 as Server Instance 1
+    participant S2 as Server Instance 2
+    C->>LB: Request 1, carries Authorization header
+    LB->>S1: Route to instance 1
+    S1-->>C: Response, then instance forgets everything
+    C->>LB: Request 2, carries Authorization header
+    LB->>S2: Route to instance 2, no session to find
+    S2-->>C: Response, identity proved again from the token
+```
+
+*Any instance can serve any request because the client, not the server, carries the context.*
+
 Now extend the analogy. That same library has two million books. You do not want all of them. You want a curated slice: mystery novels, published after 2010, sorted by average rating, twenty at a time. The library's catalog system has to give you a way to express those constraints without becoming a full query language — and it has to tell you how to get the next twenty when you are ready.
 
 That is the collection-query contract. Statelessness sets the architectural foundation; pagination, filtering, sorting, and field selection are the practical tools that make large collections usable. This lesson delivers both.
@@ -91,6 +107,17 @@ Keyset pagination limitations:
 | UI has page number controls | UI has "load more" or infinite scroll |
 
 For most production APIs serving large data, cursor pagination is the right default. Offset pagination is fine for admin dashboards with bounded datasets and a genuine page-number UI.
+
+```mermaid
+flowchart TD
+    A["Designing pagination for a list endpoint"] --> B{"Dataset size?"}
+    B -->|"Thousands, bounded"| C{"Need to jump to<br/>arbitrary page numbers?"}
+    B -->|"Large or unbounded"| D["Use cursor/keyset pagination"]
+    C -->|"Yes, page-number UI"| E["Use offset/limit pagination"]
+    C -->|"No, sequential paging<br/>or infinite scroll"| D
+```
+
+*The decision hinges on dataset size first, then on whether the UI needs random access to a page.*
 
 ### Filtering
 
@@ -356,6 +383,21 @@ Content-Type: application/json
 **The mistake:** Generating a short cursor token (like a UUID), storing the actual sort position in a server-side cache keyed by that UUID, and returning the UUID to the client. This feels clean but violates statelessness and introduces a new dependency: the cache must be shared across all server instances, it can expire, and it grows without bound.
 
 **The fix:** Encode the sort position directly in the cursor value (base64 is fine). The cursor is self-contained. No server-side storage required. The client owns the cursor; the server only validates and decodes it.
+
+```mermaid
+flowchart LR
+    subgraph Mistake["Stateful cursor, anti-pattern"]
+        A1["Client requests page"] --> A2["Server generates a UUID token"]
+        A2 --> A3["Server stores sort position<br/>in a shared cache"]
+        A3 --> A4["Server returns the UUID to client"]
+    end
+    subgraph Fix["Stateless cursor, correct"]
+        B1["Client requests page"] --> B2["Server encodes sort position<br/>directly in a base64 cursor"]
+        B2 --> B3["Server returns the cursor to client"]
+    end
+```
+
+*The anti-pattern reintroduces a shared dependency; the fix keeps the sort position traveling with the client.*
 
 ---
 

@@ -23,6 +23,25 @@ This lesson is about seeing that shape clearly before you touch any code: draw t
 - Message-queue payloads, CSV/Excel imports, environment variables set by CI/CD.
 - **Data read back out of your own database.** This is the one people forget entirely. If a value was written at time T1 by a user, it is still untrusted input at time T2 when a different code path reads it and hands it to a new sink. Validation that ran once on write does not retroactively make every future read safe — the later sink might care about things the original validation never checked. This is *second-order* (stored) injection, and it's why "it's already in our database" is not a security argument.
 
+```mermaid
+sequenceDiagram
+    participant U as User
+    participant Write as App (write path, T1)
+    participant DB as Database
+    participant Read as App (read path, T2)
+    participant Sink as New sink, e.g. thumbnail job
+
+    U->>Write: Submit value
+    Write->>Write: Validate for "reasonable subject line"
+    Write->>DB: Store raw canonical value
+    Note over DB: Months later, a new feature is added
+    Read->>DB: Read the same stored value
+    Read->>Sink: Hand value to a sink T1's validation never anticipated
+    Note over Sink: No shell-metacharacter check ever ran
+```
+
+*The value is validated once, at T1, for a sink that didn't exist yet — by T2 it is untrusted again.*
+
 **What counts as "untrusted."** Untrusted doesn't mean "typed by a malicious user." It means: *this value crossed a boundary where you cannot prove, by construction, that it already satisfies the assumptions the next piece of code is about to make about it.* A value from your own company's other microservice is untrusted at your service's boundary, even though a colleague wrote the code that produced it, because you don't control its release cycle, its input validation, or whether someone adds a new field to it next sprint. A value you validated yourself, six months ago, on write, is untrusted again the moment a new code path reads it for a purpose the original validation didn't anticipate. Trust is a property of a specific boundary crossing at a specific moment, not a property that a value earns once and keeps forever.
 
 **Sink.** A sink is any interpreter that will parse part of the string as *syntax* rather than just *data*. SQL engines, HTML/DOM renderers, JavaScript engines, shells, filesystem path resolvers, template engines, XML/LDAP/NoSQL query parsers, and log formatters (which downstream tools like SIEMs or log viewers may themselves render as HTML) are all sinks. The defining property of a sink is that some substring of your "harmless" data — a quote, an angle bracket, a semicolon, a `../`, a `{{` — has a *second meaning* to that interpreter. Your application's raw internal representation of the value should have exactly one meaning: it's data. Each sink is where that guarantee gets tested, and it gets tested independently at every sink, every time.
@@ -39,6 +58,21 @@ This lesson is about seeing that shape clearly before you touch any code: draw t
   DB re-read)                       pre-    ├─→ template sink    (needs: engine auto-escape intact)
                                     encoded) └─→ log sink         (needs: log-safe / newline strip)
 ```
+
+```mermaid
+flowchart LR
+    S["Source<br/>(HTTP body, header, webhook, DB re-read)"] --> V["Validate<br/>(shape, length, type, allowlist)"]
+    V --> C[("Canonical storage<br/>raw, not pre-encoded")]
+    C --> SQL["SQL sink<br/>needs: parameterized query"]
+    C --> HB["HTML body sink<br/>needs: HTML-entity encode"]
+    C --> HA["HTML attr sink<br/>needs: attribute-entity encode"]
+    C --> SH["Shell argv sink<br/>needs: argv array, no shell"]
+    C --> FS["Filesystem sink<br/>needs: canonical-path containment"]
+    C --> TPL["Template sink<br/>needs: engine auto-escape intact"]
+    C --> LOG["Log sink<br/>needs: log-safe, newline strip"]
+```
+
+*One canonical value, fanning out to seven sinks, each demanding its own sink-specific treatment right before it's used.*
 
 The critical, easy-to-miss detail is that storage sits *between* validation and encoding, and storage should hold the raw canonical value — never a pre-encoded one. If you HTML-encode a value before storing it, and later that stored value needs to go into a SQL query or a shell argument, you've encoded it for the wrong destination — and you've also corrupted the data (`&amp;` is not what the user typed, and now every non-HTML sink sees the wrong string). Encoding is not a property of the *value*; it's a property of the *value-sink pair*. That's why it has to happen right before the sink, every time, independently for each branch of the fan-out — not once, near the source, for all of them at once.
 
@@ -67,6 +101,20 @@ Do this for one real feature in your codebase before writing or reviewing any va
    Then, for every hit, ask "does this line hand the value to an interpreter, or just move it around?" Don't stop at the first sink you find. This step is where teams usually discover sinks they'd forgotten existed: the nightly export job, the Slack notifier, the PDF generator, the log aggregator's HTML dashboard.
 4. **Classify each sink's destination language.** SQL, HTML body, HTML attribute, JS string, URL, shell argv, filesystem path, template syntax, log line, XML/LDAP query, NoSQL operator — each is a distinct grammar with distinct dangerous characters and distinct escaping rules. "It's all going into a web page" is not specific enough; body and attribute context inside the same page need different treatment.
 5. **For each sink, ask the two questions separately.** (a) Was this value validated at the source for the constraints that matter — length, charset, format, allowed values? (b) Is it correctly transformed for *this* sink's grammar right before it's handed to the interpreter? Answer both, independently, per sink. A "yes" on one is not evidence for the other.
+
+```mermaid
+flowchart TD
+    Q1{"Validated at the source?"}
+    Q1 -->|No| Q2a{"Encoded correctly at this sink?"}
+    Q1 -->|Yes| Q2b{"Encoded correctly at this sink?"}
+    Q2a -->|No| Both["Missing job: Both"]
+    Q2a -->|Yes| ValOnly["Missing job: Validation"]
+    Q2b -->|No| EncOnly["Missing job: Encoding"]
+    Q2b -->|Yes| NoneMissing["Missing job: None"]
+```
+
+*The two questions are independent — a "yes" on validation tells you nothing about the encoding answer, and vice versa.*
+
 6. **Mark the gap and prioritize fixes nearest the sink first.** Fix the sink-side control — parameterized query, context-aware encoder, argv-array exec, path containment check — because that's what actually closes the vulnerability class for that sink, regardless of what slips past validation. Then tighten source-side validation as defense-in-depth on top. Validation alone never covers every sink's syntax; encoding alone without validation still lets malformed/oversized/wrong-type garbage into the system. When triaging limited time: encoding-at-the-sink stops the exploit; validation-at-the-source stops the noise and reduces the attack surface reaching every sink downstream.
 
 ## Produce the artifact

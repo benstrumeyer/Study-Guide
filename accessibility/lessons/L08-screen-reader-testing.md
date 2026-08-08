@@ -76,6 +76,17 @@ Screen readers on Windows (NVDA and JAWS) have two primary modes:
 
 Screen readers switch between these modes automatically based on focus. When focus moves to a text input, forms mode engages. When focus leaves the input, browse mode returns. This automatic switching works correctly for native HTML elements. It can break for custom widgets.
 
+```mermaid
+stateDiagram-v2
+    [*] --> BrowseMode
+    BrowseMode --> FocusMode: Focus enters text input or widget
+    FocusMode --> BrowseMode: Focus leaves the input
+    BrowseMode: Keystrokes intercepted by screen reader<br/>H = next heading, D = next landmark
+    FocusMode: Keystrokes passed to browser<br/>H types the letter H
+```
+
+*Automatic switching works for native HTML elements but can break for custom widgets that never trigger the transition.*
+
 The bugs that arise from mode-switch problems:
 
 - A custom widget that expects arrow-key navigation but doesn't get it because the screen reader is in browse mode and intercepting the arrows.
@@ -94,6 +105,22 @@ The two politeness levels have meaningfully different behavior:
 **aria-live="polite"** queues the announcement to be delivered when the screen reader finishes its current speech. If the user is reading a paragraph, the announcement waits until they pause. This is almost always the right choice for status messages, success notifications, and secondary information.
 
 **aria-live="assertive"** interrupts whatever the screen reader is currently saying and delivers the announcement immediately. This is appropriate for time-critical errors — a critical system failure, a session expiring — but it should be rare. A page with multiple assertive regions or one that announces assertively on every keystroke creates a hostile experience: the user is constantly interrupted mid-sentence, and they cannot hear what they were trying to hear.
+
+```mermaid
+sequenceDiagram
+    participant P as Page
+    participant SR as Screen Reader
+    participant U as User
+
+    P->>SR: Update polite region, "3 results found"
+    Note over SR: Waits for current speech to finish
+    SR-->>U: Announces after the pause
+
+    P->>SR: Update assertive region, "Session expiring"
+    SR-->>U: Interrupts current speech immediately
+```
+
+*Polite waits its turn, assertive cuts in — overusing assertive turns every update into an interruption.*
 
 What automation cannot assess about live regions:
 
@@ -140,6 +167,20 @@ If an announcement is confusing, stop. Examine the DOM and the accessibility tre
 If you tested NVDA+Chrome, now try VoiceOver+Safari (or VoiceOver+Safari on iOS). Note any differences. Some issues are browser-specific or screen-reader-specific. Some are present everywhere.
 
 **Step 7: Produce the artifact** (see next section).
+
+```mermaid
+flowchart TD
+    A["Step 1<br/>Define the flow before opening the screen reader"] --> B["Step 2<br/>Configure the test environment"]
+    B --> C["Step 3<br/>Skim with structure navigation first"]
+    C --> D["Step 4<br/>Drive the flow, narrating aloud"]
+    D --> E{"Something sounds wrong?"}
+    E -->|Yes| F["Step 5<br/>Pause and investigate the DOM/AX tree"]
+    F --> D
+    E -->|No| G["Step 6<br/>Repeat the flow on a second pairing"]
+    G --> H["Step 7<br/>Produce the artifact"]
+```
+
+*Step 5 loops back into the flow rather than being a one-time detour — investigate, then keep driving.*
 
 ---
 

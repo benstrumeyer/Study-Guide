@@ -81,6 +81,22 @@ The real engineering challenge is: your application probably does have legitimat
 
 The browser checks: does the nonce on this script tag match the nonce in the policy? If yes, the script runs. If the nonce is absent or wrong, it is blocked. An attacker who can inject `<script>alert(1)</script>` into the page does not know what the nonce for this response is — they would have had to read the response header as it was generated server-side. They can't. Their script is blocked. Your legitimate scripts, which carry the nonce your server put there, continue to work.
 
+```mermaid
+sequenceDiagram
+    participant S as Server
+    participant B as Browser
+    participant L as Legit inline script
+    participant A as Attacker-injected script
+
+    S->>B: Response, header script-src 'nonce-r4nd0m'
+    S->>B: Body contains script nonce="r4nd0m"
+    Note over A: Injected script has no nonce, attacker never saw the header
+    B->>B: Compare each inline script's nonce to the policy nonce
+    B->>L: Nonce matches, execute
+    B--xA: Nonce missing or wrong, blocked
+```
+*The nonce is the link between header and tag, legitimate script carries it, injected script cannot guess it.*
+
 The security guarantee collapses entirely if you reuse nonces. If the nonce is static — the same value every response, or per-session rather than per-response — an attacker who can read any previous response (or has visited your site themselves) knows the nonce. They inject `<script nonce="that-nonce">...</script>` and it runs. Generate a fresh cryptographically random nonce per response. This is not optional.
 
 **Hashes** are the alternative for scripts whose content is fixed and known at deploy time. You compute the SHA-256 (or SHA-384, SHA-512) hash of the script's exact content, base64-encode it, and place it in the policy:
@@ -107,6 +123,15 @@ It is worth naming the spectrum explicitly because it clarifies where effort has
 
 **Tight nonce/hash + `strict-dynamic` + narrow `connect-src`.** This is the configuration that actually reduces XSS blast radius in practice. Injected inline scripts are blocked. External scripts not loaded by a trusted script are blocked. Even if a script manages to execute through some residual vector, `connect-src` limits where it can phone home.
 
+```mermaid
+flowchart TD
+    A["No CSP at all<br/>(XSS unconstrained)"] --> B["CSP with 'unsafe-inline'<br/>(looks real, blocks nothing)"]
+    B --> C["Host allow-lists,<br/>no 'unsafe-inline'<br/>(blocked unless gadget on allowed host)"]
+    C --> D["Nonce-based CSP<br/>(injected scripts blocked)"]
+    D --> E["Nonce/hash + strict-dynamic<br/>+ narrow connect-src<br/>(blast radius actually reduced)"]
+```
+*Each rung closes a specific gap the previous one left open, no rung skips ahead on its own.*
+
 ### Report-only rollout: seeing the app's real shape before enforcing
 
 The most important operational tool in CSP deployment is `Content-Security-Policy-Report-Only`. This header has identical syntax to `Content-Security-Policy` but enforces nothing — the browser evaluates what would be blocked, generates a JSON violation report, and sends it to your reporting endpoint. The page works exactly as before. You see exactly what your policy would break.
@@ -122,6 +147,18 @@ The correct rollout sequence is:
 5. Gradually tighten the policy while continuing to collect reports.
 6. When violations are only from attacker-probing or third-party noise, flip the header name from `Report-Only` to enforcing.
 7. Continue running a parallel `Report-Only` header for the next iteration.
+
+```mermaid
+stateDiagram-v2
+    [*] --> ReportOnly: permissive report-only policy
+    ReportOnly --> Collecting: collect violations, days to weeks
+    Collecting --> Analyzing: analyze what reports reveal
+    Analyzing --> Tightening: add origins, add nonces, drop unsafe-inline
+    Tightening --> Collecting: keep collecting
+    Tightening --> Enforcing: violations are only noise or probes
+    Enforcing --> ReportOnly: next tighter iteration runs in parallel
+```
+*The policy never really finishes, each enforcing release opens a new report-only cycle behind it.*
 
 The reporting endpoint receives a JSON body for each violation. The format includes the blocked URI, the violated directive, the source file and line where the violation occurred, and the document URI. This gives you a map of your application's actual resource dependencies — far more accurate than guessing.
 

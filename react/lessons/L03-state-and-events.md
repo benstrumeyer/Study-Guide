@@ -49,6 +49,23 @@ console.log(value); // still the old value!
 
 The official React docs describe this with the phrase "state as a snapshot" — each render captures a frozen picture of state at that point in time.
 
+```mermaid
+sequenceDiagram
+    participant U as User
+    participant H as Event Handler
+    participant R as React
+
+    U->>H: click
+    H->>R: setValue(42)
+    Note over R: Update queued, not applied yet
+    H->>H: console.log(value), still old snapshot
+    Note over H: Handler finishes running
+    R->>R: Re-render scheduled
+    R-->>H: New render, value = 42
+```
+
+*Calling the setter queues a future render — it never changes the value the current call already captured.*
+
 ### Batching: multiple setState calls, one re-render
 
 React 18 and later batch all state updates triggered within the same event handler (and in most async contexts too) into a single re-render. If you call `setA(1)` and `setB(2)` in the same click handler, React processes both before re-rendering — the component re-renders once, not twice. This is automatic and generally what you want.
@@ -62,6 +79,20 @@ setCount(prev => prev + 1);
 ```
 
 Why does this matter? Because `value` is a snapshot. If you call `setValue(value + 1)` three times in a row in the same handler, all three reads see the same snapshot and you end up incrementing by 1, not 3. The functional form (`prev => prev + 1`) enqueues transformations — React applies them in sequence against the latest queued value, so three calls correctly increment by 3.
+
+```mermaid
+sequenceDiagram
+    participant H as Handler
+    participant Q as React's update queue
+
+    H->>Q: setCount(prev => prev + 1)
+    H->>Q: setCount(prev => prev + 1)
+    H->>Q: setCount(prev => prev + 1)
+    Note over Q: Each function applied in turn against the latest queued value
+    Q-->>H: final count = start + 3
+```
+
+*The functional form chains off the queue instead of the stale snapshot, so three calls correctly add up to three.*
 
 **Rule of thumb:** whenever the new value is calculated from the old value, use the functional updater form. For state that is completely replaced (e.g., a string typed into an input), the plain form is fine.
 
@@ -104,6 +135,23 @@ A controlled input wires `value` to a state variable and `onChange` to a setter:
 ```
 
 Now the DOM input's displayed value is always exactly `text`. The user types a character, `onChange` fires, `setText` updates state, React re-renders, the input re-renders with the new value. The loop is complete and React owns the value.
+
+```mermaid
+sequenceDiagram
+    participant U as User
+    participant I as Input (DOM)
+    participant C as Component
+    participant S as State
+
+    U->>I: types a character
+    I->>C: onChange fires
+    C->>S: setText(e.target.value)
+    S-->>C: re-render scheduled
+    C-->>I: renders with value={text}
+    Note over I: Input now displays the new text
+```
+
+*The DOM never holds the truth on its own — it displays whatever state says, one loop later.*
 
 An uncontrolled input (no `value` prop, or using `defaultValue`) is managed by the DOM. Both have uses, but controlled inputs are the standard for forms where you need to read, validate, or transform the input value.
 

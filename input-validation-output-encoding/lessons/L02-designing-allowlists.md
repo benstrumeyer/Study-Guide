@@ -44,6 +44,21 @@ Every allowlist spec is built from four dimensions. Skipping any one of them lea
 
 A value that passes type, length, and range but fails format is still rejected. A value that's the right format but out of range is still rejected. All four gates have to open, or the value doesn't get through — that's what "fail closed" means in practice: the default state is *rejected*, and the validator's job is to earn a pass, not the input's job to earn a fail.
 
+```mermaid
+flowchart TD
+    IN[Input] --> T{"Type OK?"}
+    T -->|No| REJ[Reject]
+    T -->|Yes| L{"Length OK?"}
+    L -->|No| REJ
+    L -->|Yes| RS{"Range / set OK?"}
+    RS -->|No| REJ
+    RS -->|Yes| F{"Format OK?"}
+    F -->|No| REJ
+    F -->|Yes| ACC[Accept]
+```
+
+*All four gates must open for the value to pass — any single failure routes to reject.*
+
 Compare that to a denylist, which is really just an allowlist with the permitted set defined as "the complement of everything I thought to block" — a set so large and fuzzy that "defining" it is a category error. The four-dimension table doesn't even make sense applied to a denylist, because a denylist doesn't define type, length, range, or format at all. It defines a blocklist of substrings and hopes the rest of the infinite space is safe by omission. That's the tell: if you can't fill in all four columns of the table above for a field, you don't have an allowlist yet — you have a filter, and filters get bypassed by the technique catalog above, one row at a time, usually in production.
 
 One more distinction that trips people up: **allowlist validation is not the same job as output encoding.** Validation asks "is this value well-formed and permitted to exist in my system at all?" — a yes/no gate applied once, at the trust boundary, on entry. Encoding asks "how do I neutralize this value for the specific destination it's about to be written into?" — applied every time, at every sink, tailored to that sink. A perfectly validated username (`alice_92`) still needs HTML-entity encoding before it's interpolated into a web page, still needs a parameterized query slot before it's used in SQL, still needs argv-array placement before it touches a shell. Validation narrows what can exist; encoding neutralizes what's about to be interpreted. Neither substitutes for the other — a tight allowlist upstream does not mean you can skip encoding downstream. (This split is the whole spine of the guide — see L01.)
@@ -68,6 +83,19 @@ Building an allowlist spec for a real field is a fixed sequence. Skipping steps 
 
 7. **Specify the exact rejection behavior.** What HTTP status, what error shape, what gets logged (not the raw payload verbatim into a log an attacker could poison — that's L07's territory, but don't manufacture that gap here), whether the failure message is generic ("invalid input") or field-specific enough to be useful without leaking implementation details an attacker could use to refine the next attempt.
 8. **Test the spec against a bypass corpus**, not just valid examples — empty string, max-length-plus-one, null bytes, leading/trailing whitespace, mixed case, Unicode homoglyphs, doubled encoding, every row of the technique table above. If a test suite only has "good" examples, the reject path has never actually been exercised (full technique in L09).
+
+```mermaid
+flowchart TD
+    S1["1. Enumerate sinks"] --> S2["2. Pick narrowest type"]
+    S2 --> S3["3. Set length bounds"]
+    S3 --> S4["4. Define range or set"]
+    S4 --> S5["5. Write anchored format regex"]
+    S5 --> S6["6. Decide reject vs sanitize<br/>(default: reject)"]
+    S6 --> S7["7. Specify rejection behavior"]
+    S7 --> S8["8. Test against bypass corpus"]
+```
+
+*Each step depends on the ones before it — skipping one is how "we validate" quietly becomes "we validate the happy path."*
 
 ## Produce the artifact
 
@@ -163,6 +191,18 @@ The old version of this endpoint used a denylist-flavored check: `if (pageSize.i
 2. **SQL-keyword denylist, false positives and false security.** A prior filter rejected usernames containing `select`, `drop`, `union`, or a bare `'`. A user named `selective_andy` was locked out at signup (false positive) while the actual SQL injection defense — parameterized queries — was the thing actually preventing injection the whole time, denylist or not (see L04). The keyword filter added friction and zero security; deleting it and keeping the allowlist plus parameterization was a strict improvement.
 3. **Reserved-word bypass via case and invisible characters.** The old reserved check compared `raw === "admin"` case-sensitively with no normalization. `Admin`, `ADMIN`, `admin ` (trailing space), and `аdmin` (Cyrillic а) all sailed through and let an attacker register a username that renders identically to a real admin account — an impersonation bug, not a theoretical one. The new spec closes most of this for free: the character-set constraint (`a`–`z`, `0`–`9`, `_` only) already rejects the Cyrillic homoglyph and the trailing space before the reserved-word check ever runs; only the case-folding needed to be added explicitly.
 4. **Sanitize-and-continue caused a collision bug.** An earlier "friendly" version stripped disallowed characters instead of rejecting: spaces and punctuation were silently deleted so users didn't see an error. Two different people registered `admin` and `adm in` (with a space). The pre-sanitization uniqueness check saw two distinct strings and allowed both; post-sanitization storage collapsed them into the same stored value, and the second registrant silently overwrote — or effectively impersonated — the first. This is the general failure mode of sanitize-and-continue: the value that gets *checked* for uniqueness or safety and the value that gets *stored* are two different values, and any invariant you thought you were enforcing (uniqueness, length, character set) was actually enforced on a string that no longer exists by the time it's stored. Reject-on-violation eliminates the gap because there's only ever one string in play, start to finish.
+
+```mermaid
+flowchart TD
+    IN1["Raw: 'admin'"] --> U1{"Uniqueness check<br/>(pre-sanitize)"}
+    IN2["Raw: 'adm in'"] --> U2{"Uniqueness check<br/>(pre-sanitize)"}
+    U1 -->|"distinct, passes"| SAN1["Sanitize: strip space<br/>→ 'admin'"]
+    U2 -->|"distinct, passes"| SAN2["Sanitize: strip space<br/>→ 'admin'"]
+    SAN1 --> STORE[("Stored value: 'admin'")]
+    SAN2 --> STORE
+```
+
+*Both raw inputs pass uniqueness as distinct strings, then collapse to the same stored value — the second write silently overwrites the first.*
 5. **Length-only denylist let storage and rendering diverge.** A `reject if length > 255` check with no lower bound and no character constraint let an empty string and a 200-character string of combining diacritical marks both through — visually a handful of glyphs, but hundreds of bytes, breaking a fixed-width database column and producing a rendering-height bug on profile pages. The type + length + range + format spec above closes all of it in one pass: 3–30 characters, restricted to single-byte ASCII characters, so character count and byte count never diverge.
 6. **Range-blind numeric "validation."** Before the `page_size` fix above, the only check was `!isNaN(pageSize)` — a denylist-shaped check ("reject if it's definitely not a number") rather than a range-shaped one. It accepted negative numbers, zero, and nine-digit values, none of which are malicious in the injection sense but all of which are outside what the endpoint can safely handle. An allowlist frame — "the only valid values are integers 1 through 100" — makes the fix a one-line clamp instead of an ever-growing pile of special-case rejections for each new bad value discovered in production.
 

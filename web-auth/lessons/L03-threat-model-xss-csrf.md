@@ -36,6 +36,24 @@ In all three variants, the relevant question for token storage is the same: once
 
 **Exfiltration** is the key word. The attacker's payload typically looks something like: steal the interesting strings, make an outbound request (an image `src` attribute, a `fetch` to an attacker-controlled server, a WebSocket) carrying those strings, and optionally plant a backdoor script for persistence. All of this happens in milliseconds, invisibly, before the user has any idea.
 
+```mermaid
+sequenceDiagram
+    participant A as Attacker
+    participant S as Your Server
+    participant V as Victim Browser
+    participant X as Attacker Server
+
+    A->>S: Submit malicious content (stored XSS payload)
+    S->>S: Store content without sanitization
+    V->>S: Request the page
+    S->>V: HTML including attacker's script
+    V->>V: Execute script, read localStorage/cookie
+    V->>X: Send stolen token (image src or fetch)
+    Note over V,X: Happens in milliseconds, invisibly
+```
+
+*Once attacker JavaScript runs in your origin, it reads whatever your own JavaScript can reach, then quietly ships it out.*
+
 The severity of XSS depends enormously on what's reachable. If the attacker can steal a long-lived token from `localStorage`, they have a window of persistent impersonation. If they can only trigger actions (because the real credential is in an `HttpOnly` cookie they can't read), the damage is bounded to what actions they can cause during the victim's session — serious, but meaningfully narrower.
 
 ### CSRF: the attacker who forged the order
@@ -46,11 +64,39 @@ A classic CSRF attack looks like this. The victim is logged into `bank.example.c
 
 The attacker never read the cookie. They couldn't — the response from `bank.example.com` is blocked by the same-origin policy; cross-origin reads are prohibited. All they did was cause a state-changing request to ride the victim's existing credentials. This is why CSRF is sometimes described as a confused-deputy attack: the browser (the deputy) is confused into using the victim's authority on the attacker's behalf.
 
+```mermaid
+sequenceDiagram
+    participant V as Victim Browser
+    participant Bank as bank.example.com
+    participant Evil as evil.example.com
+
+    V->>Bank: Log in, receive session cookie
+    V->>Evil: Visit evil.example.com
+    Evil->>V: Hidden auto-submitting form
+    V->>Bank: POST /transfer (cookie auto-attached)
+    Bank->>Bank: Verifies cookie, request looks legitimate
+    Bank->>V: Transfer processed
+    Note over V,Bank: Attacker never reads the cookie, only causes it to be used
+```
+
+*The forger never touches the credential — they just get the butler to deliver a forged letter with it already attached.*
+
 CSRF only works for cookies (and other credentials the browser attaches automatically, like HTTP Basic auth). It does not work for tokens stored in `localStorage`, because nothing automatically attaches a `localStorage` value to outgoing requests. Your JavaScript has to explicitly read the token and put it in a header like `Authorization: Bearer ...`. An attacker's forged cross-origin form POST doesn't get to set custom headers — that's blocked by CORS and the same-origin policy. So a `localStorage`-stored token is completely immune to classic CSRF: the attacker's forged request simply doesn't carry the credential.
 
 ### The storage tradeoff laid out
 
 Here is the core tension in one sentence: **HttpOnly cookies resist XSS but are exposed to CSRF; localStorage resists CSRF but is fatally exposed to XSS.** Neither is universally safer. Each trades one attack surface for the other.
+
+```mermaid
+flowchart TD
+    Q{"Where does the token live?"}
+    Q -->|HttpOnly Cookie| C1["XSS: cannot read the token"]
+    Q -->|HttpOnly Cookie| C2["CSRF: browser auto-attaches it cross-site"]
+    Q -->|localStorage| L1["XSS: fully readable and stealable"]
+    Q -->|localStorage| L2["CSRF: never auto-attached, immune"]
+```
+
+*The two storage options are near-perfect mirrors: each is immune to exactly the attack the other is exposed to.*
 
 **HttpOnly cookies:**
 

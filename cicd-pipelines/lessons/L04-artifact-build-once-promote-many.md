@@ -76,6 +76,27 @@ Here is what the chain looks like in the passing case:
 
 At every stage, the artifact is identifiable, traceable to its commit, and verifiably the same object. When something goes wrong in production, you can ask: "Is this the same image staging ran?" and get a definitive answer. If you rebuild at every stage, that question has no clean answer.
 
+```mermaid
+sequenceDiagram
+    participant Dev as Commit abc1234
+    participant CI as Build Stage
+    participant Reg as Registry
+    participant Test as Test Stage
+    participant Stg as Staging
+    participant Prod as Production
+
+    Dev->>CI: push to main
+    CI->>Reg: push my-service:1.4.2-abc1234
+    Test->>Reg: pull my-service:1.4.2-abc1234
+    Test->>Test: run integration suite, pass
+    Stg->>Reg: pull my-service:1.4.2-abc1234
+    Stg->>Stg: smoke tests pass
+    Prod->>Reg: pull my-service:1.4.2-abc1234
+    Note over Prod: same digest staging ran
+```
+
+*Every stage references the same pushed artifact, so "is this what staging ran?" always has a definitive answer.*
+
 This chain of evidence matters beyond debugging. It matters for compliance audits ("show me that what runs in production was tested"), for incident response ("show me exactly what code was running when this happened"), and for supply-chain security (covered more at rung 9). But even at the novice level, the chain of evidence is the reason you care about build-once: it is the only way to make "tested" mean something.
 
 ### Immutability: a changed artifact is a new artifact
@@ -83,6 +104,24 @@ This chain of evidence matters beyond debugging. It matters for compliance audit
 Immutability in this context means that once an artifact is created and assigned a version, that artifact is never modified. Its contents do not change. Its version does not get reused to mean something different.
 
 The opposite of immutability is a mutable tag. The most common example is the `latest` container tag. When you push a new build, you push it as `latest`. Staging pulls `latest` on Monday. You push another build as `latest` on Tuesday. Production pulls `latest` on Wednesday. Production is running something different from what staging tested, with no obvious indication that anything changed. The `latest` tag has silently moved.
+
+```mermaid
+sequenceDiagram
+    participant CI as Build Stage
+    participant Reg as Registry latest tag
+    participant Stg as Staging
+    participant Prod as Production
+
+    CI->>Reg: push build A as latest, Mon
+    Stg->>Reg: pull latest, gets build A
+    Stg->>Stg: validate build A
+    CI->>Reg: push build B as latest, Tue
+    Note over Reg: latest now points to build B
+    Prod->>Reg: pull latest, Wed
+    Prod->>Prod: runs build B, never validated
+```
+
+*The `latest` tag moved between staging's pull and production's pull, so production runs code staging never saw.*
 
 This is not a hypothetical. It is the single most common source of "it worked in staging" incidents for teams using container registries without version discipline. The tag is a pointer, and mutable tags are pointers that move without announcement.
 
@@ -150,6 +189,18 @@ This workflow describes the build-once, promote-many pipeline for a service that
 7. **Promote to production by referencing the same version/digest.** The production deploy stage takes the same version identifier and deploys the same artifact to the production environment. No new build. No new registry push. The same image that staging validated is now running in production.
 
 8. **Verify the deployed version.** After each deploy, verify that the running service reports the expected version. Many services expose a `/healthz` or `/version` endpoint; alternatively, inspect the running container or process. This step closes the loop: you asserted "deploy version X" and you confirmed "version X is running."
+
+```mermaid
+flowchart TD
+    A["Commit triggers pipeline"] --> B["Build stage: one build,<br/>tag + digest recorded"]
+    B --> C["Registry"]
+    C --> D["Staging deploy pulls by version/digest"]
+    D --> E["Validation passes"]
+    E --> F["Production deploy pulls same version/digest"]
+    F --> G["Verify running version matches"]
+```
+
+*One build feeds both deploys; staging and production differ only in which cluster pulls the artifact.*
 
 The total build count across this workflow is **one**. All evidence gathering (tests, smoke tests, manual review) accumulates against that single artifact. The promotion steps are pointer updates, not new manufacturing runs.
 

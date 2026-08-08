@@ -45,6 +45,25 @@ The cloud provider — AWS, GCP, Azure, or others — has been configured ahead 
 
 That credential expires automatically. No rotation scripts. No secret stored in GitHub. No blast radius if someone exfiltrates the workflow file — the JWT they see in logs has already expired, and future JWTs will only be issued to the real runner in the real context.
 
+```mermaid
+sequenceDiagram
+    participant W as Workflow job
+    participant G as GitHub OIDC provider
+    participant C as Cloud provider
+
+    W->>G: Request JWT (id-token, write)
+    G-->>W: Signed JWT with claims (sub, repository, ref, environment)
+    W->>C: Present JWT, request credentials
+    C->>C: Verify signature against GitHub's public keys
+    C->>C: Check claims against trust policy
+    alt claims match trust policy
+        C-->>W: Short-lived credential, expires automatically
+    else claims do not match
+        C-->>W: Rejected, no credential issued
+    end
+```
+*The cloud never receives a password — it verifies a signed, self-expiring claim.*
+
 ### Why the `sub` claim and environment claim matter so much
 
 The `sub` claim is the primary scoping handle. Its format depends on the trigger:
@@ -54,6 +73,20 @@ The `sub` claim is the primary scoping handle. Its format depends on the trigger
 - Job targeting an environment: `repo:acme/myapp:environment:production`
 
 If you configure your cloud trust policy to only accept `sub` values ending in `:environment:production`, then a workflow job that does *not* target that environment — even in the same repo — cannot assume those credentials. A developer who adds a rogue deploy step to a different job will get a 403. The environment claim is both an approval gate and a credential scope.
+
+```mermaid
+flowchart TD
+    A["Workflow triggered"] --> B{"What triggered the job?"}
+    B -->|"Pull request"| C["sub = repo:acme/myapp:pull_request"]
+    B -->|"Push to main"| D["sub = repo:acme/myapp:ref:refs/heads/main"]
+    B -->|"Job targets environment"| E["sub = repo:acme/myapp:environment:production"]
+    C --> F{"Trust policy requires<br/>:environment:production?"}
+    D --> F
+    E --> F
+    F -->|"No match"| G["Credential request rejected, 403"]
+    F -->|"Match"| H["Credentials issued"]
+```
+*Only a job that actually targets the `production` environment produces a `sub` claim the trust policy accepts.*
 
 ### Environments: how GitHub models them
 
@@ -65,6 +98,20 @@ A GitHub Environment is a named deployment target you declare in the repository 
 - **Environment secrets**: secrets scoped to this environment, visible only to jobs that target it and have been approved.
 
 When a job declares `environment: production`, GitHub pauses that job before it runs any steps. It sends a notification to required reviewers. The job sits in a `waiting` state. Once a reviewer approves (or the wait timer expires), the job proceeds. The approval event is recorded in the deployment history — a permanent, auditable log of who approved what and when.
+
+```mermaid
+stateDiagram-v2
+    [*] --> Waiting: Job targets protected environment
+    Waiting --> Rejected: Reviewer declines
+    Waiting --> Approved: Required reviewer approves
+    Rejected --> [*]
+    Approved --> WaitTimer: Wait timer configured
+    Approved --> Running: No wait timer configured
+    WaitTimer --> Running: Timer expires
+    Running --> Done: Steps complete
+    Done --> [*]: Recorded in deployment history
+```
+*The job's steps do not run at all until it leaves the Waiting state — a rejected approval never touches the cloud.*
 
 ### The `id-token: write` permission
 

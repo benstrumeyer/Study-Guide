@@ -38,6 +38,20 @@ Git-Flow is a branching model first described by Vincent Driessen around 2010 an
 
 The model defines a permanent two-branch structure: **main** (sometimes called master) represents what is currently in production, tagged with version numbers. **develop** is the ongoing integration branch — it represents the "next release" under construction. All feature work branches from develop, not from main. When a feature is complete, it merges back into develop. When develop accumulates enough finished features to warrant a release, a **release branch** forks from develop. The release branch is frozen for new features — only bug fixes are merged in — while QA, documentation, and release preparation happen. When the release branch is declared ready, it merges into both main (getting a version tag) and back into develop (picking up any bug fixes made during the release window). **Hotfix branches** fork from main when a production bug needs an immediate fix, are fixed there, and merge back into both main and develop.
 
+```mermaid
+flowchart LR
+    F1["Feature branch"] -->|merge| D["develop"]
+    D -->|fork| R["release branch"]
+    R -->|"freeze, QA, bug fixes"| R
+    R -->|"merge, tag version"| M["main"]
+    R -->|merge back| D
+    M -->|fork for urgent fix| H["hotfix branch"]
+    H -->|merge| M
+    H -->|merge| D
+```
+
+*Feature work always lands on develop first; only a release or hotfix branch ever touches main.*
+
 The lifetime profile is long. Feature branches might live days or weeks. Release branches can live days. The develop branch is permanent. Main is permanent.
 
 The merge ceremony is high. Merging long-lived branches back into develop produces real conflicts, especially when multiple feature branches have been touching overlapping areas of the codebase. Code review happens at the PR level but also implicitly during release-branch stabilization.
@@ -51,6 +65,18 @@ The misfit is any team deploying continuously to the web. A web application that
 GitHub Flow emerged as a simplification for continuously-deployed web applications, popularized by GitHub's own engineering blog around 2011. It dispenses with the develop/release/hotfix structure entirely. There are two kinds of things: main and short-lived feature branches.
 
 The model: branch from main, make a focused change, open a pull request against main, get reviewed, merge into main, deploy. Main is always in a deployable state. Every merged commit is potentially a deployment.
+
+```mermaid
+flowchart LR
+    M["main"] -->|branch| B["Feature branch"]
+    B -->|"focused change"| PR["Pull request"]
+    PR --> Gate{"CI passing<br/>and approved?"}
+    Gate -->|no| B
+    Gate -->|yes| M2["main"]
+    M2 -->|deploy| Prod["Production"]
+```
+
+*Every merge to main is a deployable, and often deployed, unit of work.*
 
 The lifetime profile is short — typically hours to a few days. Review is the gate. CI runs on the branch before merge. If CI fails, the branch does not merge.
 
@@ -103,6 +129,27 @@ A TBD graph is nearly linear. There is one trunk with a continuous stream of com
 A GitHub Flow graph has more branching structure — you can see diverging lines that converge back at PR merge points — but the branch lifetimes are short. The branches are plentiful but each one is compact. The "Y" shapes are narrow. After merge, branches are deleted and the merged commits appear on main.
 
 A Git-Flow graph has a distinctive double-rail appearance when develop and main diverge over long periods. You will see a long develop rail running parallel to main, with feature branches sprouting off develop and merging back in, plus periodic merge commits where develop collapses into main for a release. If hotfixes are present, you will see a branch forking off main and merging back to both main and develop.
+
+```mermaid
+flowchart TD
+    subgraph TBD["Trunk-based: nearly linear"]
+        t1((c)) --> t2((c)) --> t3((c)) --> t4((c))
+    end
+    subgraph GHF["GitHub Flow: narrow Y shapes"]
+        g1((c)) --> g2((c))
+        g2 --> g3((c)) --> g5((c))
+        g2 --> g4((c)) --> g5
+        g5 --> g6((c))
+    end
+    subgraph GF["Git-Flow: double rail"]
+        m1((main)) --> m2((main)) --> m3((main))
+        d1((develop)) --> d2((develop)) --> d3((develop))
+        d2 -->|"release merges to main"| m3
+        m2 -->|"hotfix merges to develop"| d3
+    end
+```
+
+*Same underlying commits, three very different silhouettes — the shape alone tells you which model is really running.*
 
 If the graph looks like a tangled web — many long-lived branches, messy criss-cross merges, branches diverging for months — the team has no coherent model. This is the "accidental model" and it is the most common finding in practice.
 

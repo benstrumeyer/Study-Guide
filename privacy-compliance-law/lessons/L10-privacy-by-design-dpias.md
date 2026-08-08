@@ -87,11 +87,36 @@ After mitigations: what is the residual risk? Is it acceptable? If the residual 
 **6. Sign-off and record.**
 The DPO (if you have one) must be consulted. The decision to proceed (or not) must be documented. The DPIA document is kept and updated if the processing changes.
 
+```mermaid
+flowchart TD
+    A["1. Describe the processing"] --> B["2. Assess necessity and proportionality"]
+    B --> C["3. Identify and assess risks"]
+    C --> D["4. Identify mitigating measures"]
+    D --> E["5. Assess residual risk"]
+    E --> F{"Residual risk still high?"}
+    F -- Yes --> G["Consult supervisory authority<br/>(Article 36)"]
+    F -- No --> H["6. Sign-off and record"]
+    G --> H
+```
+*A DPIA is a sequential risk-reduction pass, not a form — a high residual risk forces a detour through the regulator before sign-off.*
+
 ### The mandatory consultation
 
 If the DPIA concludes that residual risk remains high even after mitigation: GDPR Article 36 requires you to consult the supervisory authority before starting the processing. The DPA will provide written advice within 8 weeks (extendable to 14). If you proceed without this consultation when it is required, you are in violation.
 
 In practice, mandatory consultation is relatively rare because most high-risk processing can be mitigated to acceptable risk levels. But the obligation to consult is real and has been enforced.
+
+```mermaid
+sequenceDiagram
+    participant Controller
+    participant DPA as Supervisory Authority
+
+    Controller->>DPA: Submit DPIA for consultation (Article 36)
+    Note over Controller: Processing must not begin yet
+    DPA-->>Controller: Written advice, within 8 weeks (extendable to 14)
+    Controller->>Controller: Proceed only if advice permits it
+```
+*The clock runs on the DPA's advice, not on the product roadmap — processing waits until the advice arrives.*
 
 ### Setting the org standard: compliance operating model
 
@@ -130,6 +155,23 @@ Once a year: review the data map for drift, audit the DPIA register for any feat
 3. Design with privacy-by-design principles: minimum data, deletion path at design time, user controls accessible, purpose limitation built in.
 4. Update the data map on completion.
 5. Run DPIA if required. Consult DPA if residual risk is high.
+
+```mermaid
+flowchart TD
+    A["New feature or significant change"] --> B{"New personal data, purpose,<br/>profiling, or special-category data?"}
+    B -- No --> Z["No privacy review needed"]
+    B -- Yes --> C["Run privacy review"]
+    C --> D{"Meets a DPIA trigger criterion?"}
+    D -- Yes --> E["Run full DPIA before build begins"]
+    D -- No --> F["Design with privacy-by-design principles"]
+    E --> F
+    F --> G["Update data map on completion"]
+    G --> H{"Residual risk high?"}
+    H -- Yes --> I["Consult DPA"]
+    H -- No --> J["Ship"]
+    I --> J
+```
+*Most features exit early at the first gate — only a minority ever need the full DPIA-and-consultation path.*
 
 **For setting the org standard:**
 1. Write and circulate the privacy review checklist and DPIA trigger criteria.

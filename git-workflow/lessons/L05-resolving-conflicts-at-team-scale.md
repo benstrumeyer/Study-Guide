@@ -60,6 +60,22 @@ Now you have structured data. The `|||||||` section is the base. Reading the thr
 
 With this framing, the resolution is no longer "pick one." It's "construct the version that honors both intents." Maybe it's "sprinted quickly toward the exit." Maybe the "toward the exit" is semantically important and "sprinted down the hallway" was factually wrong. You cannot know without reading the context — but now you at least have the question framed correctly.
 
+```mermaid
+flowchart TD
+    Base["Base: 'ran down the hallway'"]
+    Ours["Ours (HEAD): 'sprinted down the hallway'<br/>precision/energy edit"]
+    Theirs["Theirs: 'ran quickly toward the exit'<br/>destination + emphasis edit"]
+    Resolve{"Construct resolution<br/>honoring both intents"}
+    Result["'sprinted quickly toward the exit'"]
+
+    Base --> Ours
+    Base --> Theirs
+    Ours --> Resolve
+    Theirs --> Resolve
+    Resolve --> Result
+```
+*Reading base, ours, and theirs together turns "pick a side" into "reconstruct the intent."*
+
 Enable diff3 globally like this:
 
 ```bash
@@ -106,6 +122,23 @@ When rerere fires, Git will print a message telling you it reused a recorded res
 Rerere is especially valuable during interactive rebases of branches with many commits. Without it, you might resolve the same conflict ten times across ten replays. With it, you resolve it once, and rerere handles the repetition.
 
 One caveat: rerere's database is local. It does not sync to the remote. If two people are collaborating on the same long branch and both rebasing, each builds their own rerere cache independently.
+
+```mermaid
+sequenceDiagram
+    participant Dev
+    participant Git
+    participant Cache as rerere cache
+
+    Dev->>Git: rebase, conflict appears
+    Dev->>Git: resolve conflict manually
+    Git->>Cache: record before and after
+    Dev->>Git: rebase continues, same conflict recurs
+    Git->>Cache: check for matching recorded state
+    Cache-->>Git: match found
+    Git-->>Dev: resolution applied automatically
+    Dev->>Dev: verify result is still correct
+```
+*Rerere replays a resolution you already worked out — it does not reason about whether it still applies.*
 
 ### Textual conflicts vs. semantic conflicts — Git is blind to meaning
 
@@ -326,6 +359,21 @@ ReferenceError: applyDiscount is not defined
 ```
 
 The function `applyDiscount` no longer exists. It was renamed three days ago on Developer C's branch, which merged before Developer D's. Developer D's branch was written against an older version of the codebase, and the semantic incompatibility — a call to a renamed function — never produced a conflict marker because the two branches never touched the same lines.
+
+```mermaid
+sequenceDiagram
+    participant C as Branch C, rename
+    participant Main
+    participant D as Branch D, loyalty.js
+    participant CI
+
+    C->>Main: merge, applyDiscount renamed everywhere
+    Note over D: branched before the rename,<br/>still calls applyDiscount
+    D->>Main: merge, new file, no textual overlap
+    Main->>CI: build the merge commit
+    CI-->>Main: ReferenceError, applyDiscount is not defined
+```
+*No marker ever appears because the two branches never touch the same line — only the build catches it.*
 
 **What actually caught it.** CI. The build failed on the merge commit. If this team had no CI and simply checked "are there any markers?", this broken code would have landed on `main`. If they had CI but a slow CI pipeline that developers skip waiting for, the same. The only reliable catches for this class of error are:
 
