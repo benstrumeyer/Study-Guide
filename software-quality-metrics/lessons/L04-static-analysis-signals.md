@@ -102,6 +102,17 @@ A ruleset that fires constantly on noise trains everyone to ignore it. When ever
 
 The practical approach is incremental. Start with a reasonable default configuration. Watch for findings that fire repeatedly across the codebase for the same benign reason. When you see a rule that generates consistent false positives in your context, either adjust the rule's configuration or suppress it at the level of the rule with a written explanation of why it does not apply to your codebase. Do not suppress at the file level without a reason, and never suppress silently.
 
+A suppression with a reason attached is documentation; a bare one is a mystery for whoever reads it next:
+
+```javascript
+// eslint-disable-next-line eqeqeq -- legacyId is `null` (not `undefined`)
+// for unmigrated records per the 2024 migration contract; loose equality
+// is intentional here, not a leftover typo.
+if (record.legacyId == null) {
+  return handleUnmigratedRecord(record);
+}
+```
+
 The inverse is also true: watch for findings that correlate with real defects and real incidents. If a particular class of warning from your type checker keeps showing up in the files where bugs get reported, that is a signal to take that class of warning more seriously than the ruleset's default priority suggests. The goal is a configuration where when the tool fires, the findings are worth reading.
 
 ### The Integration Question: Block or Inform

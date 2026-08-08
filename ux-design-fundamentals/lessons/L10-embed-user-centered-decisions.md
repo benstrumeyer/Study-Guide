@@ -42,6 +42,18 @@ The first diamond's output is a problem statement, not a solution. This is the h
 
 *Converge (Deliver):* The team selects, refines, tests, and ships one solution. This is the wireframing, prototyping, and usability-testing work from rungs 8 and 9. It ends with something real in users' hands.
 
+```mermaid
+flowchart LR
+    subgraph D1["Diamond 1 - Problem"]
+        A["Discover<br/>diverge"] --> B["Define<br/>converge"]
+    end
+    subgraph D2["Diamond 2 - Solution"]
+        C["Develop<br/>diverge"] --> E["Deliver<br/>converge"]
+    end
+    B --> C
+```
+*Two diverge-converge cycles: diamond one commits to a problem, diamond two commits to a solution.*
+
 ### Why the Leap to Solution Is So Stubborn
 
 The leap from problem to solution without passing through the first diamond is not stupidity — it is a cognitive default. Humans are solution-generators. When someone says "retention is low," the brain immediately starts generating responses: add a progress bar, send a nudge email, redesign the dashboard. The leap feels like productivity. It generates momentum. It produces artifacts quickly.
@@ -93,6 +105,19 @@ A team that measures only outputs can have a spectacular velocity while moving a
 The master replaces theater metrics with outcome metrics: do real users succeed at the task this feature was designed to support? What percentage of users who start the import flow complete it successfully? How long does it take a new user to complete their first meaningful action? How often do users encounter an error they cannot recover from without support?
 
 These metrics are harder to collect than velocity. They require instrumentation, real user behavior, and sometimes qualitative follow-up. They are harder to look good on in the short term. And they are the only ones that tell you whether the work mattered.
+
+```json
+{
+  "event": "import_flow_completed",
+  "properties": {
+    "userId": "usr_8f3a1c",
+    "columnsMapped": 12,
+    "usedDefaultMapping": false,
+    "timeToCompleteMs": 47000
+  }
+}
+```
+*The outcome metric as an actual instrumentation event, not just a sentence on a ticket.*
 
 The practical move is to define the outcome metric before the feature ships, not after. Before engineering begins: what user behavior will change if this works? By how much? That question forces the team to be honest about the connection between the build and the user outcome. If the team cannot answer it, that is a signal that the problem definition is not sharp enough yet — which means they are still in the first diamond.
 

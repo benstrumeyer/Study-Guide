@@ -173,6 +173,23 @@ The query goes at the end. This is standard for instruction-following models and
 **Step 10 — Post-process the output**
 Parse citation markers (`[Source N]`) from the model's response. For each marker, look up the source mapping from Step 4 and attach the actual source metadata (title, URL, page number, doc_id) to the answer. This is where you build the footnote block or the "References" section that users see.
 
+```mermaid
+sequenceDiagram
+    participant App
+    participant Packer as Context Packer
+    participant LLM
+    participant PostProc as Post-processor
+
+    App->>Packer: pack chunks against token budget
+    Packer-->>App: packed chunks and citation map
+    App->>App: build XML sources block
+    App->>LLM: messages.create with system prompt and sources
+    LLM-->>App: answer text with inline Source N markers
+    App->>PostProc: resolve citations in answer text
+    PostProc-->>App: answer with resolved source metadata
+```
+*The call sequence behind `query_rag`: pack, format, generate, then resolve citation markers back to real source metadata.*
+
 ---
 
 ## Produce the artifact

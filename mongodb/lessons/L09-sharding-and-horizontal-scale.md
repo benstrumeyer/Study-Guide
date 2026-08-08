@@ -75,6 +75,14 @@ When mongos receives a query, it checks whether the query filter includes the sh
 
 This is why the shard key must be chosen based on your most frequent, most latency-sensitive queries. If your primary access pattern is "get all orders for a given `customer_id`" and you shard on something else, every such query becomes a scatter-gather.
 
+```mermaid
+flowchart TD
+    Q["Query arrives at mongos"] --> C{"Filter includes<br/>the shard key?"}
+    C -->|yes| T["Targeted query<br/>routed to one or few shards"]
+    C -->|no| S["Scatter-gather query<br/>sent to every shard"]
+```
+*mongos decides routing purely from whether the filter names the shard key.*
+
 ### Why the shard key is nearly irreversible
 
 Once a collection is sharded:

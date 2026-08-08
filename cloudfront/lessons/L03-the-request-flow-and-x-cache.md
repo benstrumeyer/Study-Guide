@@ -37,6 +37,19 @@ What this means in practice: a miss at the edge POP is not necessarily a miss at
 
 For completeness: AWS offers **Origin Shield**, an optional additional caching layer that sits in front of your origin and behind the RECs. It concentrates all cache-miss traffic from every REC into a single point before hitting your origin, further reducing origin load. You configure it per-origin and pay separately for it. Origin Shield is not the same as a REC — it is opt-in, you choose which AWS region hosts it, and its primary purpose is origin protection, not latency reduction. Rung 2 set up your origin as private; Origin Shield is the next step in hardening that origin against traffic spikes. Check current docs for pricing and supported regions.
 
+Origin Shield is a field on the origin's own config, not a separate resource:
+
+```json
+{
+  "Id": "s3-static-origin",
+  "DomainName": "my-assets.s3.us-east-1.amazonaws.com",
+  "OriginShield": {
+    "Enabled": true,
+    "OriginShieldRegion": "us-east-1"
+  }
+}
+```
+
 ### The four lifecycle phases
 
 Every object that flows through CloudFront passes through four distinct phases. Later rungs (edge compute, headers policies) hook into these phases, so internalizing them now saves confusion later.

@@ -34,6 +34,14 @@ A reinforcing loop (also called a positive feedback loop, or sometimes abbreviat
 
 The word "positive" here means *self-amplifying*, not *desirable*. This terminology trips people up constantly, so say it out loud once: positive feedback does not mean good feedback. It means the loop reinforces whatever direction it is already moving. A debt spiral is a reinforcing loop. An epidemic in its early phase is a reinforcing loop. Both are miserable; both are technically "positive" in the systems sense. When you want to distinguish pleasant from unpleasant versions, use the terms "virtuous cycle" and "vicious cycle" — and note that the same physical loop can be virtuous in one context and vicious in another. The snowball loop is virtuous when you want a big snowball and vicious when you are standing in its path.
 
+```mermaid
+flowchart LR
+    A["Account Balance"] -->|"+"| B["Interest Earned"]
+    B -->|"+"| A
+```
+
+*R — an even number of "+" arrows (here, zero minus signs) closing back on the start is what makes a loop reinforcing, regardless of which direction it's currently running.*
+
 ### The signature behavior: the accelerating curve
 
 Linear growth adds a fixed amount per period. If you save one hundred dollars a month, your balance graph is a straight line. Reinforcing-loop growth multiplies by a factor each period. If you earn ten percent interest compounded annually, your balance graph starts gently and sweeps upward with increasing steepness — not a straight line, but a curve that keeps curving. The bigger the stock, the faster it grows, which makes it bigger, which makes it grow faster still. Mathematically this shape approaches exponential; in practice, all real systems have constraints that bend the curve before it goes to infinity, but for a wide range of conditions the shape is unmistakably a swoop rather than a slope.

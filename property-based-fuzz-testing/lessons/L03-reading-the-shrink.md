@@ -33,6 +33,18 @@ Every mainstream property-testing framework (Hypothesis, QuickCheck, fast-check,
 3. **Terminate.** The loop stops when no further local shrink produces a smaller failing example (a "local minimum" under the shrinker's move set), or when a shrink budget (time or step count) is exhausted.
 4. **Report.** The framework prints the final shrunk example, and — critically — the **seed** that reproduces the entire run deterministically.
 
+```mermaid
+flowchart TD
+    A["Generate random inputs until property fails"] --> B["Raw failing example"]
+    B --> C["Try a local shrink move<br/>(delete elem, zero value, split, shorten)"]
+    C --> D{"Property still fails<br/>on the smaller input?"}
+    D -->|"Yes, keep it"| E{"Local minimum reached,<br/>or shrink budget exhausted?"}
+    D -->|"No, backtrack"| C
+    E -->|"No"| C
+    E -->|"Yes"| F["Report shrunk example + seed"]
+```
+*The shrink loop: keep any smaller input that still fails, stop at a local minimum or budget exhaustion.*
+
 This is a greedy local search, not an optimal minimizer. It will not always find the *global* minimum counterexample. It finds *a* local minimum reachable by the specific shrink moves the generator/type supports. That distinction matters enormously and is the source of most "why didn't it shrink further?" confusion.
 
 ### Two shrinking architectures, and why it matters to you

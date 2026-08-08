@@ -36,6 +36,17 @@ An oversight has different fingerprints. The component is in a state the file ne
 
 When you're genuinely unsure, you ask. "Is the tight line-height on the badge intentional — I want to make sure I'm not overriding a deliberate choice before I flag it." That question signals respect. It invites the designer to confirm rather than defend.
 
+```mermaid
+flowchart TD
+  A["Value or behavior you're unsure about"] --> B{"Consistent across the file?<br/>Matches a token or variant?"}
+  B -->|"yes"| C["Deliberate decision<br/>confirm with one question, then honor it"]
+  B -->|"no"| D["Oversight<br/>flag it"]
+  D --> E{"Can you make a correct call<br/>without an answer?"}
+  E -->|"no"| F["Blocking<br/>ask before building"]
+  E -->|"yes"| G["Nice-to-have<br/>default, document, proceed"]
+```
+*The two judgment calls this rung asks you to make on every spec gap.*
+
 **Why honoring intentional choices exactly matters:**
 
 Design systems are built on coherence. A border radius of 6px across 400 components is a decision. If you quietly round one component to 8px because it looks better to you, you've introduced an inconsistency that will multiply as others copy your component. The designer might be wrong about 6px. They might also be right in ways you can't see from your vantage point — brand guidelines, cross-platform consistency, accessibility ratios, upcoming system-wide changes. Honor intentional decisions exactly, or ask before you change them. Never quietly improve them.

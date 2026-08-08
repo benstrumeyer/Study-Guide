@@ -51,6 +51,22 @@ For each category you choose a behavior:
 
 These are the real API strings used by the CloudFront API and CloudFormation. Check current AWS docs for the exact field names if you are writing IaC.
 
+A cache policy whitelisting just the `color` query string, and nothing else, looks like this:
+
+```json
+{
+  "QueryStringsConfig": {
+    "QueryStringBehavior": "whitelist",
+    "QueryStrings": {
+      "Quantity": 1,
+      "Items": ["color"]
+    }
+  },
+  "HeadersConfig": { "HeaderBehavior": "none" },
+  "CookiesConfig": { "CookieBehavior": "none" }
+}
+```
+
 ### Cache key vs. what reaches the origin
 
 Here is the distinction that trips people up: **what is in the cache key is not the same thing as what CloudFront forwards to the origin**.

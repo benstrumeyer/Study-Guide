@@ -79,6 +79,41 @@ The approval UI should always show:
 - The affected entities in human-readable form
 - A clear approve/reject/modify interface
 
+```mermaid
+sequenceDiagram
+    participant Model as LLM
+    participant Gate as Approval Gate
+    participant Human as Approver
+    participant Tool as Side-Effecting Tool
+
+    Model->>Gate: propose tool call + reasoning
+    Gate->>Gate: look up risk tier
+    alt Tier 0-1, auto-approve
+        Gate->>Tool: execute
+    else Tier 2-3, needs review
+        Gate->>Human: show action, reasoning, entities
+        Human-->>Gate: approve, reject, or modify
+        Gate->>Tool: execute if approved
+    end
+    Tool-->>Model: result, or rejection reason
+```
+
+*The gate branches on risk tier before the tool ever runs — the human is only interrupted for Tier 2+.*
+
+Some hosted agent platforms build this in directly. On Claude's Managed Agents, marking a tool `always_ask` is enough to get the pause-and-wait behavior for free:
+
+```json
+{"type": "agent_toolset_20260401", "configs": [
+  {"name": "bash", "permission_policy": {"type": "always_ask"}}
+]}
+```
+
+The session goes idle until you send back a decision, keyed to the tool-use event:
+
+```json
+{"type": "user.tool_confirmation", "tool_use_id": "sevt_abc123", "result": "allow"}
+```
+
 ### Calibrating Interruption Rate
 
 The hardest design problem in human-in-the-loop systems is calibration. Too many interruptions and the agent is useless — you might as well do the work yourself. Too few and meaningful actions slip through unreviewed.
@@ -236,7 +271,7 @@ The tell: the agent sees full respondent records (name, email, phone, survey res
 
 ## Going Deeper
 
-**Read:** [MCP & Agent Governance](../processes/mcp-agent-governance/_index.md) for the protocol-level implementation of tool permissions in multi-agent systems.
+**Read:** [MCP & Agent Governance](../../processes/mcp-agent-governance/_index.md) for the protocol-level implementation of tool permissions in multi-agent systems.
 
 **Practice:** Audit an existing agent (yours or a demo). List every tool it has access to. For each, assign a risk tier. Identify any tools it has that it does not actually need.
 

@@ -54,6 +54,15 @@ Head sampling and tail sampling are not mutually exclusive. A common production 
 
 The key is being intentional about which traffic gets head-sampled and at what rate. Head sampling is dangerous when applied uniformly across all traffic because it does not distinguish boring from important. If you must use only head sampling (because you lack the infrastructure for a stateful gateway), the practical mitigation is to keep your sampling rate high enough that you have decent statistical coverage of errors — though you are always accepting a blind spot.
 
+```mermaid
+flowchart TD
+    Q1{"Genuinely low-value traffic?<br/>(health checks, trivial pings)"} -->|Yes| A["Head-sample at a low rate,<br/>drop before any downstream cost"]
+    Q1 -->|No| Q2{"Gateway Collector available<br/>for stateful buffering?"}
+    Q2 -->|No| B["Head-sample at a high rate —<br/>accept the blind spot on errors"]
+    Q2 -->|Yes| C["Route to tail-sampling gateway:<br/>keep errors, keep slow, sample the rest"]
+```
+*The decision procedure behind "head-sample the boring traffic, tail-sample everything you'd need to debug."*
+
 ### Cardinality: the ambush that arrives on your billing page
 
 Cardinality is one of the most frequently misunderstood concepts in observability, and the misunderstanding is expensive.

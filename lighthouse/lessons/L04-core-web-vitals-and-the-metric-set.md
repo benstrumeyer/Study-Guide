@@ -79,6 +79,13 @@ CLS is unitless — it is a score, not a duration.
 
 **Top root causes:**
 1. **Images and iframes without explicit width/height attributes.** The browser does not know how much space to reserve, so it collapses to zero, renders the image, then reflows. Fix: always set `width` and `height` attributes (or CSS `aspect-ratio`) on every image and iframe.
+
+```html
+<img src="/images/hero.webp" width="1600" height="900" alt="Product hero shot">
+```
+
+The browser now reserves a 1600×900 box the instant the tag is parsed, before the image bytes ever arrive, so nothing shifts when it loads.
+
 2. **Late-injected content above existing content.** Ads, cookie banners, and dynamically injected components that appear above the fold after the page has painted push existing content downward. Fix: reserve space with a fixed-height placeholder before the content loads, or inject below the fold.
 
 ---
@@ -102,6 +109,16 @@ INP answers: *When the user did something, how long did they wait to see anythin
 
 **Top root causes:**
 1. **Long tasks on the main thread during interaction.** JavaScript event handlers that run for more than 50 ms block the browser from painting. Fix: break up long tasks with `scheduler.yield()` or `setTimeout(0)` chunking; defer non-critical work.
+
+```javascript
+async function processLargeList(items) {
+  for (let i = 0; i < items.length; i++) {
+    doWork(items[i]);
+    if (i % 50 === 0) await scheduler.yield(); // let the browser paint every 50 items
+  }
+}
+```
+
 2. **Excessive DOM size or forced synchronous layout in event handlers.** Reading layout properties (e.g., `offsetHeight`) after a DOM mutation forces the browser to synchronously reflow before it can paint, adding hundreds of milliseconds. Fix: batch DOM reads before writes; use CSS transitions instead of JS-driven layout reads.
 
 ---

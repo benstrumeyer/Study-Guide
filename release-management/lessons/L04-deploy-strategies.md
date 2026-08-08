@@ -105,6 +105,18 @@ An instance that has just started is not necessarily ready. It may be warming up
 
 A readiness probe is a separate check (often the same `/ready` endpoint pattern) that the orchestrator polls after starting a new instance. Only when the readiness probe succeeds does the orchestrator tell the load balancer to add the new instance to the rotation. This is the mechanism that makes "zero downtime" actually zero. Without it, your rolling deploy is actually a "minimal downtime" deploy — new instances take traffic before they're ready, and some requests fail.
 
+A minimal readiness probe configuration (Kubernetes syntax, but every orchestrator has an equivalent):
+
+```yaml
+readinessProbe:
+  httpGet:
+    path: /ready
+    port: 8080
+  initialDelaySeconds: 2
+  periodSeconds: 5
+  successThreshold: 3   # 3 consecutive 200s before the pod joins the rotation
+```
+
 Readiness probes also govern removal. When an instance is being taken offline for a deploy, the orchestrator marks it "not ready" in the load balancer before terminating it. The load balancer stops routing new requests to it. But existing in-flight requests are already in-progress on that instance.
 
 #### Connection Draining
@@ -124,6 +136,26 @@ The full sequence for removing an instance correctly is:
 5. New instance starts.
 6. Readiness probe passes.
 7. Load balancer marks the new instance ready and begins routing traffic.
+
+```mermaid
+sequenceDiagram
+    participant O as Orchestrator
+    participant LB as Load Balancer
+    participant Old as Old Instance
+    participant New as New Instance
+
+    O->>LB: mark old instance not-ready
+    LB->>LB: stop routing new requests to old instance
+    Note over Old: drain window - in-flight requests finish
+    O->>Old: terminate
+    O->>New: start new instance
+    O->>New: poll readiness probe
+    New-->>O: 200 OK (ready)
+    O->>LB: add new instance to rotation
+    LB->>New: begin routing traffic
+```
+
+*Skipping the drain step or the readiness poll turns "zero downtime" into dropped requests.*
 
 Skip step 2.5 (draining) and users see errors. Skip step 6 (readiness) and users see errors. Both are required for the "zero downtime" promise to hold.
 

@@ -60,6 +60,25 @@ Here is the full path from browser to file for a simple static HTML response:
 
 The critical insight: step 1-3 happen entirely in the kernel. Steps 6-9 happen in a user-mode process that can die without affecting the kernel's ability to accept the next connection. This architecture is why IIS is considered a production-grade web server rather than a development toy.
 
+```mermaid
+sequenceDiagram
+    participant Browser
+    participant HTTPsys as HTTP.sys (kernel)
+    participant WAS
+    participant w3wp as w3wp.exe (worker)
+
+    Browser->>HTTPsys: TCP SYN, then GET / (Host header)
+    Note over HTTPsys: TCP handshake completes in kernel mode<br/>no user-mode code has run yet
+    HTTPsys->>HTTPsys: Match host+port against URL reservation table
+    HTTPsys->>WAS: Is a worker running for this pool?
+    WAS->>w3wp: Spawn worker process if none running
+    HTTPsys->>w3wp: Queue request to pool's worker
+    w3wp->>w3wp: Run integrated pipeline, StaticFileModule reads file
+    w3wp->>HTTPsys: Response bytes
+    HTTPsys->>Browser: HTTP response
+```
+*Steps 1-3 (kernel) can never be taken down by an application crash in steps 6-9 (user mode) — that separation is the architecture.*
+
 ### Sites, Applications, and Application Pools as Objects
 
 **A Site** is the unit of binding. A site says: "I listen on port 80, on all IP addresses, for the hostname `myapp.local`. Everything under that namespace belongs to me." A single site can have multiple bindings (HTTP on 80, HTTPS on 443, or multiple hostnames). A site always contains at least one application — the root application, mapped to `/`.

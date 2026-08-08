@@ -67,6 +67,24 @@ The discipline of "thread a context through everything" is tedious but it is the
 
 Fan-out operations — where you fire off multiple concurrent calls and wait for all or some of them — raise a specific cleanup question: what happens to the calls that were still in flight when the deadline hit?
 
+```mermaid
+sequenceDiagram
+    participant H as Handler
+    participant P as Profile service
+    participant Pr as Preferences service
+    participant A as Activity service
+    H->>P: fetch profile, ctx with deadline
+    H->>Pr: fetch preferences, ctx with deadline
+    H->>A: fetch activity, ctx with deadline
+    P-->>H: profile returned
+    Pr-->>H: preferences returned
+    Note over H: deadline fires, Activity has not replied yet
+    H->>A: ctx cancelled
+    A-->>H: cancellation error, connection released
+```
+
+*Two of three calls finished in time; the deadline cancels the third instead of abandoning it silently.*
+
 Those in-flight calls need their contexts cancelled. If you fan out to three downstream services and the deadline fires before all three respond, the ones that have not yet returned need to receive a cancellation signal through their contexts. If you simply return to the caller without cancelling them, they continue to run in the background, consuming their connections and any locks they hold, until they finish or their own (possibly much longer) timeouts expire. This is the "lights stay on after everyone leaves" scenario.
 
 Partial results already computed may need to be rolled back, discarded, or clearly marked as partial. If you were building a compound response and only two of three parts arrived before the deadline, you cannot silently return the two-part result as if it were complete. You either return the error and discard everything, or you explicitly document that the result is partial. Either choice is defensible; the dangerous choice is to not make it — to let partial state propagate as if it were authoritative.

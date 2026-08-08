@@ -96,6 +96,24 @@ In interface design:
 
 These signifiers are learned from years of exposure to interfaces. They are cultural, not universal, but they are deeply ingrained in anyone who uses software regularly. Deviating from them carries a cost that must be weighed against whatever benefit the deviation provides.
 
+```html
+<!-- Hidden affordance: can be clicked, gives no signifier -->
+<span onclick="deleteAccount()" style="color: inherit;">Delete account</span>
+
+<!-- Honest signifier: affordance and cue match -->
+<button class="danger-action" onclick="deleteAccount()">Delete account</button>
+```
+```css
+.danger-action {
+  background: var(--danger-100);
+  color: var(--danger-600);
+  border: 1px solid var(--danger-600);
+  padding: 8px 16px;
+  border-radius: 6px; /* shape vocabulary that reads as "pressable" */
+}
+```
+*Same affordance, different signifier — one is a Norman door, the other tells the truth about what it does.*
+
 ### Keeping affordances and signifiers honest
 
 The core rule is simple: interactive elements must look interactive, and static elements must look static. In practice, this rule is violated constantly in both directions.

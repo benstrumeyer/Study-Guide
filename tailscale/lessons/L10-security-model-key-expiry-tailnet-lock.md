@@ -56,6 +56,21 @@ The bootstrapping process matters:
 2. You designate one or more additional signing nodes with `tailscale lock add`. Each signing node holds its own signing key; removing trust requires a quorum.
 3. Once initialized, any new node that the coordination server tries to add must have its node key signed by one of the trusted signing keys. The coordination server hands out unsigned keys; signing nodes must countersign them before peers accept the new node.
 
+```mermaid
+sequenceDiagram
+    participant S1 as Signing Node 1
+    participant CS as Coordination Server
+    participant S2 as Signing Node 2
+    participant New as New Device
+    S1->>CS: tailscale lock init, creates TKA
+    S1->>S2: tailscale lock add, nlpub of node 2
+    New->>CS: enroll with auth key
+    CS->>S1: unsigned node key, awaiting countersignature
+    S1-->>CS: signed node key
+    CS-->>New: accepted, added to tailnet
+```
+*The coordination server can hand out an unsigned key, but peers only trust it once a signing node countersigns it.*
+
 The practical implication: **you need at least one signing node online and reachable to add new devices to the tailnet** after Tailnet Lock is enabled. This is the operational cost. For most organizations, the benefit is not worth this friction. For organizations that genuinely fear supply-chain compromise of their coordination provider, or who operate under regulatory frameworks requiring it, Tailnet Lock is the right answer.
 
 Signing keys are never transmitted to the coordination server. They live only on the signing nodes themselves. This is the property that makes the attack impossible, not just detectable.

@@ -65,6 +65,19 @@ When a provider needs to retire a schema version or a field, the org sets a fixe
 
 The SLA duration is a business decision (60 days is a reasonable default for internal services; external partner APIs often need 6–12 months), but the *shape* — announce, track, warn, hard-cut, escalate — is what prevents "deprecated" from meaning "supported forever."
 
+```mermaid
+stateDiagram-v2
+    [*] --> Announce
+    Announce --> Migrate: new version published,<br/>old tagged deprecated
+    Migrate --> Warn: day 45, still on old version
+    Migrate --> Contract: all consumers migrated
+    Warn --> Contract: day 60, sunset date
+    Contract --> Escalate: consumer still not migrated
+    Contract --> [*]: fully retired
+    Escalate --> [*]: resolved cross-team
+```
+*The deprecation SLA as a lifecycle with a technical enforcement point at Contract, not a calendar reminder.*
+
 **Step 5 — Fund and operate the broker like platform infrastructure.**
 Concretely this means: it's in the platform/infra team's service catalog, not a side project; it has an on-call rotation or at minimum a paging alert on downtime; it's backed up; it has an upgrade cadence; and — critically — its *downtime has a documented fallback*. A common fallback: if the broker is unreachable, `can-i-deploy` gate failures degrade to a manual sign-off from a release manager rather than blocking all deploys org-wide, so a broker outage becomes "deploys are slower today," not "the company can't ship."
 

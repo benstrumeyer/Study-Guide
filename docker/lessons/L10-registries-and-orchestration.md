@@ -27,6 +27,26 @@ A Docker registry is, at its core, a content-addressable blob store wrapped in a
 
 **The image manifest** — a JSON document that lists the layer digests in order, records the image configuration (the JSON blob containing `CMD`, `ENV`, `EXPOSE`, labels, and the full build history), and is itself hashed to produce the **image digest**. This is the string you see as `sha256:a3c...`. The manifest is the authoritative description of an image. Change a single byte — even one label — and the digest changes.
 
+A trimmed real manifest looks like this — note that it references layers by digest, not by path:
+
+```json
+{
+  "schemaVersion": 2,
+  "mediaType": "application/vnd.oci.image.manifest.v1+json",
+  "config": {
+    "mediaType": "application/vnd.oci.image.config.v1+json",
+    "digest": "sha256:9f2c8b1e4a7d...",
+    "size": 1512
+  },
+  "layers": [
+    { "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip", "digest": "sha256:3b4e...", "size": 29145823 },
+    { "mediaType": "application/vnd.oci.image.layer.v1.tar+gzip", "digest": "sha256:7c1a...", "size": 892 }
+  ]
+}
+```
+
+Hashing this exact document is what produces the image digest — reorder the `layers` array or edit one field and you get a different `sha256:...` entirely.
+
 A **tag** (`myapp:v2.1.0`) is an entry in the registry's tag index that maps a human-readable name to a manifest digest. Tags are mutable pointers. Anyone with push access can move `myapp:latest` to point at a completely different manifest. The digest is immutable by definition; you cannot "re-push" to the same digest because the digest is derived from the content.
 
 **Image index / manifest list** — when you build for multiple architectures (amd64, arm64, arm/v7), you produce one manifest per platform and then produce an *index manifest* (sometimes called a manifest list) that lists all of them. The single tag `myapp:v2.1.0` points at this index. When the Docker daemon or container runtime pulls that tag, it inspects the index and downloads only the manifest matching its local platform. This is the mechanism behind "build once, run anywhere" multi-arch images.

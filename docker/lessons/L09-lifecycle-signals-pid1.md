@@ -33,6 +33,20 @@ A container moves through a defined set of states:
 
 The transition you care most about is **Running → Stopped**. That is what `docker stop` triggers, and it is where graceful shutdown either happens or does not.
 
+```mermaid
+stateDiagram-v2
+    [*] --> Created
+    Created --> Running: docker start
+    Running --> Paused: docker pause
+    Paused --> Running: docker unpause
+    Running --> Stopped: docker stop (SIGTERM, then SIGKILL)
+    Stopped --> Running: docker start
+    Stopped --> Removed: docker rm
+    Removed --> [*]
+```
+
+*A container is in exactly one of these states at any moment; only Running is where your application does work.*
+
 ### What `docker stop` actually does
 
 When you run `docker stop <container>` (or an orchestrator decides to terminate a container), Docker:
@@ -76,6 +90,19 @@ CMD ["node", "server.js"]
 Docker passes this array directly to `execve`. There is no shell wrapper. Your Node process *is* PID 1. SIGTERM arrives directly. If you have registered a SIGTERM handler, it fires. You drain and exit cleanly.
 
 The exec-form array syntax (double-quoted JSON array, no shell interpolation) is the correct default for `CMD` and `ENTRYPOINT` in production images. Shell form has its place — variable substitution in `RUN` steps, for example — but never in the final `CMD`/`ENTRYPOINT` of a production image.
+
+```mermaid
+flowchart TD
+    A["docker stop sends SIGTERM to PID 1"] --> B{"CMD/ENTRYPOINT form?"}
+    B -->|"shell form: CMD node server.js"| C["PID 1 is /bin/sh"]
+    C --> D["shell does not forward SIGTERM to the child"]
+    D --> E["grace period expires - SIGKILL kills shell and child"]
+    B -->|"exec form: CMD [node, server.js]"| F["PID 1 is the app process itself"]
+    F --> G["app's SIGTERM handler fires"]
+    G --> H["app drains in-flight work, exits cleanly"]
+```
+
+*Same signal, same grace period — the CMD form alone decides whether it ever reaches your code.*
 
 ### ENTRYPOINT + CMD together
 

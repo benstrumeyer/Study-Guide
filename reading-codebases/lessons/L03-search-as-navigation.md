@@ -40,6 +40,13 @@ A raw content search often returns too many results. The solution is never to gi
 
 The refinement loop looks like this: run the search, count the hits, if the count is overwhelming add one constraint and re-run. You are rarely more than two or three refinements away from a useful result.
 
+```bash
+rg "Your trial has expired"                     # unfiltered — see the spread first
+rg "Your trial has expired" -g "src/billing/**" # narrowed to the likely directory
+rg "\bDB_HOST\b" -i                             # whole-word, case-insensitive
+```
+*Three refinements of the same search: broad, path-filtered, then whole-word/case-insensitive.*
+
 ### Regex for patterns, not just fixed strings
 
 Sometimes you don't know the exact string — you know the shape of it. This is where regular expressions earn their place. Some concrete examples of when regex beats a fixed string:

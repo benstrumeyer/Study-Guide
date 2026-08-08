@@ -34,6 +34,19 @@ Node does not look in a global registry. It does not read your `package.json`. I
 
 This is the staircase. Every step up is another directory level. The rule is simple, deterministic, and has been this way since the beginning of Node. It is also the mechanism that makes hoisting work — and the mechanism that phantom dependencies exploit.
 
+```mermaid
+flowchart TD
+  A["import 'semver' from packages/reporter/src/index.js"] --> B{"packages/reporter/node_modules/semver exists?"}
+  B -->|Yes| F["Resolved: package's own declared dep"]
+  B -->|No| C{"packages/node_modules/semver exists?"}
+  C -->|Yes| F
+  C -->|No| D{"node_modules/semver exists at repo root?"}
+  D -->|"Yes, npm/yarn hoisted it"| F
+  D -->|"No, pnpm's strict layout skipped it"| E["MODULE_NOT_FOUND"]
+```
+
+*The staircase walk is the same algorithm either way — hoisting just decides whether a root-level landing has the package waiting.*
+
 In a non-monorepo project, there is only one `node_modules` at the project root. The staircase has one step. No interesting behavior emerges. In a monorepo, you have many packages nested inside subdirectories, and the staircase now has multiple landings where `node_modules` folders might (or might not) live.
 
 ### The Flat / Hoisted Layout

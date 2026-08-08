@@ -84,6 +84,18 @@ Every interactive control — regardless of how minor — needs a minimum of fou
 
 No control is complete without all four. Missing any one of them leaves a user without signal at a specific moment in the interaction.
 
+```css
+.btn {
+  background: #2563EB;
+  transition: background 100ms ease-out;
+}
+.btn:hover          { background: #1D4ED8; }
+.btn:focus-visible  { outline: 2px solid #93C5FD; outline-offset: 2px; }
+.btn:active         { background: #1E40AF; transform: scale(0.97); }
+.btn[disabled]      { opacity: 0.45; cursor: not-allowed; }
+```
+*Four states, four rules — hover, focus, pressed, and disabled each get their own declaration, none of them borrowed from another.*
+
 ---
 
 ## The workflow (copy this)

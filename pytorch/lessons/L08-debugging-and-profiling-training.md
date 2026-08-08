@@ -109,6 +109,19 @@ Step 4. If loss is flat (not NaN): work through the no-learning checklist (see P
 Step 5. If loss is fine but training is slow: move to Phase 2.
 ```
 
+```mermaid
+flowchart TD
+    Start["Training run looks wrong"] --> Q1{"Loss is NaN or Inf?"}
+    Q1 -->|Yes| A1["Enable detect_anomaly,<br/>run one batch, read the traceback"]
+    Q1 -->|No| Q2{"Loss is flat<br/>(not decreasing)?"}
+    Q2 -->|Yes| A2["Work through the<br/>no-learning checklist"]
+    Q2 -->|No| Q3{"Training is just slow?"}
+    Q3 -->|Yes| A3["Move to Phase 2:<br/>profile with torch.profiler"]
+    Q3 -->|No| Done["Run is healthy"]
+```
+
+*Numerical failures and throughput failures need different instruments — this triage routes you to the right one before you touch either.*
+
 ### Phase 2 — Profile throughput
 
 ```

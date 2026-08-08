@@ -2,6 +2,21 @@
 
 Someone hands you a sentence — "we need a way for users to export their data" — and asks "how long?" Everything that happens between that sentence and a plan people can actually trust is estimation and work breakdown. The central insight that organizes this ladder is that an estimate is a *forecast made under uncertainty*, not a promise, and that almost every estimation disaster comes from pretending otherwise: collapsing a wide range into a confident single number, estimating work nobody has decomposed, inventing a duration for a task that is really an unanswered question, and then discovering the slip on the day it was due. This ladder builds the discipline that produces credible plans: understand the request, break it down, find the unknowns, buy down their uncertainty with spikes, express what you know as ranges, apply real techniques while respecting their failure modes, buffer honestly, raise slips early, calibrate from the gap between estimate and actual, and finally design the whole capability for a team. Each rung leans on the ones below it: you can't quote an honest range (rung 5) until you've decomposed (rung 2) and named the unknowns (rung 3); you can't calibrate (rung 9) until you've been tracking actuals against ranges (rung 8) for a while.
 
+```mermaid
+flowchart TD
+    R1["1 Estimate vs Target vs Commitment"] --> R2["2 Decompose Into Tasks"]
+    R2 --> R3["3 Name the Unknowns"]
+    R3 --> R4["4 Time-Box Spikes"]
+    R2 --> R5["5 Ranges, Not Points"]
+    R3 --> R5
+    R5 --> R6["6 Techniques and Failure Modes"]
+    R6 --> R7["7 Padding vs Honesty Buffers"]
+    R7 --> R8["8 Communicate Slippage Early"]
+    R8 --> R9["9 Track Estimate vs Actual"]
+    R9 --> R10["10 Architect the Capability"]
+```
+*Each rung leans on the ones feeding into it — ranges (5) require decomposition (2) and named unknowns (3) to already be done.*
+
 ---
 
 ## 1. [Beginner] Estimate, Target, Commitment: Three Words People Confuse

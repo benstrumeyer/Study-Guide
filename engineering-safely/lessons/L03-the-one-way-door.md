@@ -64,6 +64,17 @@ This is the most dangerous category, because your guard is down. You believe you
 
 **Soft delete with zero retention.** Your schema has a `deleted_at` column. This feels safe — it's "soft," right? But if your data retention policy (or lack of one) means you run a nightly job that permanently purges records where `deleted_at < NOW() - INTERVAL '30 days'`, and you discover the mistake on day 31, the soft delete was always a one-way door. You had thirty days of two-way-door window. After that window, the door locked. If your purge job runs more aggressively — or if no one ever wrote the undelete code — the window may be even shorter than you think.
 
+```mermaid
+stateDiagram-v2
+    [*] --> Active
+    Active --> SoftDeleted: deleted_at set
+    SoftDeleted --> Active: undelete within window
+    SoftDeleted --> Purged: nightly purge job<br/>after retention window
+    Purged --> [*]
+```
+
+*A soft delete is a two-way door only until the purge job runs — after that it's a one-way door wearing a two-way door's name.*
+
 **A rollback that orphans or corrupts data written under the new schema.** You deployed a migration that changed a column from nullable to non-null and backfilled existing rows. Users have been writing new rows against the new schema for two hours. Now something is wrong and you want to roll back the migration. Your down migration re-allows null in that column — but what happens to the two hours of new data that expects the non-null invariant to hold? Your application code at the old version didn't know about those rows. You have not actually stepped back through the door; you have stepped into a third room that neither version of your code understands.
 
 **A migration whose down-step loses data.** Your migration adds a new column, moves data into it from two old columns (combining them), and drops the old columns. The up migration is destructive — it drops columns. The "down" migration can re-add the columns, but it cannot put the original data back, because it was never preserved anywhere. The rollback button exists but it does not do what you think it does.

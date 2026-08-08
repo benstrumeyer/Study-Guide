@@ -110,6 +110,17 @@ This is a critical point that even teams with good intentions frequently misunde
 
 The tools can reliably catch things that are mechanically checkable: missing alt text, color contrast violations, form inputs without labels, invalid ARIA attribute values. These are the checklist items — necessary but not sufficient.
 
+```javascript
+import AxeBuilder from "@axe-core/playwright";
+
+test("checkout page has no automatically detectable a11y violations", async ({ page }) => {
+  await page.goto("/checkout");
+  const results = await new AxeBuilder({ page }).analyze();
+  expect(results.violations).toEqual([]);
+});
+```
+*This catches missing labels and contrast failures — it will not tell you whether the custom date picker is operable with a screen reader.*
+
 What automated tools cannot reliably check: whether the logical reading order in the DOM matches the visual reading order, whether custom widgets (date pickers, sliders, carousels) are actually operable with a screen reader, whether focus management in a complex interactive flow is sensible, whether error recovery is possible for keyboard users, whether the product makes sense at all when heard rather than seen.
 
 The only way to discover these barriers is to actually use a screen reader. Not to simulate it — to use it. To navigate through your checkout flow using only VoiceOver or NVDA and a keyboard. To try to fill out your form without using a mouse. To listen to what your product sounds like. This is uncomfortable and slow the first time. It is also one of the most effective debugging sessions a QA person or developer can do.

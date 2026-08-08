@@ -89,6 +89,14 @@ Caught in a QA cycle after the feature is built, it costs more still — now the
 
 Caught by a user after release, it costs the most — there is a customer impact, a support ticket, reputational cost, a hotfix process, communication to users, and the cognitive overhead of returning to code that has been context-switched away from.
 
+```mermaid
+flowchart TD
+    A["Misunderstanding caught in conversation<br/>(before code is written)"] --> B["Caught in code review<br/>(code built, needs rework)"]
+    B --> C["Caught in QA cycle<br/>(bug report, triage, re-test)"]
+    C --> D["Caught by a user after release<br/>(support ticket, hotfix, trust cost)"]
+```
+*Each stage a defect survives before being caught multiplies the cost of fixing it.*
+
 The lesson is not that end-of-line inspection is worthless — catching a defect before it reaches users is always better than not catching it. The lesson is that treating QA as the sole safety net, and treating quality as someone else's problem until the QA cycle begins, makes quality maximally expensive. The economic argument for quality-as-everyone's-job is straightforward: the earlier in the process you catch a defect, the cheaper it is to fix.
 
 ### Quality is everyone's job

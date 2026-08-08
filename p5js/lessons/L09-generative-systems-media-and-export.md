@@ -37,6 +37,13 @@ Both approaches share the same property: **the same parameters always produce th
 
 - **`p5.AudioIn`** — opens the microphone. Call `.start()` to begin capture, then `.getLevel()` each frame to get a normalized amplitude value (0–1).
 - **`p5.Amplitude`** — analyzes any sound source (mic, file, oscillator) for its RMS amplitude. `.getLevel()` returns a smoothed scalar.
+
+```js
+let amp = new p5.Amplitude();
+amp.setInput(mic);          // any source: mic, SoundFile, Oscillator
+let level = amp.getLevel(); // smoothed RMS, 0-1
+```
+
 - **`p5.FFT`** — decomposes the signal into frequency bins. `.analyze()` returns an array of amplitude values across the frequency spectrum, from bass (index 0) to treble (high index). `.getEnergy('bass')`, `.getEnergy('mid')`, `.getEnergy('treble')` extract named bands as single values between 0–255, which you normalize to 0–1 for your parameters.
 
 The mental model: amplitude tells you *how loud*; FFT tells you *what frequencies are present*. A kick drum lights up the bass band. A hi-hat lights up treble. A sustained chord spreads energy across mid and upper-mid bands. You map these values to visual parameters — branch angle, color hue, growth rate — so the tree *hears* the music.

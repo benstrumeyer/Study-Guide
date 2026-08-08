@@ -72,6 +72,21 @@ Most review tools have an explicit re-request button. Use it. Every time. After 
 
 **Point at the delta, not the whole change.** When responding to a reviewer after making changes, do not make them re-read the entire diff to find what moved. Write a brief note in your response or in the PR description update: "I restructured the retry logic in the service layer (commits abc and def) and added the missing null check in the handler (commit ghi). The tests are the same shape but now cover the empty-collection case." That is thirty seconds of writing that saves the reviewer five minutes of archaeology. They are already doing you a favor by reviewing. Make the re-review as easy as possible.
 
+```mermaid
+sequenceDiagram
+    participant Author
+    participant Reviewer
+    Author->>Reviewer: Request review, PR ready
+    Reviewer-->>Author: Acknowledge, full review by tomorrow
+    Reviewer->>Author: Full-pass review with explicit verdict
+    Author->>Author: Read entire review before responding
+    Author->>Reviewer: Batched response, threads resolved
+    Author->>Reviewer: Re-request review
+    Note over Author,Reviewer: If one thread hits 3+ rounds, switch to a call and write the outcome back
+    Reviewer->>Author: Approve
+```
+*The clean handoff loop — each arrow is a baton pass, and the note marks where text gives way to a call.*
+
 ### The meta-skill: recognizing when async has failed
 
 Async is a tool, not a law. For most code changes — straightforward features, bug fixes, iterative improvements — async works fine. The back-and-forth is manageable and the resolution is obvious. But some conversations cannot be resolved by text alone, and the discipline of knowing when you have hit that ceiling is what separates engineers who move fast from engineers who thrash.

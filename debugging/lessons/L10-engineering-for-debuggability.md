@@ -41,6 +41,19 @@ The single most effective thing you can do to make a system debuggable is make i
 
 **Fail-fast** means: when the system detects an invalid state, it stops immediately and loudly, at the point of detection, with a message that names the problem specifically. Not a generic "an error occurred." Not a silent return of `null` or `-1`. A message like: `OrderProcessor: expected order status 'pending' but found 'shipped' for order ID 8821 — cannot apply discount to already-shipped order.` The message names the function, the expectation, the actual value, and the context. Someone reading that message at 2am can act on it immediately. Someone reading `NullPointerException at line 441` has to start a new investigation.
 
+```python
+def apply_discount(order):
+    if order.status != "pending":
+        raise InvalidOrderState(
+            f"OrderProcessor: expected status 'pending' but found "
+            f"'{order.status}' for order {order.id} — "
+            f"cannot apply discount to an already-shipped order"
+        )
+    ...
+```
+
+*A fail-fast check names the function, the expectation, and the actual value — no downstream guessing required.*
+
 **Invariants** are statements about what must always be true at a given point in the code. An order that has been shipped cannot also be in state `pending`. A user ID must be positive. A list passed to this function must be non-empty. An account balance must not be negative after a completed transaction. These invariants exist in the programmer's mind whether or not they are written down. Writing them down as assertions — executed checks that crash loudly if violated — transforms silent assumptions into audible alarms.
 
 The habit to build is: every time you write a function that assumes something about its inputs or about program state, ask whether that assumption can be violated by a caller or by a race condition. If it can, assert it. If the violation represents a programming error (a caller passing the wrong type), crash immediately. If it represents a recoverable runtime condition (a network response that arrived out of order), fail fast with a specific error that names the situation and lets the caller decide what to do.

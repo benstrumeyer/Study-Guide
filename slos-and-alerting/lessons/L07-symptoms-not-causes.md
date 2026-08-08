@@ -30,6 +30,21 @@ A **symptom-based alert** fires when the user's experience has already deteriora
 
 Notice what all three have in common: they are measured at the user's vantage point, or as close to it as you can get. They are framed in the language of the SLI — good events over valid events, percentiles over means, the thing users asked you to do rather than the machinery you used to do it.
 
+A symptom alert wired directly to the SLI, in the alerting config, looks like this:
+
+```yaml
+- alert: CheckoutAvailabilitySLOBreach
+  expr: |
+    (sum(rate(http_requests_total{service="checkout",code=~"5.."}[5m]))
+      / sum(rate(http_requests_total{service="checkout"}[5m]))) > 0.001
+  for: 5m
+  labels:
+    severity: page
+  annotations:
+    summary: "Checkout error rate exceeds SLO burn threshold"
+    runbook_url: "https://runbooks.internal/checkout-availability"
+```
+
 A **cause-based alert** fires when an internal resource or component crosses some threshold. It answers the question: *Is something inside the system running hot?* Examples:
 
 - CPU utilization on a web-server fleet exceeds 85%.
@@ -54,6 +69,21 @@ A useful rubric for deciding whether an alert belongs on the paging tier has fou
 **4. Reflects real user impact.** The condition the alert describes is one that users experience as degraded service. Not a condition that *might*, through a chain of three more failure modes, eventually reach users. Not a leading indicator that *correlates* with past incidents but whose current firing might be coincidental. The connection from the alert condition to user harm must be direct and present, not theoretical and future.
 
 Map any alert you own against these four. An alert that fails on urgency belongs in a ticket. An alert that fails on actionability belongs in a dashboard. An alert that fails on requiring human judgment belongs in an automation runbook. An alert that fails on user impact belongs nowhere near a pager.
+
+```mermaid
+flowchart TD
+    A[Alert fires] --> B{"Symptom or cause?<br/>(user-facing vs internal)"}
+    B -->|Cause| C[Route to dashboard,<br/>diagnostic signal only]
+    B -->|Symptom| D{"Passes all four?<br/>Urgent, Actionable,<br/>Judgment, Impact"}
+    D -->|Yes| E[KEEP: routes to pager]
+    D -->|No| F{Fails which property?}
+    F -->|Not urgent| G[DEMOTE: ticket queue]
+    F -->|Not actionable| H[DEMOTE: dashboard]
+    F -->|No judgment needed| I[Automate the response]
+    F -->|No real user impact| J[DELETE]
+```
+
+*The triage procedure the audit workflow below walks you through, one alert at a time.*
 
 ### Alert fatigue as an active destroyer
 

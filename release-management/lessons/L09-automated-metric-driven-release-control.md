@@ -38,6 +38,19 @@ For each guardrail metric, it runs a comparison. The simplest form is a ratio: i
 
 The analysis runs on a cadence — every few minutes — and each run either extends the timer (if the canary is healthy), emits a rollback verdict, or, after a configured bake time without a rollback signal, emits a promote verdict. Promote means: expand the canary to one hundred percent, make it the new baseline, decommission the old version.
 
+```mermaid
+flowchart TD
+    A["Analysis cycle runs<br/>(every N minutes)"] --> B{"Sample size >=<br/>minimum threshold?"}
+    B -->|no| A
+    B -->|yes| C{"Canary vs baseline<br/>within threshold?"}
+    C -->|no| D["Emit ROLLBACK verdict<br/>-> kill-switch fires"]
+    C -->|yes| E{"Bake time<br/>elapsed?"}
+    E -->|no| A
+    E -->|yes| F["Emit PROMOTE verdict<br/>-> canary becomes baseline"]
+```
+
+*Each cycle either waits for more data, aborts, or promotes — it never acts on an undersized sample.*
+
 The bake time is not arbitrary. It represents the minimum observation window you need to trust the comparison. A five-minute bake time means you are only watching five minutes of production behavior — enough to catch a crash loop or a catastrophic error-rate explosion, not enough to catch a slow memory leak that takes forty minutes to surface, not enough to catch a regression in a behavior that only triggers under specific user flows that might appear once every twenty minutes in your traffic volume. Bake time is a tuning knob and you must set it deliberately.
 
 ### Rollback automation as the actuator

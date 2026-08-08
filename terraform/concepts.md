@@ -29,6 +29,17 @@ HCL — HashiCorp Configuration Language — is the syntax you write Terraform i
 
 The move that makes configurations into graphs rather than flat lists is *referencing*: when you write `subnet_id = aws_subnet.main.id`, you're reading a computed attribute of one resource into the argument of another. Terraform notices this reference and infers that the subnet must be created before the instance — an implicit dependency. Distinguishing the two kinds of fields matters: *arguments* are inputs you supply; *attributes* are values Terraform learns only after creating the resource (like an auto-assigned ID), and you can only reference those after the fact.
 
+```hcl
+resource "aws_vpc" "main" {
+  cidr_block = "10.0.0.0/16"          # argument you supply
+}
+
+resource "aws_subnet" "public" {
+  vpc_id     = aws_vpc.main.id        # computed attribute, referenced
+  cidr_block = "10.0.1.0/24"
+}
+```
+
 **Handle:** Declare and version-pin a provider, create two resources where the second references a computed attribute of the first, and explain how that reference (not a manual ordering) determines creation order.
 
 ---
@@ -62,6 +73,13 @@ Two things trip people up. First, *precedence*: a variable's value can come from
 **Cluster:** What the state file is (a map from config resource addresses to real-world IDs plus cached attributes); why state — not the cloud, not the code alone — is how Terraform knows what it manages; why state is sensitive (plaintext secrets) and why hand-editing is dangerous; `terraform state list` / `show` / `mv` / `rm`; resource addresses; what happens when state is lost or diverges.
 
 Terraform's least-visible but most-important concept is *state*. When Terraform creates a resource, it records a mapping: this configuration address (`aws_instance.web`) corresponds to that real-world resource ID, with these last-known attribute values. The state file is that ledger. It's why Terraform doesn't recreate your whole infrastructure on every apply — it consults state to know what already exists and what it owns. This also means state is authoritative in a specific sense: a resource Terraform doesn't have in state is a resource it doesn't think it manages, even if your code mentions it; and a resource in state that's gone from the cloud will show up as something to recreate.
+
+A ledger entry, simplified, maps an address to a real ID and its cached attributes:
+
+```json
+{ "type": "aws_s3_bucket", "name": "uploads",
+  "instances": [{ "attributes": { "id": "my-bucket-abc123" } }] }
+```
 
 Because state caches attributes, it routinely contains secrets — database passwords, generated keys — in plaintext, which is the first reason to treat it as sensitive and never commit it to a public repo. Hand-editing the JSON is a foot-gun; instead, use the safe surgical tools. `terraform state list` enumerates what's managed; `state show` inspects one resource; `state mv` renames or moves a resource within or between states *without destroying it* (essential when you refactor code and an address changes); `state rm` tells Terraform to *forget* a resource — remove it from state without deleting the real thing (the setup for re-importing it elsewhere). Knowing exactly when each applies is what separates confident refactoring from accidental destruction.
 

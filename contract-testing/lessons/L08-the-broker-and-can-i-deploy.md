@@ -26,6 +26,24 @@ A worked trace, using the `checkout-web` → `orders-api` relationship from earl
 4. Later, `orders-api` wants to deploy `f4e5d6c` to `production`. Before deploying, CI asks `can-i-deploy --pacticipant orders-api --version f4e5d6c --to-environment production`.
 5. The broker finds every consumer currently tagged `production` for `orders-api` — say, `checkout-web#9f8e7d6` — and checks: does a `PASS` edge exist between `checkout-web#9f8e7d6` and `orders-api#f4e5d6c`? If yes, deploy is green-lit. If no such edge exists (verification never ran against that pair) or the edge is `FAIL`, the gate blocks.
 
+```mermaid
+sequenceDiagram
+    participant CW as checkout-web CI
+    participant Broker as Broker
+    participant OA as orders-api CI
+    participant Deploy as Deploy pipeline
+
+    CW->>Broker: publish contract, consumer version a1b2c3d
+    Broker->>OA: webhook, contract changed
+    OA->>OA: run provider verification against f4e5d6c
+    OA->>Broker: publish result, PASS
+    Deploy->>Broker: record-deployment, orders-api f4e5d6c to staging
+    Deploy->>Broker: can-i-deploy, orders-api f4e5d6c to production
+    Broker-->>Deploy: PASS, checkout-web 9f8e7d6 is compatible
+    Deploy->>Deploy: proceed with production deploy
+```
+*Every edge in this trace comes from independently-run CI jobs — no shared environment, no live coordination between teams.*
+
 Notice what didn't happen: nobody spun up a staging environment with both services running, and nobody had to remember to ask the other team "hey, are you still on the old version?" The broker already knew.
 
 ## The workflow
@@ -247,5 +265,5 @@ To prove the artifact actually gates: deliberately break it. Merge a consumer co
 - Pact Broker documentation, `can-i-deploy` and deployment/release support: https://docs.pact.io/pact_broker/can_i_deploy — the canonical reference for every flag used above.
 - Pactflow's "Independent Deployability" explainer connects this lesson back to the [L03](./L03-compatibility-two-directions-deploy-order.md) compatibility-direction discussion and is worth reading once the mechanics here are solid.
 - For the org-scale version of this — many providers, many consumers, mandatory gates as policy rather than one team's setup — see [L10](./L10-org-wide-contract-governance.md).
-- Compare the broker's coordination role to how [cicd-pipelines](../cicd-pipelines/_index.md) and [release-management](../release-management/_index.md) guides handle deployment gating generally (feature flags, canary analysis, manual approval gates) — `can-i-deploy` is a domain-specific instance of the same "don't deploy on faith" principle applied specifically to service compatibility.
+- Compare the broker's coordination role to how [cicd-pipelines](../../cicd-pipelines/_index.md) and [release-management](../../release-management/_index.md) guides handle deployment gating generally (feature flags, canary analysis, manual approval gates) — `can-i-deploy` is a domain-specific instance of the same "don't deploy on faith" principle applied specifically to service compatibility.
 - If your architecture includes async messaging, the broker/can-i-deploy pattern extends — with real differences — to event contracts; see [L09](./L09-contracts-beyond-request-response.md) before assuming the same webhook/gate wiring applies unchanged to a schema registry.

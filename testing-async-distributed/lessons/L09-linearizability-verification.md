@@ -102,6 +102,22 @@ result, illegal := porcupine.CheckOperationsVerbose(kvModel, history, 0)
 
 **4. One concrete violation this setup is designed to catch.** Take the partition at t=10s. Process 3 writes `cfg:feature-x = 2` and it *completes* (`:ok`) at t=20.9s — well before the partition heals at t=25s, served by the majority-side new leader. Process 7, still routed (by stale client-side leader info) to the old, minority-side node, issues a read at t=30.1s — five seconds *after* process 3's write fully completed — and gets back `value: 1`, the old value, because that node never stepped down from believing it was still leader and served the read from stale local state without confirming its lease against the majority.
 
+```mermaid
+sequenceDiagram
+    participant P3 as Process 3
+    participant NL as New Leader, majority side
+    participant OL as Old Leader, minority side
+    participant P7 as Process 7
+    P3->>NL: write(feature-x, 2)
+    NL-->>P3: ok, completes at t=20.9s
+    Note over OL: partition heals at t=25s, but OL never confirmed its lease
+    P7->>OL: read(feature-x) at t=30.1s
+    OL-->>P7: value=1, stale
+    Note over P7: violates linearizability, the write fully completed before this read began
+```
+
+*No legal ordering can place this read before the write, yet the old leader served a stale value — the minimal counterexample Porcupine reports.*
+
 By real-time ordering alone, process 3's write interval (`[10.0s, 20.9s]`) ends before process 7's read interval (`[30.1s, 30.2s]`) even begins — no overlap, so linearizability *requires* the read to see `2` or something later. It returned `1`. No legal linearization can place this read anywhere in the global order and still satisfy the register model, because every ordering consistent with real time has the write strictly before the read. Porcupine's search exhausts the (small, since these two operations don't overlap) space of candidate placements and reports the pair as the minimal counterexample: `[write(feature-x, 2) @ process 3, read(feature-x) -> 1 @ process 7]`, flagged illegal. Cross-referencing the fault-timeline log shows this pair straddles the t=10s–25s partition window and pins the root cause precisely: the old leader is serving reads without a lease check. That is the exact class of bug — stale-leader read — that a fault-injection test asserting only "no errors" would sail straight past, because both operations returned `200 OK`.
 
 ## Pitfalls

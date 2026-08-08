@@ -56,6 +56,23 @@ Here is the per-request path in plain terms:
 
 The crucial insight: steps 1–5 run *only for files the browser actually requests*. If you have 300 components and the current route mounts 12 of them, Vite transforms 12. The other 288 are never touched.
 
+```mermaid
+sequenceDiagram
+    participant Browser
+    participant Vite as Vite Dev Server
+    participant Plugins as Plugin Pipeline<br/>(resolveId, load, transform)
+
+    Browser->>Vite: GET /src/components/Button.tsx
+    Vite->>Plugins: run resolveId, load, transform
+    Plugins-->>Vite: plain JS, imports rewritten
+    Vite-->>Browser: transformed module
+    Browser->>Vite: GET /src/utils/format.ts (discovered import)
+    Vite->>Plugins: run resolveId, load, transform
+    Plugins-->>Vite: plain JS
+    Vite-->>Browser: transformed module
+```
+*Each import the browser parses fires a new request — only requested files are ever transformed.*
+
 ### Why this was not viable in 2015
 
 Native ESM has been in the spec for a decade, but two things blocked this approach for a long time:

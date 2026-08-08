@@ -180,6 +180,19 @@ DIAGRAM SKETCH:
   [draw here — or describe the structure in words if you cannot draw]
 ```
 
+A minimal filled-in example — the road-widening case from the intuition section, drawn out:
+
+```mermaid
+flowchart LR
+    C["Road Capacity"] -->|"+"| T["Traffic Volume"]
+    T -->|"+"| P["Pressure to Add Capacity"]
+    P -->|"+"| C
+    T -->|"+"| G["Congestion"]
+    G -->|"-"| T
+```
+
+*R1 (Capacity → Traffic → Pressure → Capacity, zero inversions) is the induced-demand loop the engineers never drew; B1 (Traffic → Congestion → Traffic, one inversion) is the loop they thought they were working with. Widening the road strengthens R1's gain — exactly the wrong direction if the goal was less congestion.*
+
 For the leverage-ranked list:
 
 ```

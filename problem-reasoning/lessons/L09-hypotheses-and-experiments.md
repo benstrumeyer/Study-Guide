@@ -83,6 +83,20 @@ Not all experiments cost the same, and not all uncertainties warrant the same in
 
 **Controlled canary or A/B**: A limited production deployment to a subset of traffic or users. This is expensive in engineering and operational overhead, and it is appropriate only when the uncertainty is high-stakes and cannot be resolved with cheaper experiments. Do not start here.
 
+```mermaid
+flowchart TD
+    A["Load-bearing uncertainty"] --> B{"Can a back-of-envelope<br/>calculation settle it?"}
+    B -->|Yes| C["Run the calculation"]
+    B -->|No| D{"Can a code read<br/>settle it?"}
+    D -->|Yes| E["Read the code or query plan"]
+    D -->|No| F{"Can a timing spike<br/>settle it?"}
+    F -->|Yes| G["Write the spike"]
+    F -->|No| H{"Can a production probe<br/>settle it?"}
+    H -->|Yes| I["Pull the production data"]
+    H -->|No| J["Throwaway prototype,<br/>or last resort, a canary"]
+```
+*Work left to right through the cost spectrum — stop at the first cheap test that would actually resolve the uncertainty.*
+
 The rule is simple: **pick the cheapest experiment that resolves the most uncertainty, especially on the riskiest part of your decomposition**. This connects directly to rung 5, where you identified which parts of the problem are coupled and which carries the most risk. The riskiest part — the one whose failure would invalidate the most other parts — is the first place you should point a cheap experiment.
 
 ### What makes an experiment too expensive

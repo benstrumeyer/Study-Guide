@@ -46,6 +46,33 @@ That sentence does three things simultaneously. It stops the everyone-assumes-so
 
 The cost of acknowledging is about ten seconds. The cost of not acknowledging is a second responder jumping in on their own thread, two people doing the same work, no one coordinating, and a manager paging in ten minutes asking what is going on.
 
+```mermaid
+sequenceDiagram
+    participant Alert as Alerting system
+    participant Resp as Responder
+    participant Chan as Incident channel
+
+    Alert->>Resp: page fires
+    Resp->>Alert: acknowledge
+    Alert->>Alert: halt auto-escalation timer
+    Resp->>Chan: "I've got eyes on this. Assessing now."
+    Note over Chan: everyone-assumes-someone-else spiral resolved
+```
+*Acknowledging is two separate actions — silencing the tool's escalation and posting attributable state to the team — and both matter.*
+
+A paging tool's acknowledgment is itself a small, structured update, not just a click:
+
+```json
+{
+  "incident": {
+    "id": "PT4KHLK",
+    "status": "acknowledged",
+    "acknowledged_by": "responder@example.com",
+    "acknowledged_at": "2026-08-07T14:53:00Z"
+  }
+}
+```
+
 ### Assess: the four questions
 
 After you acknowledge, you have a very short window — call it sixty to ninety seconds — to answer four questions before you are expected to either act or update. These are not arbitrary questions. They are the minimum information set for a reasonable first action.
@@ -87,6 +114,15 @@ In the middle: you have a plausible hypothesis but are not certain. You act: you
 At the low-confidence end: you do not know what is wrong, you do not know the safe action, or you are not the right person to be making this call. Here, **escalating is the correct action.** Not a failure, not a punt — the correct action. "I have acknowledged this, I've assessed it as a potentially broad impact on checkout, trend is worsening, and I do not have enough context to act safely. Paging the payment service owner." That is a complete, professional, correct response to the act step.
 
 The cardinal sin here is not escalating when you should. It is taking five speculative actions in sequence — changing a config, then reverting it, then restarting a service, then changing a flag, then reverting that — without any evidence guiding each step. That is **thrashing**, and it takes a situation you did not understand and makes it genuinely harder to understand, because now there are five uncontrolled changes in the window.
+
+```mermaid
+flowchart TD
+    Q1{"How confident are you<br/>in a safe next step?"}
+    Q1 -->|"High: know the change,<br/>know the reversal"| A1["Act: initiate the rollback,<br/>state it, watch metrics"]
+    Q1 -->|"Medium: plausible<br/>hypothesis only"| A2["Act: take the one<br/>least-risky test step"]
+    Q1 -->|"Low: don't know the<br/>safe action, or not the<br/>right person"| A3["Escalate: page the<br/>owner, state why"]
+```
+*"Act" scales to your actual confidence — escalating at low confidence is a correct outcome of this decision, not a fallback for when the loop fails.*
 
 ### Saying state out loud is itself progress
 

@@ -30,6 +30,26 @@ A humane rotation has several properties working together.
 
 **Coverage without single points of failure.** The rotation needs at least a primary on-call and a secondary. When the primary is overwhelmed, confused, or simply cannot reach a resource they need, there must be a named human they can call — not "escalate to your manager" as an undefined gesture, but "call Jordan's cell, Jordan owns the database cluster." Escalation paths should be written down, agreed to in advance, and tested at least once before anyone needs them in anger.
 
+```mermaid
+sequenceDiagram
+    participant Alert as Fast-Burn Alert
+    participant P as Primary On-Call
+    participant S as Secondary On-Call
+    participant L as Team Lead
+
+    Alert->>P: page fires
+    P->>P: confirm impact, run diagnostics
+    alt resolved within 15 minutes
+        P->>Alert: mitigation verified, close incident
+    else unresolved after 15 minutes
+        P->>S: escalate, unreachable or need help
+        S->>L: still unresolved after 30 minutes
+        L->>L: engage vendor or declare major incident
+    end
+```
+
+*Each hop has a named human and a time-based trigger — nobody has to judge in the moment whether the incident is "serious enough" to escalate.*
+
 **Follow-the-sun where the team spans timezones.** If your engineers are distributed across multiple continents, a single global rotation means someone is always on call during their sleep hours. Follow-the-sun hands the rotation off at the start of each regional business day. This is not always possible for small teams, but where it is achievable it dramatically reduces the sustained fatigue that degrades judgment. The handoff itself requires discipline: a written summary of what happened in the previous window, any ongoing incidents, and any alerts that fired but resolved without investigation.
 
 **Real compensation.** Engineers who carry pagers outside business hours are providing a service. Whether that is compensated through explicit on-call pay, time off in lieu, or reduced sprint load, the cost must be recognized and paid. Teams that treat on-call as an invisible tax on top of full sprint commitments burn out their best people first, because the best people are paged most often.
@@ -70,6 +90,17 @@ Name the condition that triggers escalation ("if none of the above mitigations r
 A runbook without mitigations is a diagnostic guide. A runbook without escalation criteria is a trap that keeps a confused engineer spinning alone. A runbook that is longer than two printed pages is probably documentation that wandered in by mistake. Edit ruthlessly.
 
 The relationship between a page and a runbook is this: **a page without a runbook is a half-finished alert.** You made the decision to wake a human. You handed them a phone buzzing in the dark and then said nothing. Complete the thought. Write the runbook before you enable the alert.
+
+The link is usually just an annotation carried on the alert itself:
+
+```json
+{
+  "alertname": "CheckoutFastBurn",
+  "severity": "page",
+  "runbook_url": "https://runbooks.internal/checkout-fast-burn",
+  "dashboard_url": "https://grafana.internal/d/checkout-slo"
+}
+```
 
 Runbooks need maintenance. They rot. The mitigation steps that worked six months ago may no longer apply after a major infrastructure change. Assign ownership. Review runbooks during postmortems. Every time someone uses a runbook, they should ask: is this still accurate? If not, fix it before closing the incident.
 

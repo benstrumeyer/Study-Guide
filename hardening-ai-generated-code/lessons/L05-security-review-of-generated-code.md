@@ -26,6 +26,17 @@ Models learn from an enormous corpus of public code. A meaningful fraction of th
 
 A trust boundary is any point where data crosses from something you don't control into something you do — a request body, a query parameter, a file upload, a webhook payload, a value read from a database that another service writes to, a response from a third-party API. Every generated function that touches one of these needs a specific trace: where does this value go next? Does it get interpolated into a SQL string, a shell command, a template, a file path, an HTML response? Each of those destinations is an injection sink, and the model's default habit — string concatenation because it's the shortest path to something that runs — is exactly the failure mode to check for. You're not reviewing the function in isolation; you're reviewing the path the untrusted value takes through it.
 
+```javascript
+// generated: string-concatenated query — a classic injection sink
+const query = `SELECT * FROM orders WHERE user_id = '${req.params.userId}'`;
+db.query(query);
+
+// hardened: parameterized, the untrusted value never touches the query string
+db.query('SELECT * FROM orders WHERE user_id = ?', [req.params.userId]);
+```
+
+*Both versions "work" against a well-formed input — only one survives a hostile one.*
+
 ### Look for the authorization check that was never written
 
 Models write for the happy path they were asked about. If the prompt was "add an endpoint that returns a user's order history," the model will write a query that returns order history — and it will often forget to check that the caller is *this* user's order history, not any user's, unless the prompt said so explicitly or the surrounding code made the pattern obvious. This isn't a bug in the SQL. The query is completely correct. It's a missing sentence: "and verify the requester is authorized to see this." Authorization gaps are some of the hardest defects to catch in review because the code that's there is fine — it's the code that isn't there that's the problem. Read every new data-access path and ask explicitly: who is allowed to call this, and does the code check that, or does it just check that the request is well-formed?

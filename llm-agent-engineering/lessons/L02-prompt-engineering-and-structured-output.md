@@ -73,6 +73,23 @@ Getting reliable machine-parseable output from an LLM is a first-class engineeri
 
 For a panel company context — extracting structured respondent attributes from a conversational interview transcript — structured output is non-negotiable. You cannot hand-process 50,000 transcript extractions. Set up JSON mode or tool calling, validate every response against a Zod or Pydantic schema, and implement retry-on-validation-failure with an error message fed back to the model.
 
+On the Claude API, the schema-enforcement approach looks like this — the response's text block is guaranteed valid JSON matching the schema, no prose-instruction fallback needed:
+
+```python
+response = client.messages.create(
+    model="claude-opus-5", max_tokens=1024,
+    output_config={"format": {"type": "json_schema", "schema": {
+        "type": "object",
+        "properties": {
+            "name": {"type": "string"}, "email": {"type": "string"}, "company": {"type": "string"},
+        },
+        "required": ["name", "email", "company"],
+        "additionalProperties": False,
+    }}},
+    messages=[{"role": "user", "content": business_card_text}],
+)
+```
+
 ### Prompt Iteration Discipline
 
 Prompts degrade on edge cases you have not seen yet. The discipline:

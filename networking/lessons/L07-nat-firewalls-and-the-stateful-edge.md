@@ -91,6 +91,11 @@ The workaround for hosting a service behind NAT is **port forwarding**: you manu
 
 This works, but it requires administrative control of the NAT device. You cannot port-forward on someone else's router. This is why applications designed to work behind NAT — video calls, gaming, torrents, VoIP — have to solve this problem a different way.
 
+```bash
+# On the NAT device: forward inbound TCP 8080 to 192.168.1.10:8080 internally
+iptables -t nat -A PREROUTING -p tcp --dport 8080 -j DNAT --to-destination 192.168.1.10:8080
+```
+
 ### Hole punching
 
 When two peers are *both* behind NAT and neither controls the NAT device, port forwarding is not available. The technique to establish a direct peer-to-peer connection is **hole punching**.

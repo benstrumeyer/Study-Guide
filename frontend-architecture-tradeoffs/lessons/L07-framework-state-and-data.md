@@ -67,6 +67,25 @@ With TanStack Query:
 
 The library did not save you from complexity. It identified the correct complexity — cache invalidation, deduplication, background revalidation — and gave it a home where the solutions are reusable.
 
+```javascript
+const cancelOrder = useMutation({
+  mutationFn: (orderId) => api.cancelOrder(orderId),
+  onMutate: async (orderId) => {
+    await queryClient.cancelQueries({ queryKey: ['orders'] });
+    const previous = queryClient.getQueryData(['orders']);
+    queryClient.setQueryData(['orders'], (old) =>
+      old.map((o) => (o.id === orderId ? { ...o, status: 'cancelling' } : o))
+    );
+    return { previous }; // snapshot for rollback
+  },
+  onError: (err, orderId, context) => {
+    queryClient.setQueryData(['orders'], context.previous);
+  },
+  onSettled: () => queryClient.invalidateQueries({ queryKey: ['orders'] }),
+});
+```
+*The `onMutate` snapshot and `onError` rollback are the two halves of an optimistic update — write both or write neither.*
+
 ### Performance budgets as forcing functions
 
 A **performance budget** is a measurable ceiling: "Time to Interactive must be under 3 seconds on a Moto G4 on a 4G connection" or "First Contentful Paint must be under 1.5 seconds." The budget is derived from your audience (L06 was the right place to start thinking about this) and from your business goals (a 100ms delay in page load is correlated with a roughly 1% drop in conversion — the actual number varies, but the direction is consistent).

@@ -46,6 +46,24 @@ The same logic applies to authorization. If every request that touches a protect
 
 This is why the master-level threat modeler cares about architectural decisions that seem purely organizational — microservice topology, API gateway configuration, data-layer patterns — far more than about any individual control. Getting the topology right means every control you place is load-bearing. Getting the topology wrong means some fraction of your controls are always guarding the wrong door.
 
+```mermaid
+flowchart TD
+    subgraph Scattered["Scattered: many independent checks"]
+        U1["External caller"] --> S1["Service A<br/>own auth check"]
+        U2["External caller"] --> S2["Service B<br/>own auth check"]
+        U3["External caller"] --> S3["Service C<br/>own auth check"]
+    end
+    subgraph Concentrated["Concentrated: one chokepoint"]
+        V1["External caller"] --> GW["Single gateway<br/>authn + authz"]
+        V2["External caller"] --> GW
+        V3["External caller"] --> GW
+        GW --> SA["Service A"]
+        GW --> SB["Service B"]
+        GW --> SC["Service C"]
+    end
+```
+*Security is only as strong as the weakest of the scattered checks — the concentrated design has exactly one place to get it right.*
+
 ### Eliminating threat classes by construction
 
 Mitigation says: this threat can happen; here is a control that reduces the probability or limits the damage. Elimination says: this threat cannot happen here, because of how the system is built. Elimination is categorically stronger. A control can be misconfigured, bypassed, or forgotten in a code change three years from now. A structural property that makes a threat impossible is not eroded by an engineer who does not know it was protecting something.
@@ -54,7 +72,20 @@ The master question to ask about any threat class is: is there a design choice t
 
 Some examples of this pattern, described qualitatively — always verify specifics against current authoritative sources before implementing:
 
-**Server-side request forgery** is a class of attack where an attacker causes your server to make an outbound HTTP request to a destination of the attacker's choosing, typically to reach internal infrastructure. One structural response is an egress proxy: route all outbound HTTP requests through a single controlled exit that maintains an allow-list of permitted destinations. If the system cannot make an outbound request to an arbitrary destination by construction — because there is no code path that bypasses the proxy — then SSRF becomes structurally far harder. The threat class is not eliminated in the logical sense (an attacker could still attempt to inject a request), but the impact is bounded by what the allow-list permits. The design decision about the egress proxy eliminates the blast radius of the class, not just individual instances.
+**Server-side request forgery** is a class of attack where an attacker causes your server to make an outbound HTTP request to a destination of the attacker's choosing, typically to reach internal infrastructure. One structural response is an egress proxy: route all outbound HTTP requests through a single controlled exit that maintains an allow-list of permitted destinations.
+
+```json
+{
+  "egressAllowList": [
+    "api.stripe.com",
+    "hooks.slack.com",
+    "sso.internal-idp.example.com"
+  ]
+}
+```
+*Any outbound request whose destination isn't on this list never leaves the proxy — SSRF has nowhere to go, regardless of what the attacker put in the URL.*
+
+If the system cannot make an outbound request to an arbitrary destination by construction — because there is no code path that bypasses the proxy — then SSRF becomes structurally far harder. The threat class is not eliminated in the logical sense (an attacker could still attempt to inject a request), but the impact is bounded by what the allow-list permits. The design decision about the egress proxy eliminates the blast radius of the class, not just individual instances.
 
 **Repudiation** is the threat that someone performs an action and later credibly denies it, with no reliable way to prove otherwise. The structural response is an append-only log — a write-once, never-delete audit record. If the architecture makes it impossible for any actor, including administrators, to delete or alter audit entries, then the repudiation threat class is structurally addressed. The design of the log's storage (write-once media, cryptographic chaining, replication to a secondary system the application cannot write to) is what does the work, not a policy that says "don't delete logs." Policies are not controls. Structure is a control.
 

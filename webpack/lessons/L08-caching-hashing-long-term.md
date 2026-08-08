@@ -72,6 +72,17 @@ The webpack runtime is a small piece of JavaScript that webpack injects into you
 
 That last part is the problem. The manifest maps chunk names to their *hashed filenames*. Every time any chunk's hash changes, the manifest changes, which means the runtime changes, which means the runtime's own hash changes. If the runtime is embedded in your vendor chunk (webpack's default when you don't configure otherwise), your vendor chunk's hash changes every single build even if no vendor code changed.
 
+```js
+// Conceptual shape of the manifest embedded inside the runtime —
+// maps a chunk id to the content hash that becomes part of its filename.
+var chunkFilenameHashes = {
+  "394": "a1b2c3d4",
+  "781": "e5f6a7b8",
+};
+// __webpack_require__.u(chunkId) reads this map to build the URL
+// it fetches whenever an async import() for that chunk runs.
+```
+
 The fix is `optimization.runtimeChunk`. Setting it to `'single'` extracts the runtime into one dedicated tiny chunk (typically `runtime.contenthash.js`). That chunk will change on every build where anything changed — but that's fine because it is tiny (a few kilobytes), loads first, and you can give it a very short or no cache TTL. All your large vendor and app chunks now have hashes that are truly stable when their content is stable.
 
 ```js

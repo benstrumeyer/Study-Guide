@@ -30,6 +30,12 @@ You attach a shadow root to any element by calling `element.attachShadow({ mode:
 
 The shadow boundary blocks CSS *selectors* from crossing in either direction — a class rule in the page cannot match an element inside, and a rule inside cannot match elements outside. But CSS *inheritance* still works: properties like `color`, `font-family`, and `line-height` inherit straight through the boundary because they travel via the cascade's inheritance mechanism, not via selector matching. CSS custom properties (variables) also cross the boundary by inheritance, which makes them the standard contract for theming components from the outside. To style the host element itself from within the shadow tree, use `:host` (bare host) or `:host(selector)` (host matching a condition). The `<template>` element is a parsing primitive: its content is parsed but not rendered or executed until you clone it into a live tree. `adoptedStyleSheets` (the Constructable Stylesheets API, widely available since early 2023) lets you create a single `CSSStyleSheet` object in JavaScript and assign the same parsed object to many shadow roots — so a component library with hundreds of instances pays the parsing cost once.
 
+```js
+const sheet = new CSSStyleSheet();
+sheet.replaceSync(':host { display: block; } .title { color: var(--accent, #333); }');
+root.adoptedStyleSheets = [sheet]; // shared across every root that adopts it
+```
+
 **Handle:** Build a card component whose internal styles are fully scoped, but which still inherits the page's font and a `--card-accent` custom property from outside — demonstrating the difference between "blocked" and "inherited" across the boundary, and share its stylesheet via `adoptedStyleSheets`.
 
 ---
@@ -49,6 +55,17 @@ Slots are the mechanism by which a shadow component can display content supplied
 **Cluster:** `class extends HTMLElement`, `customElements.define`, lifecycle callbacks, attribute/property reflection, upgrade timing.
 
 An autonomous custom element is a class that extends `HTMLElement`, registered with `customElements.define('my-name', MyClass)`. The tag name must contain at least one hyphen — this is how the parser distinguishes custom elements from unknown HTML and from future built-ins. There is also a "customized built-in" variant (`class extends HTMLButtonElement`) that piggybacks on existing elements, but Safari never implemented this form and the Chrome team later expressed doubts too — check current browser support before betting on it. The lifecycle callbacks are: `constructor` (run when the element is created, before it is connected; do minimal setup here, do not read attributes or children); `connectedCallback` (element inserted into document); `disconnectedCallback` (element removed; clean up event listeners and timers here); `adoptedCallback` (moved to a different document); and `attributeChangedCallback(name, oldValue, newValue)` (called for attributes listed in the static `observedAttributes` array). Attributes are strings; the property/attribute reflection pattern involves writing getters/setters that call `getAttribute`/`setAttribute` so both interfaces stay in sync. If a custom element's tag appears in HTML before the script defining it loads, the element upgrades when `define` is called — `customElements.whenDefined('my-name')` returns a promise you can await.
+
+```js
+class MyWidget extends HTMLElement {
+  static observedAttributes = ['size'];
+  constructor() { super(); this.attachShadow({ mode: 'open' }); }
+  connectedCallback() { /* render, attach listeners */ }
+  disconnectedCallback() { /* clean up listeners */ }
+  attributeChangedCallback(name, oldVal, newVal) { /* re-render */ }
+}
+customElements.define('my-widget', MyWidget);
+```
 
 **Handle:** Ship a self-contained `<user-avatar name size>` element that reflects attributes to properties and back, reacts to `attributeChangedCallback`, cleans up listeners in `disconnectedCallback`, and survives being defined after it already appears in the HTML (upgrade path).
 
@@ -80,6 +97,18 @@ Encapsulation means you control what external authors can restyle. The three too
 
 A bare custom element is invisible to `<form>`: it does not submit a value, does not participate in constraint validation, and does not appear in `form.elements`. Form-associated custom elements fix this. Add `static formAssociated = true` to your class and call `this.attachInternals()` in the constructor to receive an `ElementInternals` object. That object provides `setFormValue(value)` to control what the form submits, `setValidity(flags, message, anchor)` to drive the browser's built-in validation UI, and form lifecycle callbacks: `formResetCallback`, `formStateRestoreCallback` (for autofill). For accessibility, `ElementInternals` also exposes ARIA reflection: you can set `internals.role = 'slider'` and `internals.ariaLabel = 'Volume'` to define the element's semantic identity without polluting its reflected attributes. However, engine support is uneven — check current MDN compatibility tables before relying on specific ARIA reflection properties in all browsers. A separate problem is labeling: `<label for="myEl">` does not pierce shadow boundaries, so a shadow-internal input is not labeled by an external label element. The recommended approaches are `delegatesFocus: true` in `attachShadow` plus setting `internals.ariaLabelledByElements` — but verify the current baseline before shipping.
 
+```js
+class RatingInput extends HTMLElement {
+  static formAssociated = true;
+  constructor() {
+    super();
+    this._internals = this.attachInternals();
+    this._internals.setFormValue('3');
+    this._internals.role = 'slider';
+  }
+}
+```
+
 **Handle:** Build a form-associated `<rating-input>` that submits with its form, participates in validation (`setValidity`), restores on reset, exposes an ARIA role and label via `ElementInternals`, and is keyboard-focusable — verified by actually submitting a real `<form>` and reading the value via `FormData`.
 
 ---
@@ -89,6 +118,16 @@ A bare custom element is invisible to `<form>`: it does not submit a value, does
 **Cluster:** The SSR problem, `<template shadowrootmode>`, hydration, `getHTML({ serializableShadowRoots })`, `setHTMLUnsafe`/`parseHTMLUnsafe`, FOUC avoidance.
 
 Shadow roots created by JavaScript cannot exist until JavaScript runs, which means server-rendered components either shipped with no shadow content (and flashed unstyled on load) or shipped double HTML and swapped it on hydration. Declarative Shadow DOM solves this: a `<template shadowrootmode="open">` (or `"closed"`) element inside a host is recognized by the HTML parser and immediately promoted into a real shadow root — no script needed. As of the research for this guide, `shadowrootmode` is supported in Chrome 111+, Edge 111+, Firefox 123+, and Safari 16.4+, with Baseline Widely Available status expected around August 2026 — verify the current baseline before assuming universal support in production. To serialize a component tree that includes shadow roots (for SSR output), call `element.getHTML({ serializableShadowRoots: true })`, which requires the shadow root to have been created with `serializable: true` in `attachShadow`. To parse server-rendered HTML that contains `<template shadowrootmode>` as a string, use `Document.parseHTMLUnsafe()` — note that `innerHTML` parsing does *not* upgrade declarative shadow root templates; only the main parser and `parseHTMLUnsafe` do. `setHTMLUnsafe()` and `parseHTMLUnsafe()` reached cross-browser availability around September 2025; confirm the current state before shipping.
+
+```html
+<my-card>
+  <template shadowrootmode="open">
+    <style>:host { display: block; }</style>
+    <slot></slot>
+  </template>
+  <p>Light DOM content, rendered before any JS runs</p>
+</my-card>
+```
 
 **Handle:** Server-render (or hand-author) a component using `<template shadowrootmode="open">` so its shadow tree is present and styled before any JS runs, then hydrate it by defining the element class and confirm there is no visual flash and no double-rendered DOM.
 

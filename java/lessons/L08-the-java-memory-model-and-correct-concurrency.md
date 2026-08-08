@@ -278,6 +278,22 @@ public class Counter {
 
 The chain is complete. This fix is correct.
 
+```mermaid
+sequenceDiagram
+    participant Writer
+    participant Monitor as this (monitor)
+    participant Reader
+
+    Writer->>Monitor: acquire lock (finish)
+    Writer->>Writer: count++ many times, then done = true
+    Writer->>Monitor: release lock
+    Note over Monitor: unlock happens-before next lock on the same monitor
+    Reader->>Monitor: acquire lock (isDone)
+    Monitor-->>Reader: sees done == true, and every prior write to count
+    Reader->>Monitor: release lock
+```
+*The happens-before edge is the unlock-then-lock pair on the same monitor, not the `synchronized` keyword by itself — a different lock object would break the chain.*
+
 **The cost:** every read and write now takes a lock, which serializes threads. For a hot counter, this is measurable overhead.
 
 ### Fix C: `AtomicInteger` + `volatile` — idiomatic for single-writer counters

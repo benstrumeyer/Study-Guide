@@ -55,6 +55,21 @@ acceleration = net_force / mass
 
 This pattern — zeroing the force accumulator at the start of each frame, adding each force source, then deriving acceleration — is called the *force accumulator* pattern. It is the backbone of every physics engine you will ever work with.
 
+Most engines expose this pattern directly as an API rather than making you build it. Unity's `Rigidbody.AddForce` is the accumulator in practice — every call this frame adds into the same internal total, which the engine integrates once in `FixedUpdate`:
+
+```csharp
+void FixedUpdate()
+{
+    rb.AddForce(Vector3.down * rb.mass * GRAVITY);      // gravity contribution
+    rb.AddForce(-rb.linearVelocity * dragCoefficient);  // linear drag
+
+    if (jumpPressed)
+        rb.AddForce(Vector3.up * jumpImpulse, ForceMode.Impulse); // instantaneous
+}
+```
+
+Note the `ForceMode.Impulse` argument on the jump call — it tells Unity to apply that vector as an instantaneous velocity change rather than a continuous force, which is exactly the force-vs-impulse distinction covered below.
+
 ### Gravity as a Constant Downward Acceleration
 
 Gravity on Earth produces a downward acceleration of approximately 9.8 m/s² for every object regardless of mass (famously demonstrated by dropping a feather and a hammer on the Moon). This means you can model it in two equivalent ways:

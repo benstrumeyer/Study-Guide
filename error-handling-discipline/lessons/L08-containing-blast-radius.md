@@ -38,6 +38,17 @@ Is the operation safe to retry? A `GET /fraud-score` is; a `POST /charge-card` w
 **4. Add a circuit breaker in front of the call.**
 Track the failure rate over a rolling window. When it crosses a threshold, trip the breaker: stop calling the dependency for a cool-down period and fail fast (or fall back) instead. Give it a half-open state that lets a trickle of real traffic through to test recovery before fully closing again. This is the control that stops the thundering herd and gives a struggling dependency room to breathe.
 
+```mermaid
+stateDiagram-v2
+    [*] --> Closed
+    Closed --> Open: failure rate crosses threshold
+    Open --> HalfOpen: cool-down period elapses
+    HalfOpen --> Closed: trial calls succeed
+    HalfOpen --> Open: trial call fails
+    Closed --> Closed: call succeeds
+```
+*Circuit breaker lifecycle — exactly one state at a time, with a half-open probe before fully trusting recovery.*
+
 **5. Isolate the resource pool (bulkhead).**
 Give this dependency its own connection pool, thread pool, or concurrency limit, sized to what you can afford to lose entirely. Never let a fraud-scoring call and a database write share a pool. If you're on an async runtime, this can be a semaphore/concurrency limiter instead of a literal thread pool — the principle is "bound and separate," not "use threads."
 

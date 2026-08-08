@@ -117,6 +117,19 @@ Server → Client only?
 
 Polling (short-interval repeated requests) is almost never the right answer for new systems. Use it only when forced to by a constraint you cannot change — a third-party API that does not push, a platform that blocks both upgrade headers and streaming responses.
 
+```mermaid
+flowchart TD
+    A["Who sends data?"] -->|Server only| B{"Need sub-10ms<br/>or datagrams?"}
+    B -->|Yes| C["WebTransport"]
+    B -->|No| D["SSE"]
+    A -->|Both directions| E{"Need unreliable datagrams<br/>or multiple independent streams?"}
+    E -->|Yes| F["WebTransport<br/>(verify QUIC/UDP support)"]
+    E -->|No| G{"Can WebSocket reach<br/>through the infrastructure?"}
+    G -->|No| H["Long Polling (last resort)"]
+    G -->|Yes| I["WebSocket"]
+```
+*The same heuristic as the ASCII tree above, laid out as an explicit decision path.*
+
 ---
 
 ## The Workflow (copy this)

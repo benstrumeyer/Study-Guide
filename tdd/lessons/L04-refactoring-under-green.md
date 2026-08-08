@@ -64,6 +64,25 @@ At the novice level, a handful of refactoring moves will handle the majority of 
 
 **Replace a magic value.** A literal number or string appears in the code with no explanation. You extract it to a named constant. The code now explains what the value represents, not just what the value is.
 
+Two of these moves together, on a small function:
+
+```javascript
+// Before: a magic number and an inline expression, both unnamed
+function isEligibleForDiscount(order) {
+  return order.items.length >= 3 && order.total > 50;
+}
+
+// After: extract variable + replace magic value — same behavior, clearer intent
+const BULK_ITEM_THRESHOLD = 3;
+const MIN_DISCOUNT_TOTAL = 50;
+
+function isEligibleForDiscount(order) {
+  const hasEnoughItems = order.items.length >= BULK_ITEM_THRESHOLD;
+  const meetsMinimumTotal = order.total > MIN_DISCOUNT_TOTAL;
+  return hasEnoughItems && meetsMinimumTotal;
+}
+```
+
 Each of these moves has decades of community documentation behind it. They are not novel techniques. The skill you are building at this rung is not knowing the moves — it is the habit of doing them one at a time, on green, and re-running between each.
 
 ### The two mirror-image failure modes
@@ -101,6 +120,18 @@ This is the concrete sequence you run every time you complete the green step.
 7. **If red: revert the move.** Do not try to fix forward. Undo the single move you just made — your diff should be tiny. Re-run to confirm you are back to green. Then either take a smaller swing at the same smell or move on to a different smell. The red tells you that this particular move, in this particular way, changed observable behavior. That is useful information. Examine why before discarding it.
 
 8. **Stop when the structure is satisfying.** "Satisfying" does not mean perfect. It means the code reads clearly enough that the next person — which is usually you, six weeks from now — can understand what is happening and why. Over-refactoring is a real failure mode too: the suite that is never green for long enough to be useful because you are always reorganizing.
+
+```mermaid
+flowchart TD
+    A["Make one structural move"] --> B["Run the test suite"]
+    B --> C{"Still green?"}
+    C -->|Yes| D["Lock in the move,<br/>pick the next smell"]
+    C -->|No| E["Revert the single move"]
+    E --> F["Re-run to confirm green again"]
+    D --> A
+    F --> A
+```
+*One move, one run — the loop that keeps a refactor session diagnosable.*
 
 One additional note on version control: some teams micro-commit after each successful refactor move. Others prefer to commit once the full refactor step is done. Either approach is fine, but the granularity of your ability to revert should match the granularity of your moves. If you make ten moves and commit once, reverting requires undoing all ten. If you commit after each move, reverting is surgical. At the novice level, micro-committing is a useful training wheel because it reinforces treating each move as a discrete unit.
 

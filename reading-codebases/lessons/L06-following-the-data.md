@@ -81,6 +81,16 @@ Each of these is a potential location for a mapper function, a constructor call,
 
 The practical skill is learning to spot boundary crossings and then asking: is there a mapper here, and if so, does it handle this field? A very common class of bug is a field that was added to the domain object but not added to the mapper from domain to persistence, or added to persistence but not added to the mapper from persistence to response. The field exists in one shape and is silently dropped in another.
 
+```mermaid
+flowchart LR
+    A["Raw JSON body<br/>productId, quantity as string"] --> B["CreateOrderDto<br/>productId: UUID, quantity: number"]
+    B --> C["CreateOrderCommand<br/>productId, quantity, discount"]
+    C --> D["Order domain object<br/>id, items, subtotal, discount, total"]
+    D --> E["orders row<br/>id, subtotal_cents, discount_cents"]
+    E --> F["OrderResponseDto<br/>id, total, status"]
+```
+*The same order value reshaped at each layer boundary — this is what a forward trace is actually recording.*
+
 ### Identity vs. representation
 
 One concept that will untangle a lot of confusion in a real trace: the same underlying entity is represented many different ways in the same codebase. A user might appear as:
@@ -95,6 +105,15 @@ One concept that will untangle a lot of confusion in a real trace: the same unde
 These are all representations of the same identity — the same user in the database. When a field is wrong on the `AuthorSummary`, the cause might be in the `UserDTO` construction, or in the `CurrentUser` JWT claim, or in the `PublicUserProfile` projection. You can't assume they stay in sync unless you trace explicitly.
 
 Recognizing that different names in the codebase refer to the same underlying entity, and mapping out which representation is used at each point in the flow, is a key part of reading data flow in a real system.
+
+```typescript
+// same identity, four different representations in the same codebase
+type UserRow      = { id: string; email: string; password_hash: string };
+type UserDTO       = { id: string; email: string; displayName: string };
+type CurrentUser   = { sub: string; email: string; roles: string[] };
+type AuthorSummary = { id: string; displayName: string };
+```
+*One user, shaped four different ways — a field wrong in one doesn't mean it's wrong in the others.*
 
 ### Shared mutable state and global config threading invisibly
 

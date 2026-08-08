@@ -62,6 +62,17 @@ Once you have classified each subdomain, you assign an investment level. Think o
 
 The transaction script gets a bad reputation because it is associated with big-ball-of-mud codebases where it has spread into areas that deserved more rigor. But that is not an argument against transaction scripts — it is an argument for strategic clarity about where they belong.
 
+```typescript
+// Notification preferences: a supporting subdomain with no gnarly invariant.
+// One procedure, no aggregate, no repository per root — and that's correct here.
+async function updateNotificationPreferences(userId: string, prefs: PreferenceInput) {
+  const row = await db.notificationPreferences.findOne({ userId });
+  if (!row) await db.notificationPreferences.insert({ userId, ...prefs });
+  else await db.notificationPreferences.update({ userId }, prefs);
+}
+```
+*Data in, data out, one function — the right amount of ceremony for a subdomain nobody competes on.*
+
 **Buy** means: do not write this code at all. Use a purchased service, a SaaS product, an open-source library with a well-understood contract. Your job is to integrate it behind an anti-corruption layer so the vendor's model does not leak into your core domain — a clean wrapper that speaks your language internally and translates at the seam.
 
 ### The anemic domain model: smell or acceptable?

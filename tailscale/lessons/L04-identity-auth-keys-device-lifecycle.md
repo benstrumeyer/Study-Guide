@@ -89,6 +89,20 @@ If your tailnet has **device approval** enabled (an optional admin setting), no 
 
 Device approval is a defense-in-depth measure for regulated environments: even if an auth key leaks, the attacker's device still can't reach anything until a human approves it.
 
+```mermaid
+stateDiagram-v2
+    [*] --> Unenrolled
+    Unenrolled --> PendingApproval: auth key or SSO login<br/>(device approval on)
+    Unenrolled --> Active: pre-authorized key
+    PendingApproval --> Active: admin approves
+    Active --> Expired: node key expiry reached
+    Expired --> Active: re-authenticate
+    Active --> Removed: ephemeral node disconnects
+    Active --> Removed: admin revokes
+    Removed --> [*]
+```
+*A device is in exactly one lifecycle state at a time; tagging a device removes the Expired transition entirely (key expiry disabled).*
+
 ### SCIM: user lifecycle at the IdP level
 
 For enterprises, Tailscale supports **SCIM (System for Cross-domain Identity Management)** with select identity providers (at the time of writing, Microsoft Entra ID and Okta — check the current docs for the exact list). SCIM keeps the tailnet's user and group list synchronized with the IdP automatically:

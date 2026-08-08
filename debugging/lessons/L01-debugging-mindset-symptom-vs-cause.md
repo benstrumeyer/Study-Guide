@@ -52,6 +52,23 @@ A classic example: a `NullPointerException` (or its equivalent in whatever langu
 
 If you patch the rendering function — add a guard that returns early when the value is null — you have treated the symptom. The rendering no longer crashes. But the value is still null, which means some other piece of code that depends on that value will also fail, and the user still doesn't see their data. You've merely moved the last domino.
 
+```javascript
+// Symptom fix — makes the crash go away, leaves the cause intact
+function renderProfile(user) {
+  if (!user.name) return null; // silently drops the row
+  return `<div>${user.name}</div>`;
+}
+
+// Cause fix — the profile fetch is what actually failed
+async function fetchProfile(id) {
+  const res = await api.getUser(id);
+  if (!res.name) throw new Error(`user ${id} missing name field`);
+  return res;
+}
+```
+
+*The guard in `renderProfile` hides the null; the check in `fetchProfile` catches it where it was actually produced.*
+
 This pattern is so common it deserves a name: **fixing the symptom**. It is seductive because it makes the error message go away. The test turns green. The CI pipeline passes. The developer feels productive. The user experience is silently broken in a way that may not surface until much later.
 
 The discipline of separating symptom from cause is not just intellectually satisfying — it is the difference between a fix that solves the problem and a fix that hides it.

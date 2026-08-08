@@ -166,6 +166,22 @@ await sender.setParameters(params);
 
 Always read parameters with `getParameters()` immediately before calling `setParameters()`, and never mutate a stale copy. The spec's validation requires the parameters object to be fresh (it includes a `transactionId` that expires).
 
+The object `getParameters()` hands back mirrors the `sendEncodings` array you configured, plus fields the browser fills in itself:
+
+```json
+{
+  "transactionId": "a1b2c3d4",
+  "encodings": [
+    { "rid": "high",   "active": true, "maxBitrate": 2000000, "scaleResolutionDownBy": 1 },
+    { "rid": "medium", "active": true, "maxBitrate": 800000,  "scaleResolutionDownBy": 2 },
+    { "rid": "low",    "active": true, "maxBitrate": 200000,  "scaleResolutionDownBy": 4 }
+  ],
+  "codecs": [ { "mimeType": "video/VP9", "clockRate": 90000, "payloadType": 98 } ]
+}
+```
+
+`encodings` is what you mutate (toggling `active`, adjusting `maxBitrate`); `transactionId` is what the browser checks to reject a stale write.
+
 ### Verifying simulcast layers in `getStats`
 
 When simulcast is active, `RTCPeerConnection.getStats()` returns one `RTCOutboundRtpStreamStats` entry per RTP stream. Each entry has a `rid` property that maps it back to the encoding name you configured. Look for the `bytesSent`, `framesSent`, `framesPerSecond`, and `qualityLimitationReason` fields on each:

@@ -44,6 +44,24 @@ Know these exactly, because the higher levels (views, the API, agents) all key o
 - **Due date** — an optional target date; some intake flows apply automatic deadlines to signal urgency.
 - **Relations and sub-issues** — links between issues (blocked/blocking, related, duplicate) and decomposition into children. Covered in depth at L06.
 
+The shape of an issue, roughly as an API consumer would see it:
+
+```json
+{
+  "id": "9f1e2c9a-4b7e-4d3a-8e2f-1a2b3c4d5e6f",
+  "identifier": "ENG-123",
+  "title": "Add retry to the payments webhook",
+  "priority": 2,
+  "estimate": 3,
+  "labels": ["bug", "area:billing"],
+  "assignee": "priya@example.com",
+  "dueDate": "2026-08-21",
+  "state": { "name": "In Progress", "type": "started" }
+}
+```
+
+*`state.type` is the category automations key off; `state.name` is the per-team cosmetic label.*
+
 ### Workflow states and — crucially — categories
 
 As work progresses, an issue moves through **workflow states**. States are ordered *per team* and each state belongs to one of a small, fixed set of **categories**. The categories are the load-bearing concept:
@@ -54,6 +72,22 @@ As work progresses, an issue moves through **workflow states**. States are order
 - **Started** — in flight (commonly "In Progress," "In Review," "Ready to Merge").
 - **Completed** — done.
 - **Canceled** — abandoned, won't-fix, couldn't-reproduce.
+
+```mermaid
+stateDiagram-v2
+    [*] --> Triage: created via integration<br/>or cross-team
+    [*] --> Backlog: created directly
+    Triage --> Backlog: accepted
+    Triage --> Canceled: declined
+    Backlog --> Unstarted: scheduled
+    Unstarted --> Started: work begins
+    Started --> Completed: done
+    Started --> Canceled: abandoned
+    Completed --> [*]
+    Canceled --> [*]
+```
+
+*An issue occupies exactly one category at a time; status names vary per team, but the categories above are the stable contract.*
 
 There is also a fixed, special **Duplicate** state, applied automatically when you mark an issue as a duplicate of another (shortcut `MM`): it moves the duplicate to a Canceled-type status and merges its attachments and customer requests into the canonical issue. You can't create a custom duplicate status — it's a reserved category of its own.
 

@@ -38,6 +38,18 @@ To the **support team**, a customer is a ticket history and an entitlement. They
 
 These are not three views of the same thing. They are three genuinely different concepts that happen to share an English word. The attributes differ. The invariants differ. The lifecycle events differ. The team responsible for each differs. The rate at which each changes differs.
 
+```json
+// Sales context
+{ "leadId": "L-2291", "pipelineStage": "Demo", "dealSize": 48000, "repId": "U-11" }
+
+// Billing context
+{ "accountId": "A-2291", "paymentMethod": { "last4": "4242" }, "billingCycle": "monthly" }
+
+// Support context
+{ "supportAccountId": "S-2291", "entitlementTier": "Pro", "openTickets": 2 }
+```
+*Three shapes, one English word — each is a complete and correct model of "customer" inside its own context.*
+
 ### The definition
 
 A **bounded context** is an explicit boundary within which a single model and its ubiquitous language are consistent and authoritative, and outside which they do not apply.

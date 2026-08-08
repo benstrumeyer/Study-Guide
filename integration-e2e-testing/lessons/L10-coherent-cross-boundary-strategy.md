@@ -119,6 +119,21 @@ For each service and each boundary, list the behaviors that matter: what can go 
 **Step 3 — Assign each behavior to the cheapest honest layer.**
 For each behavior, ask: can a unit test honestly verify this? If yes, put it there. If no (because it touches a real boundary), can an integration test with a containerized dependency honestly verify this? If yes, put it there. If no (because it spans a service boundary), can a contract test honestly verify this? If yes, put it there. Only if no to all of the above does the behavior belong at the API-E2E or UI-E2E layer.
 
+```mermaid
+flowchart TD
+    A[Behavior to test] --> B{"Can a unit test<br/>honestly verify this?"}
+    B -->|Yes| U[Unit test]
+    B -->|No| C{"Can an integration test<br/>with a real container verify this?"}
+    C -->|Yes| I[Integration test]
+    C -->|No| D{"Can a contract test<br/>verify this?"}
+    D -->|Yes| K[Contract test]
+    D -->|No| E{"Is the DOM interaction<br/>itself the behavior?"}
+    E -->|Yes| UIE[UI-level E2E test]
+    E -->|No| APIE[API-level E2E test]
+```
+
+*Placing every behavior at the cheapest level that can honestly verify it.*
+
 **Step 4 — Identify the contract boundaries.**
 For every service-to-service call, name a consumer and a provider. Write down what contract interactions the consumer needs. These become the Pact tests that gate each deploy.
 

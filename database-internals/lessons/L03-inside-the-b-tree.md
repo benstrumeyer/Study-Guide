@@ -91,6 +91,21 @@ The engine cannot use this index. Why? Because the leaf entries are sorted by `l
 
 The rule follows: **a composite index can serve a query only if the query constrains a leading (leftmost) prefix of the index's key columns.** You can skip trailing columns (the index still helps for the prefix you do constrain), but you cannot skip a leading column and expect sorted-key navigation on a later one.
 
+```mermaid
+flowchart TD
+    A["Composite index on (col1, col2, col3)<br/>Which columns does the query constrain?"] --> B{"Is col1 constrained<br/>by equality or range?"}
+    B -- No --> Z["Cannot navigate the tree.<br/>Full index scan or full table scan."]
+    B -- "Equality" --> C{"Is col2 constrained<br/>by equality or range?"}
+    B -- "Range only" --> Y["col1 range narrows the leaf scan.<br/>col2/col3 become filters, not access predicates."]
+    C -- No --> X["col1 alone is the access predicate.<br/>Scan the contiguous col1 range."]
+    C -- "Equality" --> D{"Is col3 constrained?"}
+    C -- "Range only" --> W["col1 + col2 range is the access predicate.<br/>col3 becomes a filter."]
+    D -- No --> V["col1 + col2 is the access predicate.<br/>Narrowest scan without col3."]
+    D -- "Equality or range" --> U["Full prefix used as access predicate.<br/>Narrowest possible scan."]
+```
+
+*The leftmost-prefix rule as a walk down the composite key: navigation stops the moment a column is unconstrained or only range-bounded.*
+
 There is a subtler corollary: **a range predicate on an early column prevents later columns from serving as access predicates** (though they can still serve as filter predicates if the index covers them). If you have `(last_name, first_name)` and query `WHERE last_name > 'M' AND first_name = 'Alice'`, the engine can use `last_name > 'M'` to find the starting leaf and begin scanning. But once it is in that range, `first_name` values are not globally sorted — each `last_name` value has its `first_name` values sorted internally, but across different `last_name` values the `first_name` order restarts. The engine cannot jump to only `first_name = 'Alice'` entries; it must scan all entries where `last_name > 'M'` and filter on `first_name` as it goes. `first_name` acts as a filter (applied per page) rather than an access predicate (used to navigate the tree).
 
 This is why the order of columns in a composite index definition matters enormously. A good rule of thumb: put equality-predicate columns first, then range-predicate columns, then any remaining columns you want the index to cover for filtering or covering purposes.

@@ -318,6 +318,21 @@ export const GameFlow = new StateMachine('BOOT', {
 });
 ```
 
+```mermaid
+stateDiagram-v2
+    [*] --> BOOT
+    BOOT --> PRELOAD
+    PRELOAD --> MENU
+    MENU --> PLAYING
+    PLAYING --> PAUSED
+    PLAYING --> GAME_OVER
+    PAUSED --> PLAYING
+    PAUSED --> MENU
+    GAME_OVER --> MENU
+    GAME_OVER --> PLAYING
+```
+*The `transitions` object above, drawn as a graph — PLAYING is the only state with two exits, which is exactly the branching the object literal is awkward at showing.*
+
 Each scene drives transitions on entry and exit:
 
 ```js

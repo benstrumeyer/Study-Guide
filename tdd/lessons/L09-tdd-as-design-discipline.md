@@ -40,6 +40,22 @@ The characteristic shape of outside-in work is a sequence like this: write the c
 
 What outside-in reveals early: the API shape at each layer, the collaboration topology of the feature, and any place where the design is awkward to call. If you find yourself writing a complicated mock setup, that is a signal — the interface is hard to use, or the collaborator has too many responsibilities. You get that feedback before you have written any real implementation.
 
+```mermaid
+sequenceDiagram
+    participant AcceptanceTest
+    participant Controller
+    participant Service as ServiceMock
+    participant Repository as RepositoryMock
+
+    AcceptanceTest->>Controller: handle(request)
+    Controller->>Service: mocked collaborator, defines next interface
+    Service->>Repository: mocked collaborator, defines interface below that
+    Repository-->>Service: canned result
+    Service-->>Controller: canned result
+    Controller-->>AcceptanceTest: response
+```
+*Outside-in works downward — each mock names the interface the next layer must build.*
+
 The risk of outside-in: because you are mocking aggressively, you can end up with a test suite that describes a collaboration structure that does not match how the real objects behave. Mocks are contracts you invent; if the mocked behavior diverges from the real behavior, your tests pass while the system fails. This is the over-mocking disease covered in rung 7. The antidote is contract tests — tests that verify the real implementations honor the interfaces the mocks described — and integration tests that exercise real wiring. Outside-in does not exempt you from those; it makes them more important.
 
 ### Inside-out (classicist)

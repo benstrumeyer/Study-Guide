@@ -50,6 +50,15 @@ The client sends a **ClientHello**. This message advertises the TLS versions the
 
 The server responds with a **ServerHello** (in TLS 1.3, this is merged with the key exchange). The server picks one TLS version from the client's list and one cipher suite. It sends back its own random nonce. Both sides now agree on the algorithm set.
 
+```text
+ClientHello (simplified)
+  supported_versions: [TLS 1.3, TLS 1.2]
+  cipher_suites:      [TLS_AES_256_GCM_SHA384, TLS_CHACHA20_POLY1305_SHA256]
+  server_name:        "shop.example.com"   // SNI, sent in plaintext
+  key_share:          <client's ephemeral ECDHE public key>
+  random:             <32-byte nonce>
+```
+
 #### Phase 2 — Certificate and authentication
 
 The server sends its **certificate chain**: the leaf certificate (the one with your domain name on it), any intermediate certificates, but not the root (the client already has the roots in its trust store). The client must verify every signature in the chain, walking from leaf up to a root it trusts. If any signature is invalid, any certificate is expired, or the chain does not terminate at a trusted root, the connection is aborted with an error.
@@ -65,6 +74,18 @@ The "ephemeral" part is crucial. The Diffie-Hellman keys are generated fresh for
 #### Phase 4 — Symmetric bulk encryption begins
 
 Once both sides have derived the shared secret, they use it to derive the actual **session keys** for bulk encryption. From this point on, every record is encrypted and authenticated with a fast symmetric algorithm. This is why TLS uses asymmetric cryptography only during the handshake: asymmetric operations (RSA, elliptic-curve DH) are computationally expensive and only practical for small amounts of data. Symmetric algorithms (AES-GCM, ChaCha20-Poly1305) are orders of magnitude faster and scale to gigabytes of bulk traffic. The handshake uses expensive asymmetric operations to agree on a secret; then it switches to cheap symmetric operations for everything else.
+
+```mermaid
+sequenceDiagram
+    participant Client
+    participant Server
+    Client->>Server: ClientHello, versions, cipher suites, SNI, key share
+    Server-->>Client: ServerHello, chosen version and cipher, key share
+    Server-->>Client: Certificate, CertificateVerify, Finished
+    Client->>Server: Finished
+    Note over Client,Server: Symmetric session keys derived, bulk encryption begins
+```
+*TLS 1.3 collapses negotiation, certificate exchange, and key confirmation into a single round trip before application data flows.*
 
 ### Session resumption
 

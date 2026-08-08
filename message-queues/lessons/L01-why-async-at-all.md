@@ -198,6 +198,19 @@ New question we are taking on:
   messages sit unprocessed for too long.
 ```
 
+The message the producer actually deposits is a plain payload, not a special object — this is the whole "OrderConfirmationRequested" from the worked example above, as it would really look on the wire:
+
+```json
+{
+  "event_type": "OrderConfirmationRequested",
+  "order_id": "ord_84213",
+  "customer_email": "jane@example.com",
+  "order_summary": { "items": 3, "total_cents": 4599 },
+  "timestamp": "2026-08-07T14:02:11Z"
+}
+```
+*The actual message dropped on the queue — the consumer needs nothing else to do its job.*
+
 ---
 
 ## Pitfalls

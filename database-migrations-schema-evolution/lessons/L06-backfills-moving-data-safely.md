@@ -136,6 +136,22 @@ The loop becomes: read checkpoint → process one batch → commit data change �
 
 The combination of range-based batches, an idempotency guard, and a transactionally-consistent checkpoint is what makes "kill -9 the worker mid-backfill" a non-event instead of an incident.
 
+```mermaid
+flowchart TD
+    A[Read last checkpoint] --> B[Select next batch of rows]
+    B --> C[Update batch, guarded by idempotency check]
+    C --> D[Commit batch + checkpoint in one transaction]
+    D --> E{More rows pending?}
+    E -->|Yes| F[Sleep / throttle]
+    F --> B
+    E -->|No| G[Run completeness check]
+    G --> H[Mark job completed]
+
+    Z{"Worker restarts mid-run"} -->|status = failed| M[Wait for manual review]
+    Z -->|status = running, stale| B
+```
+*Data and checkpoint commit together, so a crash mid-loop only ever replays one small batch, never the whole backfill.*
+
 ## The workflow
 
 1. **Confirm the schema is already expanded.** The new column/table must exist and be nullable/optional before backfill starts ([[L05-the-expand-contract-pattern|L05]]). The backfill never creates schema — it only moves data into schema that's already there.
@@ -268,6 +284,14 @@ The combination of range-based batches, an idempotency guard, and a transactiona
 
 - **Parallel workers.** For very large tables, a single-worker sweep can be too slow even at a healthy throttle rate. Splitting the PK range into N disjoint shards and running N workers in parallel (each with its own checkpoint row in `backfill_jobs`, keyed by shard) multiplies throughput — but multiplies write contention too, and requires the shard boundaries to be genuinely disjoint or you reintroduce the double-apply risk the idempotency guard was protecting against. Only reach for this once a measured single-worker run is provably too slow for your maintenance window, not preemptively.
 - **Online schema change tools that bundle backfill in.** Tools like `gh-ost` and `pt-online-schema-change` (see [[L07-choosing-online-schema-change-mechanism|L07]]) actually perform something backfill-shaped internally — they copy rows from the old table to a shadow table in throttled batches while dual-writing changes via triggers or binlog tailing. Understanding manual backfill design makes reading their throttle/chunk-size flags (`--chunk-size`, `--max-lag`) far more legible; they're solving exactly this problem, just fused with the DDL step.
+
+  ```bash
+  gh-ost \
+    --host=db-primary.internal --database=shop --table=orders \
+    --alter="ADD COLUMN total_cents BIGINT" \
+    --chunk-size=1000 --max-lag-millis=1500 \
+    --allow-on-master --execute
+  ```
 - **Dual writes during backfill.** If application code is updated to write the new column for *new and updated* rows before the backfill starts, the backfill only has to sweep genuinely stale historical rows once, and the "moving target" pitfall above disappears. This is the setup step for the fuller dual-write/shadow-read pattern in [[L09-the-cutover-dual-writes-shadow-reads|L09]].
 - **Backfills as first-class background jobs.** Everything in this lesson — batching, checkpointing, idempotency, adaptive throttling — is the same shape as any long-running background job, not something unique to migrations. If your org has a job queue system (Sidekiq, Celery, a durable-execution framework like Temporal), backfills are a natural fit for it instead of a bespoke script; see the background-jobs guide for the general pattern this lesson specializes.
 - **Governance: who's allowed to run a backfill against a shared table.** At org scale, an uncoordinated backfill against a table three other teams also write to is how you get a surprise incident. [[L10-governing-migrations-across-an-org|L10]] covers the review and ownership process that catches this before it ships.

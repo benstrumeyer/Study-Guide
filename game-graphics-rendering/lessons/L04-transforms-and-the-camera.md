@@ -124,6 +124,16 @@ Finally, the GPU's viewport transform takes NDC coordinates and maps them to act
 
 This is screen space — the final home of a vertex before the rasterizer takes over.
 
+```mermaid
+flowchart TD
+    A["Model space<br/>(raw vertex position)"] -->|"Model matrix<br/>(translate, rotate, scale)"| B["World space"]
+    B -->|"View matrix<br/>(inverse of camera's model matrix)"| C["View space"]
+    C -->|"Projection matrix<br/>(perspective or orthographic)"| D["Clip space"]
+    D -->|"Perspective divide<br/>(hardware, divide x/y/z by w)"| E["NDC<br/>(-1 to +1 cube)"]
+    E -->|"Viewport transform<br/>(hardware)"| F["Screen space<br/>(pixel coordinates)"]
+```
+*The five coordinate spaces a vertex passes through, and the transform that moves it from each to the next.*
+
 ---
 
 ### The MVP Chain

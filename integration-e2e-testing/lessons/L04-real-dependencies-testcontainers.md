@@ -50,9 +50,40 @@ The mechanics are straightforward once you see them laid out.
 
 **Connection string discovery.** The test code reads the host, the mapped port, the database name, the username, and the password from the container object and assembles a connection string at runtime. Nothing is hardcoded. This is the clean break from shared-instance thinking: there is no `DATABASE_URL` environment variable pointing at a permanent instance. The container tells you where it is.
 
+```typescript
+const container = await new GenericContainer("postgres:16")
+  .withEnvironment({ POSTGRES_PASSWORD: "test" })
+  .withExposedPorts(5432)
+  .start();
+
+const port = container.getMappedPort(5432);
+const connStr = `postgresql://postgres:test@${container.getHost()}:${port}/postgres`;
+```
+
 **Migration on startup.** Before tests run their first assertion, the schema needs to exist. The standard pattern is to run your real migration tooling against the container immediately after it becomes reachable. This is intentional: you are testing your migration path, not just your application logic. If a migration has a syntax error or uses a feature your Postgres version does not support, this is exactly where you want to find out.
 
 **Teardown.** When the suite finishes, the container is stopped and removed. In most Testcontainers implementations this happens automatically through a resource management hook (a try-with-resources block, a destructor, a cleanup registration) so you do not have to remember to call it explicitly. Even if the test process crashes, a "Ryuk" reaper sidecar container watches for orphaned containers and removes them.
+
+```mermaid
+sequenceDiagram
+    participant Test as Test Suite
+    participant CR as Container Runtime
+    participant DB as Postgres Container
+    participant Mig as Migration Tool
+
+    Test->>CR: start postgres:16 image
+    CR->>DB: boot container
+    DB-->>CR: assign mapped port
+    Test->>DB: connection probe
+    DB-->>Test: ready to accept connections
+    Test->>Mig: run migrations against mapped port
+    Mig->>DB: apply schema
+    DB-->>Mig: schema applied
+    Test->>DB: run test queries
+    Test->>CR: stop and remove container
+```
+
+*The testcontainers lifecycle: start, discover the mapped port, migrate, test, tear down.*
 
 ### Dynamic ports: why they matter for parallel runs
 

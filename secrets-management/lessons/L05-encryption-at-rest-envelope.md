@@ -58,6 +58,16 @@ To decrypt:
 
 At no point does the master key leave the KMS. At no point is the plaintext data key persisted to disk.
 
+```python
+import boto3
+
+kms = boto3.client("kms")
+# Ask the KMS to mint a fresh data key, wrapped by the master key
+resp = kms.generate_data_key(KeyId="alias/secrets-master-key", KeySpec="AES_256")
+plaintext_data_key = resp["Plaintext"]        # used once, then discarded
+encrypted_data_key = resp["CiphertextBlob"]   # stored alongside the secret ciphertext
+```
+
 ### The KMS boundary: what "never leaves" actually means
 
 When vendors and documentation say the master key "never leaves" the KMS, they mean it in a technical, architectural sense. The KMS is designed so that its encrypt and decrypt operations happen inside a boundary — hardware security modules (HSMs) in the most hardened deployments — from which private key material cannot be exported. There is no "download this key" API endpoint. Decrypt operations require an authenticated, authorized API call that the KMS logs. The raw key bits are not accessible to the operator console, not accessible to support staff, and not accessible to the calling application.

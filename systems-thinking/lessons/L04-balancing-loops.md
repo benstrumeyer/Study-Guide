@@ -48,6 +48,15 @@ The thermostat loop in polarity notation: Room Temperature → (−) Gap → (+)
 
 You don't need to memorize the notation to use the concept. But knowing that a balancing loop always contains at least one inversion — one place where more of one thing produces less of another — helps you find them. Look for the place where increase leads to decrease.
 
+```mermaid
+flowchart LR
+    S["Room Temp"] -->|"-"| G["Gap to Goal"]
+    G -->|"+"| C["Furnace Output"]
+    C -->|"+"| S
+```
+
+*B — one inversion (temp up, gap down) is what makes this loop resist a change instead of amplify it.*
+
 ### Stability Everywhere You Look
 
 Once you can see balancing loops, you see them everywhere. They are the underlying structure of everything that holds itself steady.

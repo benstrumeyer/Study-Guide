@@ -91,6 +91,26 @@ Here is what the sequence looks like when you push a bad image:
 
 Depending on your `progressDeadlineSeconds` (default ten minutes), Kubernetes will also automatically mark the Deployment as "failed" if the rollout makes no progress within that window, surfacing this in the Deployment's conditions. You can tune this deadline or monitor it in alerting.
 
+```mermaid
+sequenceDiagram
+    participant Dev as You
+    participant Deploy as Deployment controller
+    participant NewRS as New ReplicaSet
+    participant OldRS as Old ReplicaSet
+    participant Pod as New Pod
+
+    Dev->>Deploy: kubectl set image (broken tag)
+    Deploy->>NewRS: create and scale up
+    NewRS->>Pod: create Pod
+    Pod-->>Deploy: readiness probe fails
+    Deploy->>OldRS: hold at current count, no scale down
+    Dev->>Deploy: kubectl rollout undo
+    Deploy->>OldRS: scale back up
+    Deploy->>NewRS: scale down to zero
+```
+
+*A failing readiness probe stalls the rollout before old Pods are touched, so undo simply reverses the scale direction.*
+
 ### Ingress: why it exists
 
 Every Service of type LoadBalancer provisions a separate cloud load balancer. In most cloud environments, that means a separate external IP address, a separate DNS entry you manage, a separate TLS certificate you provision, and separate per-hour billing for the load balancer resource. A cluster with twenty externally-exposed Services has twenty load balancers. This is expensive, operationally messy, and ignores the fact that HTTP traffic has a rich semantic structure — host headers and paths — that can do the routing work without requiring twenty doors into your application.

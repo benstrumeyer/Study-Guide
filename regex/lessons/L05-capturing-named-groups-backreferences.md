@@ -69,6 +69,20 @@ const m = "Invoice dated 2024-03-15 is overdue.".match(/(\d{4})-(\d{2})-(\d{2})/
 // m[0] => "2024-03-15", m[1] => "2024", m[2] => "03", m[3] => "15"
 ```
 
+The shape of that returned object, spelled out, is what makes "container, not boolean" concrete:
+
+```js
+{
+  0: "2024-03-15",
+  1: "2024",
+  2: "03",
+  3: "15",
+  index: 14,
+  input: "Invoice dated 2024-03-15 is overdue.",
+  groups: undefined   // populated only when the pattern uses named groups
+}
+```
+
 ### Non-capturing groups: `(?:...)`
 
 Here is a common problem. You have a pattern like this — matching a full date or just a year:

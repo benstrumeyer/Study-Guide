@@ -47,6 +47,16 @@ This matters practically because the outcome statement is what you write at the 
 
 A useful format: "By the end of this meeting, we will have _____ so that _____." The first blank is the outcome. The second blank is why it matters — who unblocks, what can move forward, what risk is retired. If you can fill in both blanks with something specific, you have a meeting worth holding. If you can't, you might have a document worth writing instead.
 
+```mermaid
+flowchart TD
+    A["Considering a meeting"] --> B{"Can I write:<br/>'By the end we will have ___<br/>so that ___'?"}
+    B -->|No| C["Not ready to schedule —<br/>write it first"]
+    B -->|Yes| D{"Does reaching it require<br/>real-time back-and-forth?"}
+    D -->|No| E["Send a document instead"]
+    D -->|Yes| F["Hold the meeting"]
+```
+*The desired-outcome test, applied before the invite goes out.*
+
 ### The agenda as a contract
 
 An agenda is not a list of topics. It is a contract between the meeting organizer and the attendees that says: here is what we will do with your time, here is what you need to be ready for, here is what I am promising to make happen.

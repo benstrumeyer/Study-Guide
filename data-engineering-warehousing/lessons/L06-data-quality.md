@@ -149,6 +149,19 @@ Track quality metrics over time:
 
 Store these metrics in a `data_quality_metrics` table and build a dashboard. Anomalies that don't trigger binary test thresholds show up as trend lines that drift.
 
+```sql
+CREATE TABLE operations.data_quality_metrics (
+    metric_date       DATE NOT NULL,
+    table_name        VARCHAR(100) NOT NULL,
+    column_name       VARCHAR(100),
+    row_count         INTEGER,
+    null_rate         NUMERIC(5,4),
+    fk_resolve_rate   NUMERIC(5,4),
+    freshness_hours   NUMERIC(6,2),
+    PRIMARY KEY (metric_date, table_name, column_name)
+);
+```
+
 ### The silent corruption taxonomy
 
 The hardest quality failures to catch are ones where the pipeline succeeds and the tests pass but the data is still wrong:

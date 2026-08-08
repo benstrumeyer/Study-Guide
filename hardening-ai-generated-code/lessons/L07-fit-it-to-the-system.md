@@ -34,6 +34,17 @@ The most common failure mode is the model rebuilding something you already have 
 
 Architectures encode decisions about *where things are allowed to happen* — the controller doesn't touch the database, the UI doesn't hold business rules, the worker doesn't import the web framework. A model handed a controller file and asked to "add a lookup" will often just add the database call right there, because from its vantage point that's the shortest path to a working answer and it has no way of knowing a repository layer exists two folders away. The code runs. The test passes. The layering is now broken, and every future change to that controller has to reckon with a database dependency that was never supposed to be there.
 
+```mermaid
+flowchart TD
+    A["Controller receives request"] --> B{"Path the generated code takes"}
+    B -->|"model's local optimum"| C["Controller queries DB directly"]
+    B -->|"existing layering"| D["Controller calls Service"]
+    D --> E["Service calls Repository"]
+    E --> F["Repository queries DB"]
+```
+
+*The model's shortest path skips layers it never saw in its context window; the existing architecture routes around them on purpose.*
+
 ### Convention drift: a third of everything
 
 Error handling, state management, date libraries, logging format, naming style — every one of these is a place your team already made a choice, often after an expensive lesson. A model with no visibility into that choice will make its own, locally reasonable, choice instead. One generated PR isn't going to sink a convention. A year of unhardened generated PRs will — and the cost isn't a single bad file, it's a codebase where no single pattern can be trusted to hold, which makes every future read slower and every future generation worse, because now the model's own training window is polluted with your inconsistency.

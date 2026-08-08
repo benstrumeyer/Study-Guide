@@ -70,6 +70,20 @@ The timers do not interact at all. Here are the four states a cached entry can b
 
 The key asymmetry: `gcTime` only runs while the query is *inactive*. The moment a component mounts and subscribes again, the GC countdown stops. If `staleTime` has elapsed in the meantime, a refetch fires immediately on mount.
 
+```mermaid
+stateDiagram-v2
+  [*] --> Fresh: fetch resolves
+  Fresh --> Stale: staleTime elapses
+  Stale --> Fresh: trigger fires, refetch resolves
+  Fresh --> Inactive: last observer unmounts
+  Stale --> Inactive: last observer unmounts
+  Inactive --> Fresh: re-subscribes, data still fresh
+  Inactive --> Stale: re-subscribes, data now stale
+  Inactive --> [*]: gcTime elapses, entry evicted
+```
+
+*`staleTime` governs the Fresh ↔ Stale transition while a query is active; `gcTime` only counts down once it goes inactive.*
+
 ### `placeholderData` and the `keepPreviousData` pattern
 
 In TanStack Query v5, the old `keepPreviousData` option was removed and merged into `placeholderData`. The pattern is:

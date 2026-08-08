@@ -212,7 +212,7 @@ If the analytics vendor uses your users' data to train their own shared model, i
 
 **Practice:** Pull the DPA for your three most significant data-handling vendors. Check each one for: SCCs (if applicable), the Article 28 obligations, the sub-processor list, and the breach notification commitment. Find a gap.
 
-**See also:** [../secrets-management/_index.md](../secrets-management/_index.md) for how vendor API keys and credentials are managed in relation to data access control.
+**See also:** [../secrets-management/_index.md](../../secrets-management/_index.md) for how vendor API keys and credentials are managed in relation to data access control.
 
 **Bridge to L09 — SOC 2 / ISO 27001:**
 DPAs require processors to implement "appropriate technical and organizational security measures" per GDPR Article 32. SOC 2 and ISO 27001 are the frameworks that define what "appropriate" looks like and how to demonstrate it to auditors and enterprise customers. L09 translates those frameworks into engineering controls.

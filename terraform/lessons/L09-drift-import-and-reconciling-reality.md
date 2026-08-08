@@ -50,6 +50,18 @@ The dishonest path is **silent ignoring** — slapping `ignore_changes` on the d
 
 The decision between codify and revert should be **explicit and documented**. Who made the change? Was it intentional? Does it represent a better config or a necessary emergency workaround that should be formally written down? Answering these questions turns drift remediation from reactive firefighting into disciplined environment hygiene.
 
+```mermaid
+flowchart TD
+    A["plan shows an unexpected diff<br/>(drift)"] --> B{"Was the change intentional<br/>and worth keeping?"}
+    B -->|Yes, keep it| C["Codify:<br/>update config to match reality"]
+    B -->|No, undo it| D["Revert:<br/>apply pushes config's value back"]
+    B -->|An external system<br/>owns this attribute| E["ignore_changes,<br/>narrow and documented"]
+    C --> F["next plan: no changes"]
+    D --> F
+    E --> F
+```
+*Every drifted attribute forces one of three deliberate outcomes — silently ignoring it is not a fourth option.*
+
 One situation that is genuinely neither codify nor revert is when an external system legitimately manages an attribute on an ongoing basis — for example, an auto-scaling system that updates a desired-capacity field, or a secrets rotation system that updates a password attribute. In those cases, `ignore_changes` is the correct tool, used narrowly and documented in a comment.
 
 ### Import — bringing externally created resources under management

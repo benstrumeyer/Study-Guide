@@ -50,6 +50,30 @@ This is why the phrase "configuration in Git, reviewed in PRs" appears so often 
 
 Terraform's core workflow fits in four commands. You will use these in every project, at every level of Terraform mastery. Understanding what each one actually does — not just what button to press — will save you from most beginner mistakes.
 
+```mermaid
+sequenceDiagram
+    participant You
+    participant Terraform
+    participant State as State File
+    participant Cloud as Cloud Provider
+
+    You->>Terraform: terraform init
+    Terraform->>Terraform: download provider plugins
+    You->>Terraform: terraform plan
+    Terraform->>State: read last-known state
+    Terraform->>Cloud: query current resources
+    Cloud-->>Terraform: live attributes
+    Terraform-->>You: proposed diff (create/change/destroy)
+    You->>Terraform: terraform apply (type yes)
+    Terraform->>Cloud: create/update resources
+    Cloud-->>Terraform: real-world IDs
+    Terraform->>State: record new state
+    You->>Terraform: terraform destroy (type yes)
+    Terraform->>Cloud: delete tracked resources
+    Terraform->>State: clear state entries
+```
+*The four-command loop as a conversation between you, Terraform, the state file, and the cloud provider.*
+
 **`terraform init`**
 
 Before Terraform can do anything, it needs to set up the working directory. `init` is the command that does this. It reads your configuration files, figures out which providers you are using, downloads the provider plugins from the Terraform registry, and writes them into a hidden `.terraform` directory in your working directory. It also writes a lock file (`.terraform.lock.hcl`) that records the exact version of each provider that was downloaded.

@@ -48,6 +48,18 @@ For each region (roughly: each contiguous block of lines) in a file, there are f
 
 There is also the case where a file was deleted on one side and modified on the other, or added on both sides with different content. These are also conflicts, but of a structural kind.
 
+```mermaid
+flowchart TD
+    Start["Region present in base, ours, theirs"] --> Q1{"Did ours change<br/>this region vs. base?"}
+    Q1 -- No --> Q2{"Did theirs change<br/>this region vs. base?"}
+    Q1 -- Yes --> Q3{"Did theirs also change<br/>this region vs. base?"}
+    Q2 -- No --> Keep["Keep base version<br/>(trivial, no one touched it)"]
+    Q2 -- Yes --> TakeTheirs["Take theirs<br/>(only theirs touched it)"]
+    Q3 -- No --> TakeOurs["Take ours<br/>(only ours touched it)"]
+    Q3 -- Yes --> Conflict["Emit conflict markers<br/>(both sides moved, human decides)"]
+```
+*The per-region logic Git runs during a three-way merge — the same four outcomes as the table above, drawn as a decision.*
+
 The "changed" rows are where the algorithm produces conflict markers:
 
 ```

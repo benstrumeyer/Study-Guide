@@ -26,6 +26,17 @@ The scientific method maps almost exactly onto debugging:
 3. **Predict & experiment**: derive something that must be true if the hypothesis holds, and test it as cheaply as possible. The best experiment is the one that *most evenly splits* the remaining possibilities — maximally informative whichever way it goes.
 4. **Update**: the result confirms or kills the hypothesis. Either way you've learned; a *falsified* hypothesis is progress because it removes a region of the search space.
 
+```mermaid
+flowchart TD
+    A["Observe symptom precisely"] --> B["Hypothesize an explanation<br/>that accounts for every qualifier"]
+    B --> C["Design the cheapest experiment<br/>that could falsify it"]
+    C --> D["Run the experiment"]
+    D --> E{"Hypothesis holds?"}
+    E -->|"No, falsified"| B
+    E -->|"Yes"| F["Root cause found,<br/>tell the causal story"]
+```
+*The debugging loop: each falsified hypothesis narrows the search space until one survives.*
+
 The discipline is to make each step explicit, especially under pressure when the temptation is to skip to "just try changing this."
 
 ### Localize before you read

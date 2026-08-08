@@ -68,6 +68,30 @@ Each row contains the actual column values, along with some per-row metadata. Un
 
 Why does this matter? Row width directly controls how many rows fit on a page. If each row is 100 bytes and your pages are 8,192 bytes, you can fit roughly eighty rows per page (less, accounting for headers and the slot array). If each row is 800 bytes, you fit roughly ten rows per page. A full scan of a table with one million rows costs roughly twelve thousand pages in the first case and one hundred thousand pages in the second case. The query is the same; the table has the same row count; but the I/O cost differs by almost an order of magnitude because of row width.
 
+The header-then-slot-array-then-row-data shape described above looks roughly like this if you laid it out as a struct:
+
+```c
+struct PageHeader {
+    uint32_t page_id;
+    uint32_t checksum;
+    uint64_t lsn;          // last WAL record that touched this page
+    uint16_t slot_count;
+    uint16_t free_space_start;
+    uint16_t free_space_end;
+};
+
+struct SlotEntry {
+    uint16_t row_offset;   // byte offset of the row within the page
+    uint16_t row_length;
+};
+
+// page bytes = PageHeader | SlotEntry[slot_count] (grows forward)
+//              ... free space ...
+//              row bytes (grows backward from the tail)
+```
+
+Nobody hand-rolls this in application code, but seeing the fields named — a checksum, an LSN, a slot array of offsets — makes "the engine reads a page and looks inside it for the row" a concrete lookup rather than a metaphor.
+
 This means schema decisions — adding columns, using wide text fields instead of identifiers, storing blobs inline instead of as external references — are performance decisions. Every byte you add to a row reduces the number of rows per page and increases the scan cost of the table.
 
 ### A preview: the buffer pool

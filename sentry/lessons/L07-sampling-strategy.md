@@ -55,6 +55,20 @@ Other SDKs expose the same concepts under slightly different names — Python us
 
 This precedence chain means `tracesSampler` is the most powerful knob, and skipping it causes you to fall through to parent inheritance, then rate, then zero.
 
+```mermaid
+flowchart TD
+    A["New transaction starts"] --> B{"Decision passed directly<br/>to the span creation API?"}
+    B -- Yes --> Z["Use that decision - stop"]
+    B -- No --> C{"tracesSampler defined?"}
+    C -- Yes --> D["Call tracesSampler(samplingContext),<br/>use its return value"]
+    C -- No --> E{"parentSampled defined?"}
+    E -- Yes --> F["Inherit the parent's decision"]
+    E -- No --> G{"tracesSampleRate set?"}
+    G -- Yes --> H["Use tracesSampleRate"]
+    G -- No --> I["No transactions sent"]
+```
+*Five checks, in order — each one that matches short-circuits the rest.*
+
 ### Head-based sampling and why distributed traces can fragment
 
 Sentry uses **head-based sampling**: the sampling decision is made once, at the root span of a trace (the "head"), and then propagated to every downstream service via trace headers (`sentry-trace` and `baggage`). Every SDK that receives those headers can read `parentSampled` from them.

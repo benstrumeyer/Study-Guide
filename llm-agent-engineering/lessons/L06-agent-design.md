@@ -43,6 +43,17 @@ Action: FINISH
 
 The thoughts are not decoration — they are the model's working memory for this task, visible in context for each subsequent step. Making reasoning explicit in the trace makes agents more reliable (the model can refer back to prior reasoning) and more debuggable (you can see exactly where it went wrong).
 
+```mermaid
+stateDiagram-v2
+    [*] --> Thought
+    Thought --> Action
+    Action --> Observation
+    Observation --> Thought: more work needed
+    Observation --> [*]: FINISH
+```
+
+*The agent is in exactly one of these states at a time, looping until it emits FINISH or hits the iteration limit.*
+
 ### Planning vs. Execution
 
 Some tasks are complex enough that planning first and executing second is better than interleaving them. A planning agent produces a task decomposition before starting execution:
@@ -78,6 +89,17 @@ Strategies:
 - **Checkpoint to external memory**: After completing a subtask, write the result to external memory and clear the detailed trace from context.
 - **Multi-agent decomposition**: Break the task into subtasks handled by different agent invocations, each with a fresh context.
 
+The Claude API has a server-side version of "compress observations": context editing clears stale tool results out of the transcript without you having to summarize them yourself.
+
+```python
+response = client.beta.messages.create(
+    model="claude-opus-5", max_tokens=4096,
+    betas=["context-management-2025-06-27"],
+    context_management={"edits": [{"type": "clear_tool_uses_20250919"}]},
+    tools=tools, messages=messages,
+)
+```
+
 ### Multi-Agent Systems
 
 For complex, long-horizon tasks, a single agent with a single context window is not enough. Multi-agent systems decompose work across specialized agents:
@@ -87,7 +109,7 @@ For complex, long-horizon tasks, a single agent with a single context window is 
 
 Multi-agent systems also enable parallelism: independent subtasks can run concurrently across multiple agent instances, dramatically reducing wall-clock time for complex tasks.
 
-See [MCP & Agent Governance](../processes/mcp-agent-governance/_index.md) for governance patterns across multi-agent systems.
+See [MCP & Agent Governance](../../processes/mcp-agent-governance/_index.md) for governance patterns across multi-agent systems.
 
 ### Termination
 
@@ -231,7 +253,7 @@ The tell: the agent has 15 tools and occasionally calls the wrong one. Fix: scop
 
 **Read:** "ReAct: Synergizing Reasoning and Acting in Language Models" (Yao et al., 2022) — the original paper; short and concrete.
 
-**Read:** [MCP & Agent Governance](../processes/mcp-agent-governance/_index.md) for the governance layer on multi-agent systems.
+**Read:** [MCP & Agent Governance](../../processes/mcp-agent-governance/_index.md) for the governance layer on multi-agent systems.
 
 **Practice:** Add a self-critique step to your agent: after it produces a draft answer, prompt it to evaluate the answer against the original goal. Measure whether quality improves.
 

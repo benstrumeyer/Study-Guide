@@ -6,6 +6,24 @@ tags: [debugging, fault-isolation, concepts]
 
 Debugging is the skill that quietly governs how fast you can do everything else. The difference between an hour and a week on a hard bug is almost never typing speed or cleverness — it is method. This ladder climbs from the mindset that a bug is a falsifiable claim about reality, up through the tools and search strategies that localize faults, and out to the bugs that refuse to reproduce, the code you have never seen, and the production systems you cannot pause. Each rung names a cluster of ideas you must own before the next one makes sense, and a handle: a concrete artifact that proves you own it. The later rungs assume the earlier ones — you cannot bisect a bug you cannot reproduce, and you cannot debug production without first knowing how to read the evidence a system hands you.
 
+```mermaid
+flowchart TD
+    R1["Rung 1<br/>Mindset: symptom vs cause"] --> R2["Rung 2<br/>Reading the evidence"]
+    R2 --> R3["Rung 3<br/>Reproduce first"]
+    R3 --> R4["Rung 4<br/>Scientific loop"]
+    R4 --> R5["Rung 5<br/>Driving a debugger"]
+    R3 --> R6["Rung 6<br/>Binary search"]
+    R5 --> R6
+    R6 --> R7["Rung 7<br/>Flaky tests, heisenbugs"]
+    R7 --> R6
+    R4 --> R8["Rung 8<br/>Reading unfamiliar code"]
+    R8 --> R9["Rung 9<br/>Production observability"]
+    R9 --> R10["Rung 10<br/>Engineering for debuggability"]
+    R7 --> R9
+```
+
+*Later rungs assume the discipline of earlier ones — reliable bisection needs a repro from Rung 3, and Rung 7's stabilization techniques feed back into Rung 6's bisection oracle.*
+
 ---
 
 ## Rung 1 — [Beginner] The Debugging Mindset: Symptom vs. Cause

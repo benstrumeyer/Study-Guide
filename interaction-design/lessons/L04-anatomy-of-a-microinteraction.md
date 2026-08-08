@@ -136,6 +136,18 @@ Walk the toggle switch through all four parts.
 
 Now try redesigning one part. What if we changed the **feedback** to omit the sliding motion entirely — the knob just *blinks* from one side to the other, no animation? The user now experiences a less spatial response. The transition no longer communicates direction — they can't read "the knob moved right, so it's now on." They have to read the color and/or text label to know the new state. The interface feels slightly more abrupt, slightly more uncertain. The feedback was doing real communicative work with its motion, and removing it means that work now falls entirely on color and label. The experience is subtly less confident.
 
+```js
+toggleEl.addEventListener('click', () => {           // trigger
+  if (state.disabled) return;                         // rules
+  const next = !state.on;
+  state.on = next;
+  saveToStorage('toggle.on', next);
+  toggleEl.classList.toggle('is-on', next);            // feedback
+  toggleEl.setAttribute('aria-checked', String(next));
+});
+```
+*Each line of the handler maps to one part of the anatomy — the comments are the anatomy, not decoration.*
+
 ---
 
 ### Worked example 2: Pull-to-refresh
@@ -187,6 +199,20 @@ Something is off. Before guessing at solutions, locate the break:
 - Does it feel fine at first but tedious or broken in specific conditions (offline, repeat use, error)? → Loops & modes problem.
 
 Most microinteraction complaints, when you trace them back, are **feedback problems** — the rules are running correctly but communicating the wrong thing or communicating nothing at all. The second most common failure is **an unconsidered loop or mode** — usually offline or error — that was never designed and defaults to a silent or broken state.
+
+```mermaid
+flowchart TD
+    A["Something feels off"] --> B{"Trigger fires as expected?"}
+    B -->|No| C["Trigger problem"]
+    B -->|Yes| D{"Right thing happens after trigger?"}
+    D -->|No| E["Rules problem"]
+    D -->|Yes| F{"Result feels undetectable,<br/>confusing, or disproportionate?"}
+    F -->|Yes| G["Feedback problem"]
+    F -->|No| H{"Fine at first, but tedious<br/>or broken offline, on repeat, or on error?"}
+    H -->|Yes| I["Loops and modes problem"]
+    H -->|No| J["Anatomy is sound — look elsewhere"]
+```
+*The Step 5 diagnostic as a decision path — most complaints resolve at the feedback branch before reaching loops and modes.*
 
 ---
 

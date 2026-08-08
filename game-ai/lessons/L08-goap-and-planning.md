@@ -95,6 +95,19 @@ In regressive search:
 
 The search terminates when all conditions in the current node are satisfied by the current world state — meaning we've traced a complete chain back to where we are.
 
+```mermaid
+flowchart TD
+    A["Unsatisfied conditions from goal"] --> B{"Any condition unsatisfied?"}
+    B -- No --> C["Plan complete, reverse the chain"]
+    B -- Yes --> D["Find an action whose effect matches a condition"]
+    D --> E{"Is the action's precondition already true<br/>in the current world state?"}
+    E -- Yes --> F["Resolve that condition, prepend action to plan"]
+    E -- No --> G["Add the precondition as a new unsatisfied condition"]
+    F --> B
+    G --> B
+```
+*This is the loop the hand-trace below walks through by hand: resolve one condition, and either close it out or replace it with the precondition that produces it.*
+
 ### Plan Execution and Replanning
 
 Once a plan exists, the agent executes actions one by one. After each action, the world state is updated.

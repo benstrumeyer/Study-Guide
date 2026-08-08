@@ -97,6 +97,21 @@ UserList renders
 
 Every layer of your own code executes. The only thing that doesn't run is the real network. That is the correct boundary to mock, because the real network is external infrastructure you do not own.
 
+```mermaid
+sequenceDiagram
+  participant Test
+  participant UserList
+  participant useUsers as useUsers hook
+  participant MSW
+  Test->>UserList: render()
+  UserList->>useUsers: call hook
+  useUsers->>MSW: fetch('/api/users')
+  MSW-->>useUsers: mocked JSON response
+  useUsers-->>UserList: users, loading, error
+  UserList-->>Test: re-renders with real data
+```
+*Only the box labeled MSW is fake — every arrow above it is real application code running for real.*
+
 ### MSW architecture in tests
 
 MSW exposes a `setupServer` function (from `msw/node`) that you configure with **request handlers**. Each handler matches a method + URL pattern and returns a mocked response. You set up a server once per test file, start it before all tests, reset handlers between tests (so one test's overrides do not bleed into the next), and close it after all tests.

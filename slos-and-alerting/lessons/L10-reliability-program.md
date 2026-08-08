@@ -45,6 +45,19 @@ The antidote is to treat each piece as explicitly load-bearing for the next.
 
 Each arrow in that chain is a dependency. Break any one of them and the pieces downstream become decorative.
 
+```mermaid
+flowchart TD
+    SLI[SLI measures<br/>what users feel] --> SLO[SLO target<br/>anchored to baseline]
+    SLO --> Budget[Error budget<br/>computed from SLO]
+    Budget --> Policy[Budget policy<br/>tiers with teeth]
+    Policy --> Alerts[Burn-rate alerts<br/>watch the budget]
+    Alerts --> Runbook[Runbooks<br/>tell on-call what to do]
+    Runbook --> Postmortem[Postmortems<br/>after real budget hits]
+    Postmortem -.feeds back into.-> SLI
+```
+
+*Unlike the numbered list above, the loop-back at the end is the point — a program that doesn't feed postmortems back into the SLI spec just re-runs the same failure next quarter.*
+
 ### Scoping: which services enter the program
 
 The word "critical" is overused and under-defined. For scoping purposes, a service earns the full reliability-program treatment when at least one of the following is true:

@@ -273,6 +273,31 @@ Neither extreme is optimal. The pragmatic design embeds what is bounded and co-a
 | Post → Comments | **Referenced** (comments collection, keyed by `postId`) | Comments are unbounded. Referencing keeps post documents lean. Comments are paginated, not always loaded. |
 | Post → Tags | **Embedded strings** | Tags are used for display and filtering. A post has 2–10 tags max — bounded, small. Embedding avoids a join. For complex tag metadata (counts, descriptions) you'd also maintain a tags collection. |
 
+```mermaid
+erDiagram
+    AUTHOR ||--o{ POST : writes
+    POST ||--o{ COMMENT : has
+    AUTHOR {
+      ObjectId _id
+      string name
+      string bio
+    }
+    POST {
+      ObjectId _id
+      string title
+      object author_snapshot
+      array tags
+      int commentCount
+    }
+    COMMENT {
+      ObjectId _id
+      ObjectId postId
+      string authorName
+      string body
+    }
+```
+*The hybrid design: Author and Comment stay referenced collections; author info and tags are embedded snapshots inside Post.*
+
 **AP-1 now:** Read one post document — get body, embedded author name, tags, comment count. If comments are needed, one additional query on the comments collection with `{ postId }`. Two reads in the common case vs. three in Design B, and the post document stays lean unlike Design A.
 
 **AP-7 now:** To rename Ada across the platform, update the authors collection (one write, always correct), then run a background job to update the embedded `author.name` in posts. You accept a brief window of stale data. For a display name this is almost always acceptable.

@@ -104,6 +104,16 @@ Iterating **backwards** and splicing by index is the standard idiom. Iterating f
 
 Each frame the **emitter** pushes one or more new `Particle` objects onto the array. Each particle has a **lifespan** — typically a number that starts at 255 and decrements each frame. When lifespan reaches zero (or a particle flies off screen), `isDead()` returns true and the sketch removes it. Population equilibrates: birth rate equals death rate, sustaining a steady cloud of live particles without the array growing forever.
 
+```mermaid
+stateDiagram-v2
+    [*] --> Spawned: emitter creates particle
+    Spawned --> Alive: pushed into array
+    Alive --> Alive: update() + display() each frame
+    Alive --> Dead: lifespan <= 0 or off-canvas
+    Dead --> [*]: spliced out of array
+```
+*Each particle is in exactly one state at a time; culling removes it from the array once it goes Dead.*
+
 ---
 
 ## The workflow (copy this)

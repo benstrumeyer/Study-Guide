@@ -41,6 +41,15 @@ Sort  (cost=2412.33..2437.33 rows=10000 width=64)
 
 The indentation tells you the tree. Each `->` marks a child node. The deepest indented lines — `Seq Scan on orders` and `Seq Scan on customers` — are the leaves. They run first. Their output flows up into `Hash`, then into `Hash Join`, then into `Sort`.
 
+```mermaid
+flowchart TD
+    SeqOrders["Seq Scan on orders<br/>(rows=60000)"] --> HashJoin["Hash Join<br/>(orders.customer_id = customers.id)"]
+    SeqCustomers["Seq Scan on customers<br/>(rows=6000)"] --> Hash["Hash"]
+    Hash --> HashJoin
+    HashJoin --> SortNode["Sort<br/>(rows=10000)"]
+```
+*Rows flow from the leaf scans upward through the join and into the sort — read the plan bottom-to-top, not top-to-bottom.*
+
 When you see this output, your eye should start at the bottom and work upward.
 
 ### The common node types in plain English

@@ -59,6 +59,16 @@ A property-based test does not specify a list of inputs. It specifies a *propert
 
 The framework runs the property many times (often a hundred or more by default) with inputs the generator produces. If the property holds on all of them, the test passes. If it fails on any one, the framework shrinks.
 
+```python
+from hypothesis import given, strategies as st
+
+@given(st.lists(st.integers()))
+def test_sort_is_idempotent(xs):
+    once = sorted(xs)
+    twice = sorted(once)
+    assert once == twice  # applying sort a second time changes nothing
+```
+
 **What shrinking is.** Shrinking is the most important feature of a property testing framework and the one most often underestimated. A generator might produce a failing input that looks like a 2,000-character string with mixed unicode and control characters. That input is a witness to the bug, but it is hard to reason about. The shrinker systematically tries to reduce it: remove characters, try smaller numbers, simplify structure — while verifying that the property still fails. It stops when it can reduce no further. The result is the *minimal counterexample*: the smallest, simplest input that still breaks the property. In practice this is often something like `""` or `[0]` or `-1`, and it points directly at the boundary condition the implementation missed.
 
 A shrunken counterexample is not just useful for debugging. It is documentation. Record it in a comment near the property. "The generator found that `sort([])` violated the length invariant when the input was an empty list — the fix was to guard the early return." That comment explains why the guard is there.
@@ -102,6 +112,18 @@ Use a **table test** when: you have one behavior and multiple cases that share t
 Use a **property test** when: the behavior has a structural invariant (a round-trip, an idempotence, an oracle), you want to explore a behavior's boundaries systematically rather than relying on imagination, or you have reason to believe bugs lurk in unusual inputs that you wouldn't generate by hand.
 
 Combine them. A function like a string encoder might deserve a property test for the round-trip invariant *and* an example test for the specific case of encoding a known problematic character, *and* a table for the full set of known-escape-sequence pairs. None of these overlap — they cover different aspects of correctness.
+
+```mermaid
+flowchart TD
+  A{"Correctness is about one<br/>specific value, or setup<br/>doesn't generalize?"}
+  A -->|Yes| Example["Example test"]
+  A -->|No| B{"Same test body works<br/>across many input/output pairs?"}
+  B -->|Yes| Table["Table-driven test"]
+  B -->|No| C{"Round-trip, invariant,<br/>idempotence, or oracle exists?"}
+  C -->|Yes| Property["Property-based test"]
+  C -->|No| Example
+```
+*Choosing among example, table, and property testing by what the behavior affords.*
 
 ---
 

@@ -16,6 +16,13 @@
 - **Sharing real secrets in Slack instead of a secrets manager** — treat every Slack message as public; rotate any secret shared in chat immediately and link teammates to the secrets manager entry instead.
 - **No `.env.example` so onboarding copies prod values** — maintain a `.env.example` with every variable present but set to a placeholder (e.g. `DB_URL=postgres://localhost/myapp_dev`); this is the contract, not the prod file.
 
+```bash
+# .env.example — committed, placeholder values only
+DATABASE_URL=postgres://localhost/myapp_dev
+STRIPE_SECRET_KEY=sk_test_placeholder
+```
+*Mirrors every real variable name so onboarding copies the contract, not real values.*
+
 ### Environment parity
 
 - **Staging that diverges from prod giving false confidence** — run the same infra-as-code (Terraform, CDK, Helm) for staging and prod; treat a staging drift as a bug, not a convenience.

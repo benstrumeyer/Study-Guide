@@ -26,7 +26,19 @@ That is the entire conceptual foundation of CI. Everything else in this guide �
 
 Every CI run is a pipeline with a defined beginning, middle, and end. Understanding each part makes the whole thing legible.
 
-**The trigger** is the event that starts everything. The most common triggers are a push to any branch and the opening or updating of a pull request. Some pipelines also trigger on a schedule — nightly, for example — or on a merge to the main branch. The trigger matters because it determines who sees the result and when. A run triggered on a pull request puts a pass/fail signal next to the change that caused it, in the place where a human is already reviewing. That timing is not incidental — it is the whole point.
+**The trigger** is the event that starts everything. The most common triggers are a push to any branch and the opening or updating of a pull request. Some pipelines also trigger on a schedule — nightly, for example — or on a merge to the main branch. A trigger configuration typically looks like this:
+
+```yaml
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  schedule:
+    - cron: "0 3 * * *"   # nightly full run
+```
+
+The trigger matters because it determines who sees the result and when. A run triggered on a pull request puts a pass/fail signal next to the change that caused it, in the place where a human is already reviewing. That timing is not incidental — it is the whole point.
 
 **The steps** are the ordered units of work the pipeline executes. A typical pipeline for a software project has a recognizable shape:
 
@@ -35,6 +47,18 @@ Every CI run is a pipeline with a defined beginning, middle, and end. Understand
 3. Build or compile the code if the language requires it.
 4. Run the test suite.
 5. (Optionally) run linters, type checkers, security scanners, or other verification tools.
+
+```mermaid
+flowchart TD
+  A["Push or PR opened<br/>(trigger)"] --> B["Check out code"]
+  B --> C["Install dependencies"]
+  C --> D["Build / compile"]
+  D --> E["Run test suite"]
+  E --> F{"All steps passed?"}
+  F -->|"Yes"| G["Green check<br/>merge allowed"]
+  F -->|"No"| H["Red check<br/>merge blocked"]
+```
+*The ordered pipeline steps, ending in the single pass/fail result that gates the merge.*
 
 Each step proves something narrow and specific. The install step proves the dependency tree can be resolved. The build step proves the code compiles. The test step proves the assertions in the test suite hold for this version of the code. No single step proves everything. Together, they produce a single pass/fail result that represents all of them.
 

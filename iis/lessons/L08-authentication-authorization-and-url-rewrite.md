@@ -40,6 +40,21 @@ The `Negotiate` provider tries Kerberos first; if it fails (wrong SPN, not domai
 
 When Windows Authentication succeeds, IIS attaches a `WindowsIdentity` to the request. In ASP.NET Core (L06), that identity is surfaced via `HttpContext.User` when you configure the Windows auth middleware.
 
+```mermaid
+sequenceDiagram
+    participant Browser
+    participant IIS
+
+    Browser->>IIS: GET /report (no credentials)
+    IIS->>Browser: 401 Unauthorized, WWW-Authenticate: Negotiate
+    Browser->>IIS: GET /report, Authorization: Negotiate <token1>
+    IIS->>Browser: 401 Unauthorized, WWW-Authenticate: Negotiate <token2>
+    Note over Browser,IIS: One or more round trips to complete<br/>the Kerberos or NTLM challenge-response
+    Browser->>IIS: GET /report, Authorization: Negotiate <final token>
+    IIS->>Browser: 200 OK, WindowsIdentity attached to request
+```
+*No password crosses the wire — the browser negotiates a token exchange transparently once it holds a domain session.*
+
 **Client Certificate Mapping**
 Requires TLS with client certificates (L07). IIS reads the certificate from the TLS handshake and maps it to a Windows account — either via Active Directory (DS mapper) or a locally configured one-to-one / many-to-one mapping table. This is the most friction-free form of machine-to-machine authentication: no password prompts, no browser interaction.
 
@@ -425,6 +440,18 @@ A complete `web.config` `<system.webServer>` block combining both authentication
 - Use **Redirect 301** when you want the client (and search engines) to permanently update their bookmarks and caches.
 - Use **Redirect 302** for temporary redirects (e.g., maintenance page) — not cached, not permanent.
 - Use **Redirect 308** for permanent redirects that must preserve the HTTP method (e.g., a permanent redirect on a POST endpoint).
+
+```mermaid
+flowchart TD
+    Q1{"Should the client's<br/>address bar change?"}
+    Q1 -->|No, substitution must be invisible| Rewrite["Action: Rewrite"]
+    Q1 -->|Yes, client should see the new URL| Q2{"Is this permanent?"}
+    Q2 -->|No, temporary| R302["Action: Redirect 302"]
+    Q2 -->|Yes, permanent| Q3{"Must the HTTP method<br/>be preserved (e.g. POST)?"}
+    Q3 -->|Yes| R308["Action: Redirect 308"]
+    Q3 -->|No, GET/HEAD is fine| R301["Action: Redirect 301"]
+```
+*The decision tree behind Pitfall 4 — pick the action by what the client and cache need to see, not by habit.*
 
 ---
 

@@ -96,6 +96,16 @@ Once the new path is trusted and old-path traffic is zero, remove the old thing.
 
 The key property: **you can roll back at any step in phases 1 and 2**. Rolling back from phase 3 is expensive (you dropped the old thing), so treat phase 3 entry as a one-way door and require explicit sign-off.
 
+```mermaid
+stateDiagram-v2
+    [*] --> Expand
+    Expand --> Migrate: new column or table added, old path still works
+    Migrate --> Expand: rollback, flip cutover flag off
+    Migrate --> Contract: shadow reads clean, cutover at 100 percent
+    Contract --> [*]: old column or table dropped, no rollback
+```
+*The system is only ever in one phase at a time, and every arrow except the last one is reversible.*
+
 **Dual writes** are the mechanism that keeps both paths alive during phase 2. When a write comes in, you write to both the old table and the new table (or service). You can make this synchronous (write to both in the same transaction, strong consistency, higher latency) or asynchronous (write to old first, emit an event, write to new via the event pipeline, eventual consistency, lower latency, but with a reconciliation problem if the event is lost). The choice depends on whether you can tolerate a window of inconsistency between old and new.
 
 **Shadow reads** let you validate the new path under real production load without exposing its bugs to users. You read from old (that's what the user sees), also read from new in the background, diff the results, and log when they disagree. This is the equivalent of running a new pilot in the jump seat before they fly solo. You accumulate confidence before you commit.

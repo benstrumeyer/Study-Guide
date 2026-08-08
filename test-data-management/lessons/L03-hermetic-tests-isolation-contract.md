@@ -51,6 +51,10 @@ This is a different axis from *database* isolation levels (READ COMMITTED, REPEA
 
 1. **Write the isolation contract down.** One paragraph per dimension (process, filesystem, network, time, database, concurrency) stating what's shared and what's guaranteed unique. If you can't state it, you don't have one — you have a suite that's accidentally hermetic until it isn't.
 
+   Example — the database paragraph of a real isolation contract:
+
+   > **Database.** Every row a test creates carries a unique `runId` (UUID) embedded in its natural key (`email`, `slug`, `sku`). No two tests, workers, or runs may ever collide on a natural key. Tests that only read pre-seeded reference data (currency codes, plan tiers) may share those rows; any test that writes must never assume another row in the table belongs to it.
+
 2. **Inventory every shared resource the suite touches.** Grep for: module-level `let`/`const` holding mutable state, hardcoded ports, hardcoded file paths, hardcoded emails/usernames/IDs in test bodies, `new Date()` / `Date.now()` in assertions, any `fetch`/HTTP client not going through a mock/stub layer, any database connection string pointed at a long-lived instance.
 
 3. **For each shared resource, pick a strategy** — don't default to "give it its own container," that's the most expensive option and often not needed:
@@ -153,6 +157,20 @@ test('creates an order for a new customer', async () => {
   expect(order.status).toBe('pending');
 });
 ```
+
+```mermaid
+sequenceDiagram
+    participant W1 as Worker 1 (test)
+    participant W2 as Worker 2 (test)
+    participant DB as Shared Postgres
+
+    W1->>DB: INSERT customers, email test@example.com
+    DB-->>W1: OK, row created
+    W2->>DB: INSERT customers, email test@example.com
+    DB-->>W2: ERROR, unique constraint violation
+    Note over W1,W2: Both workers ran the exact same literal,<br/>only race timing decides which one fails
+```
+*Two parallel workers racing on the same fixed literal — the collision is structural, not flaky.*
 
 Diagnosis: two leaks stacked on top of each other. (1) The email is a fixed literal, so any two tests — or any two parallel workers, or the same test on a second run — collide on the `customers.email` unique constraint. (2) There's no teardown, so rows accumulate in a shared database across runs, which is *also* why re-running locally against the same Postgres instance starts failing after the first pass.
 

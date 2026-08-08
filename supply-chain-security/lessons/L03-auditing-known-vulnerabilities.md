@@ -51,6 +51,20 @@ Every advisory has the same structure, even if different databases present it wi
 
 **CVE / GHSA identifier.** The unique key that lets you look up more information. If the audit output only shows you a brief description, you can take this identifier, paste it into the National Vulnerability Database (NVD) or the GitHub Advisory Database, and read the full disclosure: proof-of-concept code, researcher writeup, vendor response, CWE classification (Common Weakness Enumeration — the category of flaw, like "improper input validation" or "path traversal").
 
+Stripped down, that's what an audit tool's finding actually is — a structured record matching these fields against your lockfile:
+
+```json
+{
+  "id": "GHSA-27h2-hvpr-p74q",
+  "package": "example-parser",
+  "affected_range": ">=2.0.0, <2.1.4",
+  "fixed_version": "2.1.4",
+  "severity": "high",
+  "cvss_score": 7.5,
+  "cwe": "CWE-1321"
+}
+```
+
 **Severity rating.** This is where most of the misunderstanding lives. Severity is expressed as a label — Critical, High, Moderate, Low — and is almost always backed by a CVSS score (Common Vulnerability Scoring System). CVSS is a formula that takes several axes into account: how difficult is the vulnerability to exploit, does it require authentication, does it require user interaction, what is the impact on confidentiality / integrity / availability, can it be exploited remotely. The score is calculated assuming a generic worst-case deployment.
 
 The severity label is a claim about the flaw in isolation. It is not a claim about your application. A "Critical" CVSS rating means: in the worst-case scenario for this class of vulnerability, the impact is devastating. It does not mean your application is devastated. That judgment requires the second axis.

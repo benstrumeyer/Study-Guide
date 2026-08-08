@@ -51,6 +51,20 @@ A structured lineage walk for "the completions count dropped by 12% on Tuesday":
 
 This structured walk — client report → mart → staging → raw → source — is only possible if you know the lineage. If your pipeline is a black box, step 3 through 5 require reading code, not running queries.
 
+```mermaid
+flowchart TD
+    A["Client report shows<br/>wrong metric"] --> B{"fact_completions<br/>wrong for that date?"}
+    B -- No --> Z["Bug is in the report<br/>query itself"]
+    B -- Yes --> C{"stg_completions<br/>wrong for same date?"}
+    C -- No, staging correct --> Y["Bug is in the<br/>mart model"]
+    C -- Yes --> D{"raw.completions<br/>wrong for same date?"}
+    D -- No, raw correct --> X["Bug is in the<br/>staging model"]
+    D -- Yes --> E{"Postgres source<br/>wrong for same date?"}
+    E -- No, source correct --> W["Bug is in the<br/>extraction pipeline"]
+    E -- Yes --> V["Bug is in the<br/>source system itself"]
+```
+*The lineage walk as a decision procedure — each layer either clears itself or hands the problem upstream.*
+
 ### The data catalog
 
 A data catalog is a searchable, human-readable index of data assets — tables, columns, models, dashboards — with enough context for a non-engineer to understand what they're looking at.

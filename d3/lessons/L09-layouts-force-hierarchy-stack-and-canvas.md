@@ -33,7 +33,26 @@ Each time step is called a *tick*. After each tick the simulation emits a `"tick
 
 **Hierarchy layouts (`d3-hierarchy`)**
 
-All hierarchy layouts start from a root node produced by `d3.hierarchy(data)`. This root has `.children`, `.depth`, `.height`, `.value` (if you called `.sum()`), and pointers back to parents. The five drawing layouts share that root:
+All hierarchy layouts start from a root node produced by `d3.hierarchy(data)`. This root has `.children`, `.depth`, `.height`, `.value` (if you called `.sum()`), and pointers back to parents. `data` itself is just a plain nested object:
+
+```json
+{
+  "name": "root",
+  "children": [
+    { "name": "engineering", "children": [
+      { "name": "frontend", "value": 12 },
+      { "name": "backend",  "value": 18 }
+    ]},
+    { "name": "sales", "value": 9 }
+  ]
+}
+```
+
+```js
+const root = d3.hierarchy(data).sum(d => d.value);
+```
+
+The five drawing layouts share that root:
 
 | Layout | What it fills in | Shape used |
 |---|---|---|
@@ -150,6 +169,28 @@ The Canvas handles the heavy lifting; the SVG retains its crisp text, its CSS th
    }
    nodeSel.call(drag(simulation));
    ```
+
+   ```mermaid
+   sequenceDiagram
+       participant User
+       participant Drag as d3.drag handler
+       participant Sim as Simulation
+
+       User->>Drag: mousedown on node
+       Drag->>Sim: alphaTarget(0.3).restart()
+       Drag->>Sim: d.fx = d.x, d.fy = d.y
+       loop while dragging
+           User->>Drag: mousemove
+           Drag->>Sim: d.fx = event.x, d.fy = event.y
+           Sim-->>Drag: tick event, node repositioned
+       end
+       User->>Drag: mouseup
+       Drag->>Sim: alphaTarget(0)
+       Drag->>Sim: d.fx = null, d.fy = null
+       Sim-->>Sim: alpha decays back toward 0, graph settles
+   ```
+
+   *Dragging pins a node with fx/fy and keeps the simulation hot — releasing must reset alphaTarget or the layout never cools.*
 
 7. **Update on data change** — call `simulation.nodes(newNodes)`, update link force data, bump alpha, restart.
 

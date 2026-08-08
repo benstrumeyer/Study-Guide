@@ -60,6 +60,16 @@ Rubber-banding is the physically honest alternative. As the user drags past the 
 
 The spring-back itself should feel snappy but not instantaneous. It should have the character of a physical spring: fast initial movement that decelerates and settles precisely at the target without oscillating unless oscillation is intentional. If it overshoots and bounces back and forth three times, that reads as cheap or cartoonish rather than natural.
 
+```js
+function onPointerMove(dx) {
+  const raw = originX + dx;
+  el.style.transform = raw > maxX
+    ? `translateX(${maxX + (raw - maxX) * 0.25}px)`  // rubber-band resistance
+    : `translateX(${raw}px)`;                          // direct 1:1 tracking
+}
+```
+*Below `maxX` the element is glued to the pointer; past it, only a quarter of each pixel of drag gets through.*
+
 **Phase 3: Behavior on release.** When the user lifts their finger (or releases the mouse button), the interaction has to decide what happens next. Several behaviors are common:
 
 Momentum (inertia) keeps the element moving in the direction of the gesture, decelerating over time. The velocity at the moment of release determines how fast it was moving; a friction coefficient determines how quickly it decelerates. This is the "coin you just flicked" behavior. A slow deliberate drag releases with low momentum; a fast flick releases with high momentum.
@@ -67,6 +77,24 @@ Momentum (inertia) keeps the element moving in the direction of the gesture, dec
 Snapping means that on release, the element finds the nearest valid resting position and moves there, rather than stopping wherever momentum decays to zero. Drag-to-reorder snaps to the position where the item will be inserted. A carousel snaps to the nearest slide. A draggable sheet snaps to the nearest open or closed position. Snapping is essential when intermediate positions are not meaningful. If your reorder list has ten items, there are ten valid positions for a dragged item — not one thousand. The snap is the interaction acknowledging that.
 
 Snapping and momentum can work together. The element decelerates due to momentum, but when it comes to rest, rather than stopping at an arbitrary mid-position it settles to the nearest valid snap point. The snap itself should have a brief easing animation — not a cut, not a linear move, but a quick ease-out that feels like the item settling into place.
+
+```mermaid
+stateDiagram-v2
+    [*] --> Idle
+    Idle --> Tracking: pointer-down
+    Tracking --> Tracking: pointer-move (direct 1:1)
+    Tracking --> AtLimit: dragged past boundary
+    AtLimit --> Tracking: dragged back inside boundary
+    Tracking --> Released: pointer-up
+    AtLimit --> Released: pointer-up
+    Released --> Coasting: momentum from release velocity
+    Released --> SpringingBack: released past boundary
+    Coasting --> Settled: velocity decays to zero
+    Coasting --> Tracking: grabbed mid-flight
+    SpringingBack --> Settled: reaches boundary
+    Settled --> [*]
+```
+*Interruptibility is the `Coasting --> Tracking` edge — the only reason it's drawable is that velocity and position are live state, not a baked animation.*
 
 ### Interruptibility
 

@@ -119,6 +119,15 @@ Beyond serverless vs. always-on, the synchronous vs. async choice has a major co
 - Lambda is invoked only when a message arrives; zero cost when the queue is empty
 - Long-running processing does not tie up synchronous API capacity
 - Can batch SQS messages: one Lambda invocation per batch of 10 messages, reducing invocation count 10×
+
+```python
+def handler(event, context):
+    # event["Records"] holds up to 10 SQS messages in a single invocation
+    for record in event["Records"]:
+        body = json.loads(record["body"])
+        process_response(body["studyId"], body["panelistId"])
+    # one invocation charge covers all 10 messages instead of 10 separate ones
+```
 - Naturally decouples spikes: messages queue up during traffic bursts; processing rate is controlled by Lambda concurrency
 
 For high-volume, variable-load workloads like survey response processing or panelist profile updates, an async queue-based pattern can reduce Lambda invocation costs significantly through batching, while also smoothing cost over time rather than spiking with traffic.

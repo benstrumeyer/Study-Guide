@@ -70,6 +70,22 @@ This lesson is the applied capstone: you're not learning a new primitive, you're
 
    The point of `pause`/`resume` isn't to simulate a UI pause — it's to simulate a consumer whose network read loop or event-loop turn is slow, without actually needing a slow network. That's controllable-time thinking applied to throughput instead of to clocks: you're making "slowness" a variable you can flip on and off deterministically instead of something you wait for.
 
+```mermaid
+sequenceDiagram
+    participant C as Client
+    participant H as Hub
+    C->>H: subscribe(room-1)
+    H-->>C: seq 1, seq 2
+    C--xH: disconnect
+    H->>H: publish seq 3, client offline
+    C->>H: reconnect, resumeFrom seq 2
+    H-->>C: seq 3
+    H->>H: publish seq 4
+    H-->>C: seq 4
+```
+
+*The resume-from-cursor protocol: messages published while the client is offline are replayed on reconnect, in order, with no gap and no duplicate.*
+
 3. **Drive a disconnect/reconnect mid-stream and assert the resume window precisely.** Don't just assert "client eventually catches up" — assert the exact set and order of messages relative to the drop point:
 
    ```ts

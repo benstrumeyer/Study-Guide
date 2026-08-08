@@ -43,6 +43,21 @@ The terminal status is the most important field. It must be one of four values:
 
 For the purposes of the crash-free rate, Sentry counts a session as "crashed" if its status is `crashed`. Sessions with `errored` status are tracked separately in the UI (they are included in the "errored" row) but they do not hurt the crash-free sessions number the way a hard crash does.
 
+```mermaid
+stateDiagram-v2
+    [*] --> Active: session starts
+    Active --> Exited: app closes cleanly
+    Active --> Crashed: unhandled fatal error
+    Active --> Errored: handled error, session continues
+    Errored --> Exited: app closes cleanly
+    Errored --> Crashed: later fatal error
+    Active --> Abnormal: killed by OS, battery, timeout
+    Exited --> [*]
+    Crashed --> [*]
+    Abnormal --> [*]
+```
+*Every session ends in exactly one of four terminal states — only `Crashed` counts against the crash-free rate.*
+
 **Crash-free sessions rate** = (sessions that did NOT crash) ÷ (total sessions) × 100
 
 **Crash-free users rate** = (distinct users who did NOT crash) ÷ (distinct users who had at least one session) × 100

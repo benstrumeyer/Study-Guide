@@ -39,6 +39,18 @@ When you create a NRQL alert condition in New Relic, here is what happens under 
 
 **4. Destinations receive the notification.** A destination is a configured integration — a specific Slack channel, a PagerDuty service key, a webhook URL. Destinations are reusable across workflows.
 
+```mermaid
+flowchart TD
+    A["NRQL condition evaluates<br/>on a sliding window"] --> B{"Threshold breached<br/>for configured duration?"}
+    B -- No --> A
+    B -- Yes --> C["Incident opens<br/>(one per breaching facet value)"]
+    C --> D["Policy groups incidents<br/>into an Issue"]
+    D --> E["Workflow matches Issue<br/>against its filter"]
+    E --> F["Destination notified<br/>(Slack, PagerDuty, webhook)"]
+```
+
+*Four handoffs between "a number crossed a line" and "a human's phone buzzes" — each one is a place noise can be filtered or amplified.*
+
 ### Three threshold types — choose deliberately
 
 #### Static threshold
@@ -405,6 +417,23 @@ You've now got the full alert-to-SLO-to-budget stack. A few directions to push f
 **Muting rules for planned maintenance.** New Relic supports complex muting rules that suppress notifications based on entity attributes, time windows, or NRQL conditions. Before your next planned maintenance window, write a muting rule that targets your SLO conditions — this prevents burning error budget on scheduled downtime and keeps the budget meaningful.
 
 **NerdGraph automation.** Every alert condition, policy, workflow, and SLI you created in the UI is reproducible via NerdGraph (New Relic's GraphQL API) or Terraform (`newrelic` provider). At the scale of dozens of services, the UI doesn't scale. Review the NerdGraph NRQL alert conditions tutorial and the Terraform registry entry to start codifying your alerting as infrastructure.
+
+A minimal NerdGraph mutation for the per-host static condition from the workflow above:
+
+```graphql
+mutation {
+  alertsNrqlConditionStaticCreate(
+    accountId: 1234567
+    policyId: "9876"
+    condition: {
+      name: "checkout-service per-host error rate"
+      nrql: { query: "SELECT percentage(count(*), WHERE httpResponseCode >= 500) FROM Transaction WHERE appName = 'checkout-service' FACET host" }
+      terms: [{ threshold: 5, thresholdDuration: 120, operator: ABOVE, priority: CRITICAL }]
+      signal: { aggregationWindow: 60, fillOption: STATIC, fillValue: 0 }
+    }
+  ) { id }
+}
+```
 
 **Alert quality audit.** Periodically query `NrAiIncident` and `NrAiIssue` events in NRDB to measure your own alerting health: mean time to resolve, false positive rate (incidents that close without human action within N minutes), and alert volume per on-call shift. This data lives in New Relic; use it.
 

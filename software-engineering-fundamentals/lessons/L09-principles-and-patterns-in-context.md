@@ -88,6 +88,22 @@ The artifact is a **force analysis** for one principle and one pattern: the forc
 - *Where applying it is WRONG:* A `SortStrategy` interface with a single `QuickSortStrategy` implementation, "in case we need other sorts." One implementation, no concrete second case — the interface is indirection resisting an imagined force. The reader chases an interface to find there's exactly one option. Delete it; call `sort()`.
 - *Where the force is genuinely present:* A shipping-cost calculator that must apply different rules per carrier (USPS, UPS, freight), the set of carriers grows, and the active carrier is chosen per order at runtime. The force is real and recurring. *Applying it:* a `ShippingRateStrategy` interface with one implementation per carrier, selected by a registry keyed on carrier. Adding a carrier now means adding one class, not editing a sprawling conditional in checkout (and it satisfies Open/Closed — because *here* the open/closed force is also present). The pattern earns its cost.
 
+```ts
+interface ShippingRateStrategy {
+  quote(order: Order): Money;
+}
+
+class UspsRateStrategy implements ShippingRateStrategy {
+  quote(order: Order): Money { /* USPS-specific rate lookup */ }
+}
+class FreightRateStrategy implements ShippingRateStrategy {
+  quote(order: Order): Money { /* freight-specific rate lookup */ }
+}
+
+const strategy = shippingStrategies[order.carrier]; // registry keyed on carrier
+return strategy.quote(order);
+```
+
 **The throughline:** identical principle, opposite verdicts — decided entirely by whether the force is present. That judgment, not the catalog knowledge, is the rung.
 
 ---

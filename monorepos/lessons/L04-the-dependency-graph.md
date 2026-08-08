@@ -95,6 +95,16 @@ Then one valid topological order is:
 3. `@acme/web`
 4. `@acme/e2e`
 
+```mermaid
+flowchart TD
+  tokens["@acme/tokens"] --> ui["@acme/ui"]
+  tokens --> web["@acme/web"]
+  ui --> web
+  web --> e2e["@acme/e2e"]
+```
+
+*tokens is the only root — everything else has at least one upstream edge; e2e is the only leaf.*
+
 Another valid order is the same thing, because in this particular graph there is only one possible ordering. In a graph where two packages share the same dependencies but do not depend on each other — say `@acme/ui` and `@acme/api` both depend on `@acme/tokens` but not on each other — any ordering that puts `@acme/tokens` first is valid. `@acme/ui` and `@acme/api` can appear in either order relative to each other, which means they can also build in parallel.
 
 This is the reason why a task orchestrator can parallelize work safely: packages whose edges in the graph do not constrain each other relative to a given set of tasks can run at the same time. Two packages that are not connected in any way can always run in parallel. Two packages where one depends on the other must run sequentially, in topological order.

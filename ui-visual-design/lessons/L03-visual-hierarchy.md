@@ -106,6 +106,18 @@ Use this every time you are given an existing screen that feels flat or every ti
 
 8. **Verbal check.** Read the screen cold, as if you have never seen it. Say aloud what you notice first, second, third. Does that sequence match your importance ranking? If your eye goes to the wrong place, something is mis-calibrated. Return to step 4.
 
+```mermaid
+flowchart TD
+    A["Rank every element 1-4"] --> B["Express rank with one lever<br/>(size, weight, or value)"]
+    B --> C["Demote at least two competing elements"]
+    C --> D{"Squint test:<br/>one clear winner?"}
+    D -->|No| B
+    D -->|Yes| E["Verbal check: eye lands<br/>in ranked order?"]
+    E -->|No| B
+    E -->|Yes| F["Hierarchy holds"]
+```
+*Hierarchy is reached by looping contrast and demotion until the squint and verbal checks both pass, not in one pass.*
+
 ---
 
 ## Produce the artifact

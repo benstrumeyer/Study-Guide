@@ -66,6 +66,16 @@ The artifact is a **leak audit** of one abstraction you depend on. Worked exampl
 **What it leaks:**
 - *The N+1 query problem.* `user.posts` looks like a field access, but it's secretly a database query. Loop over 100 users accessing `.posts` and you've silently issued 101 queries. The surface ("just a property") hides a mechanism (a network round-trip per access) that absolutely affects you at scale. This is the classic ORM leak.
 
+```js
+// Looks free — it isn't. One query per iteration.
+for (const user of users) {
+  console.log(user.posts.length); // 100 users -> 101 queries total
+}
+
+// Eager-loading tells the ORM to fetch the join up front instead.
+const users = await User.findAll({ include: [Post] }); // 1 query total
+```
+
 **Is the leak acceptable?** Conditionally. The N+1 leak is acceptable *if* you know it's there and reach for eager-loading (`include`/`join`) on hot paths — i.e., you accept that this abstraction requires you to occasionally think about the queries it generates. It's a design smell *only* if the team treats the ORM as a total replacement for understanding SQL, in which case the leak turns into production incidents nobody can explain. The leak isn't a flaw in the ORM; it's a detail of the mechanism you're required to keep in mind.
 
 The value of writing this down: it converts "the app got slow and we don't know why" into "we know this abstraction leaks queries, so the database is the first place we look."

@@ -40,6 +40,22 @@ This is the half most reviewers skip, because it requires looking for things tha
 
 Common unrequested extras: normalizing or reformatting data nobody asked to normalize, adding logging that writes PII to a log stream, expanding the scope of an update ("save the user" turns into "save the user and touch their `updated_at` on every related record"), loosening or tightening a permission check as a side effect of refactoring the function it lived in, or catching an error more broadly than the one you were worried about and silently absorbing failures you needed to see.
 
+```javascript
+// asked for: "validate the email and save the user"
+async function saveUser(input) {
+  if (!isValidEmail(input.email)) throw new Error("invalid email");
+  const name = input.name.toLowerCase(); // unrequested: normalizes the name
+  try {
+    await db.insertUser({ ...input, name });
+  } catch (err) {
+    console.log(err); // unrequested: swallows the DB error instead of surfacing it
+    return { success: true }; // unrequested: reports success on failure
+  }
+}
+```
+
+*Every extra line here is individually plausible; none of them were asked for, and the diff reads clean.*
+
 ### Run it, adversarially — reading is not enough
 
 Generated code is frequently correct on the exact example implied by your prompt and wrong just outside it, because the model pattern-matched the common case and stopped there. This is different from tracing the happy path in your head, which is a reading exercise. You need to actually execute the code against inputs the prompt didn't obviously cover: the empty input, the null, the boundary value, the duplicate submission, the concurrent call, the malformed payload, the input that's technically valid but weird (a name that's just emoji, a quantity of zero, a date in the future). Watch what the code *actually does*, not what it appears to promise by looking clean.

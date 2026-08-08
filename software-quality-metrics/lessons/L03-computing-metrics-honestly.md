@@ -42,6 +42,21 @@ Other judgment calls baked into deployment frequency:
 
 The principle: name every kind of event that might plausibly be included, then explicitly include or exclude each one. If you can't articulate why something is in or out, you don't understand your own metric yet.
 
+A raw deploy event, the thing your definition is ultimately deciding whether to count, tends to look something like this on the wire:
+
+```json
+{
+  "eventType": "deploy",
+  "service": "checkout-api",
+  "environment": "production",
+  "artifactVersion": "2026.07.14-3",
+  "triggeredBy": "ci-pipeline",
+  "isHotfix": false,
+  "isRollback": false,
+  "deployedAt": "2026-07-14T18:02:11Z"
+}
+```
+
 ### Lead time's two clocks
 
 Lead time for changes measures how long it takes for a committed change to reach production. It is a measure of how fast your delivery system moves.
@@ -66,6 +81,29 @@ The stopping point has its own subtleties:
 **Released to users** is the right stopping point if you use feature flags. A change is not "done" until a user can exercise it. But instrumenting this requires your feature-flag system to feed data back to your metrics pipeline. This is almost always worth doing — a team with a healthy deploy frequency but a habit of shipping code behind flags for six weeks before turning them on has a fake throughput metric.
 
 Pick your start, pick your stop, write them both down. When you change the definition later (and you will, as your tooling improves), treat it as a baseline reset.
+
+```mermaid
+sequenceDiagram
+    participant Dev
+    participant Repo as Git Repo
+    participant CI as CI/CD Pipeline
+    participant Prod as Production
+    participant Flag as Feature Flag System
+
+    Dev->>Repo: first commit
+    Note over Repo: possible lead-time start #1
+    Dev->>Repo: open pull request
+    Note over Repo: possible lead-time start #2
+    Repo->>Repo: merge to main
+    Note over Repo: possible lead-time start #3
+    Repo->>CI: trigger build and deploy
+    CI->>Prod: artifact deployed
+    Note over Prod: possible lead-time stop #1
+    Prod->>Flag: flag turned on for users
+    Note over Flag: possible lead-time stop #2
+```
+
+*Three plausible start points and two plausible stop points on the same clock — pick one pair and write it down.*
 
 ### Change failure rate: what is a failure?
 

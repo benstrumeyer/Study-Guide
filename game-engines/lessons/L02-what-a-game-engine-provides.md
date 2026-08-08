@@ -101,6 +101,25 @@ Input is deceptively simple at first glance: "read the keyboard, move the charac
 
 The engine's input subsystem abstracts all of this into an **action map**: you define logical actions ("Jump", "Attack", "MoveLeft") and bind them to physical inputs per platform. Your game code asks "is Jump pressed?" and never cares whether the player is on a keyboard, a DualSense, or an Xbox Elite controller.
 
+```json
+// Conceptual shape of an action map — the model Unity, Unreal, and Godot all converge on
+{
+  "name": "Gameplay",
+  "actions": [
+    {
+      "name": "Jump",
+      "type": "Button",
+      "bindings": ["<Keyboard>/space", "<Gamepad>/buttonSouth"]
+    },
+    {
+      "name": "Move",
+      "type": "Vector2",
+      "bindings": ["<Keyboard>/wasd", "<Gamepad>/leftStick"]
+    }
+  ]
+}
+```
+
 **Engine postures:**
 - **Unity** introduced a new **Input System** package to replace the legacy `Input` class. The new system supports action maps, multiple binding schemes, and runtime rebinding. The legacy system still works but is not recommended for new projects.
 - **Unreal Engine** uses an **Enhanced Input System** (default in Unreal 5) built around Input Action assets and Input Mapping Contexts. It supports priority-ordered contexts (so a UI context can block game input when a menu is open) and modifier chains.

@@ -44,6 +44,20 @@ This cache is powerful, but it lives in the client process. It does not help wit
 
 Why does this matter for caching? Because once queries are identified by a stable hash, you can send them over GET instead of POST. `/graphql?operationHash=abc123&variables=...` is a cacheable URL. A CDN can key on it. Edge caches can serve repeated requests with the same hash and variables without hitting your origin at all. Persisted queries restore edge caching — at the cost of requiring a deployment step to register queries ahead of time (or a round-trip negotiation on first use).
 
+An Automated Persisted Query (APQ) request carries the hash instead of the query text:
+
+```json
+{
+  "extensions": {
+    "persistedQuery": {
+      "version": 1,
+      "sha256Hash": "ecf4edb46db40b5132295c0291d62fb65d6759a9f70b26e17ea826d0d3f4e6b"
+    }
+  },
+  "variables": { "userId": "42" }
+}
+```
+
 Persisted queries also have a security benefit that we will return to: they allow you to run an allow-list, rejecting any query whose hash the server does not recognize.
 
 ### The error model: partial success and null propagation
@@ -89,6 +103,19 @@ No single mitigation eliminates the GraphQL DoS surface. The production answer i
 **Timeouts.** Set a wall-clock timeout on query execution. If a query takes longer than, say, five seconds to resolve, abort it. This is a blunt instrument — it catches everything that slips through the other defenses, but it also affects legitimate slow queries. Timeouts are a safety net, not a primary defense.
 
 **Disabling introspection in production.** GraphQL's introspection system lets any client ask the server for its full schema — every type, field, argument, and relationship. This is invaluable during development. In production it is a free schema map for an attacker: they can see the entire surface area of your API, identify expensive fields, find relationships to exploit for nesting attacks, and understand your data model without ever looking at your source code. Disabling introspection in production environments removes this reconnaissance capability. Teams that need schema access in production for legitimate tooling (schema-based clients, documentation generators) can expose introspection through a separately authenticated endpoint.
+
+```mermaid
+flowchart TD
+    A[Incoming GraphQL query] --> B{"Depth > limit? (e.g. 8)"}
+    B -->|Yes| R1[Reject before execution]
+    B -->|No| C{"Complexity score > budget?"}
+    C -->|Yes| R2[Reject before execution]
+    C -->|No| D{"Allow-listed query? (if enforced)"}
+    D -->|No, unknown hash| R3[Reject]
+    D -->|Yes, or not enforced| E["Execute<br/>(pagination caps + timeout apply)"]
+    E --> F[Return response]
+```
+*Each mitigation is a cheap check that runs before the next, more expensive one — depth and allow-listing reject at zero execution cost, timeouts are the last-resort net.*
 
 ### Tradeoff framing: flexibility vs. safety
 

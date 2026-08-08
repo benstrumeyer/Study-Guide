@@ -84,6 +84,18 @@ Different engines have different idioms for this pattern:
 
 **Unity ScriptableObjects** are assets that live in the project as serialized data files but are typed C# classes. You define the fields in code, then create instances in the editor. No JSON round-trip needed — the editor itself is the authoring tool, and the instances serialize to `.asset` files under source control. The advantage is that Unity's inspector gives you type safety, dropdowns for enums, and reference pickers for other assets. The disadvantage is that you need a programmer to add a new field before a designer can use it.
 
+```csharp
+// Unity — the schema lives in code, instances are authored as assets
+[CreateAssetMenu(fileName = "Enemy", menuName = "Data/Enemy")]
+public class EnemyDefinition : ScriptableObject
+{
+    public string id;
+    public int maxHp;
+    public float moveSpeed;
+    public int xpReward;
+}
+```
+
 **Godot Resources** do the same job. A `Resource`-derived script defines the schema; designers create instances in the editor and save them as `.tres` or `.res` files. Godot also lets you load JSON or other formats via `FileAccess` if you prefer a text-first pipeline.
 
 **Unreal Data Tables** let you define a struct in C++ or Blueprints, then fill rows in a spreadsheet-like editor (or import from CSV). Each row is a named record. This works well for large flat tables like item databases.

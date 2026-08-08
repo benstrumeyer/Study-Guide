@@ -279,6 +279,24 @@ func main() {
 6. The main goroutine's `for range results` drains the results channel and exits.
 7. `main` returns. The program exits cleanly with no goroutines in flight.
 
+```mermaid
+sequenceDiagram
+    participant Dispatcher
+    participant Workers
+    participant Closer
+    participant Main
+    Dispatcher->>Workers: send Job on jobs channel
+    Dispatcher->>Dispatcher: close(jobs)
+    Workers->>Workers: range jobs exits, call wg.Done()
+    Main->>Closer: launch go func with wg.Wait()
+    Workers->>Main: send Result on results channel
+    Closer->>Closer: wg.Wait() returns
+    Closer->>Main: close(results)
+    Main->>Main: range results exits cleanly
+```
+
+*The closer goroutine is what lets main keep draining results while workers finish, instead of deadlocking on wg.Wait() before results is ever read.*
+
 ### Why the closer goroutine is necessary
 
 This is the subtlest correctness point in the pattern. If the results channel's buffer fills before all workers finish, a worker trying to send on `results` will block. Meanwhile, if main is blocking on `wg.Wait()` rather than draining results, you have a deadlock. The closer goroutine breaks this potential cycle: main drains results continuously while workers run, and the closer handles the final signal.

@@ -52,6 +52,29 @@ A gate must clear a high bar: it must be reliable (low false-positive rate), fas
 
 What belongs in a gate? Static checks that are deterministic and fast: compilation, type-checking, basic linting for syntax errors, security scans for known patterns (secret detection, dependency vulnerabilities). These pass or fail on identical input identically, they run in seconds, and the only way to pass them is to fix the actual problem.
 
+```mermaid
+flowchart TD
+    A["Candidate gate"] --> B{"Deterministic?<br/>(same input, same result)"}
+    B -- No --> INFORM["Inform only:<br/>dashboard / review"]
+    B -- Yes --> C{"Fast?<br/>(adds only seconds)"}
+    C -- No --> INFORM
+    C -- Yes --> D{"Ungameable?<br/>(easiest pass = fix the problem)"}
+    D -- No --> INFORM
+    D -- Yes --> BLOCK["Block: pipeline gate"]
+```
+
+*A gate earns blocking authority only if it clears all three bars — otherwise it degrades to an informing signal.*
+
+```json
+{
+  "gate": "type-check",
+  "blocking": true,
+  "reliability": "deterministic",
+  "medianDurationSeconds": 40,
+  "easiestPathToGreen": "fix the type error"
+}
+```
+
 What does not belong in a gate? Coverage thresholds, complexity ceilings, duplication percentages. These are useful signals but they are neither reliable enough nor ungameable enough to deserve blocking authority. Coverage can be gamed trivially with assertion-free tests. Complexity thresholds incentivize artificial decomposition rather than genuine clarity. These signals belong on a dashboard, visible in the review, informing conversation — not silently rejecting PRs.
 
 When you add a gate, you must be able to answer: what risk does this gate catch that wouldn't be caught otherwise? How often is it expected to fire legitimately versus fire as a false alarm? What is the easiest way to pass this gate, and is that the behavior we want? If the easiest path to green is to game the signal rather than improve the code, the gate should not exist.

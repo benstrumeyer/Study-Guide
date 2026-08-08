@@ -28,6 +28,20 @@ Manual review — everything rungs 1 through 6 trained — has a hard ceiling on
 
 The core design move is to take every defect family a human reviewer was trained to catch and ask: is there a deterministic, automatable check for this? If yes, it becomes a gate, and it runs on every single diff without exception or fatigue. If no — if catching it genuinely requires understanding intent, context, or business logic — it stays a human review responsibility, and you make sure the human reviewer's attention is pointed at exactly that residual set rather than diffused across everything. This is not "add more CI steps." It's a deliberate audit: rung 2's unread-logic risk gets a static analysis / linter rule tuned to the insecure-pattern families from rung 5; rung 4's hallucinated-or-malicious-dependency risk gets a supply-chain scanner gating the lockfile before merge, not after; rung 5's insecure patterns get SAST rules keyed to those exact patterns; rung 6's tautological tests get a coverage-and-mutation gate that fails when tests pass against deliberately broken code. Secret scanning and strict type checking round it out — the model's habit of inlining a credential or hallucinating an API surface becomes a build failure instead of a production incident.
 
+```mermaid
+flowchart TD
+    A["Diff opened"] --> B["Lint / SAST<br/>(insecure patterns, rung 5)"]
+    B --> C["Dependency + secret scan<br/>(hallucinations, rung 4)"]
+    C --> D["Type check / build<br/>(hallucinated APIs)"]
+    D --> E["Coverage + mutation gate<br/>(tautological tests, rung 6)"]
+    E --> F{"All gates green?"}
+    F -->|"yes"| G["Human review<br/>(judgment calls only)"]
+    F -->|"no"| H["Blocked — fix and resubmit"]
+    G --> I["Merge"]
+```
+
+*Every machine-checkable defect family gets a gate; only what a rule genuinely can't decide reaches the human reviewer.*
+
 ### Signal-to-noise is the whole game
 
 A guardrail that fires constantly on things that don't matter trains engineers to click through it without reading it — and the day it fires on something real, it gets clicked through too. This is worse than having no gate at all, because it launders unreviewed risk under the appearance of a process that supposedly caught it. Calibrating a gate is not a one-time setup task; it is ongoing tuning of thresholds, rule sets, and severity levels so that a failing gate reliably means something is actually wrong. A noisy linter rule that flags fifty false positives a week for one real catch will get suppressed at the repo level within a month — and then it catches nothing, including the one time it would have mattered.

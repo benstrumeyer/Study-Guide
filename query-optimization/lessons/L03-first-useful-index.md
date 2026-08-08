@@ -24,6 +24,14 @@ This lesson walks you through the first full cycle: look at a query, identify th
 
 Picture a B-tree, which is the default index type in every major relational engine. It is a balanced tree of sorted keys. Each leaf node holds a copy of the indexed column's value together with a row identifier — typically a physical location (page number + offset) or a primary key, depending on the engine. To find all rows where `status = 'active'`, the engine walks the tree from the root to the leaf level, lands on the first matching key, and then follows the leaves in order until the keys stop matching. For an equality predicate on a selective column, this might touch only a handful of pages no matter how large the table is. Compare that to the sequential scan, which touches every page.
 
+```text
+-- Conceptual leaf entries for an index on users(email), sorted left-to-right
+("alice@example.com", rowid=482)
+("bob@example.com",   rowid=17)
+("carol@example.com", rowid=930)
+```
+Each entry pairs the indexed value with a pointer back to the row — the sort order is what makes a range walk possible.
+
 For a range predicate — `created_at BETWEEN '2025-01-01' AND '2025-03-31'` — the tree walk finds the start of the range, and then the engine follows the leaf chain forward until it exits the range. Still fast, still bounded, still far fewer pages than a full scan.
 
 For a sort — `ORDER BY last_name` — if an index on `last_name` already exists, the engine can read its leaves in order and skip the explicit sort step entirely. This is not free (it still reads the index), but it avoids a potentially expensive in-memory or on-disk sort of the entire result set.

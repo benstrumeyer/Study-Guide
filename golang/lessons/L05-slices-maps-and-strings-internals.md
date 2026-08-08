@@ -54,6 +54,17 @@ t := s[1:3]  // [20, 30]
 
 `t` gets a new header: `Data` points to `20`, `Len = 2`, `Cap = 4` (four elements remain from `20` to end of the original array). No data was copied. Both `s` and `t` share the same backing array.
 
+```mermaid
+flowchart LR
+    subgraph Array["Backing array (heap)"]
+        E0["10"] --- E1["20"] --- E2["30"] --- E3["40"] --- E4["50"]
+    end
+    S["s header<br/>Data, Len=5, Cap=5"] --> E0
+    T["t header<br/>Data, Len=2, Cap=4"] --> E1
+```
+
+*`s` and `t` are separate header values, but both point into the same five-element array — a write through one is visible through the other.*
+
 ### append and growth
 
 `append` extends a slice by adding elements after `Len`. If `Len < Cap`, it writes into the existing backing array and returns a new header with `Len` incremented. **The old slice header's backing array has been mutated.** This is the aliasing trap.

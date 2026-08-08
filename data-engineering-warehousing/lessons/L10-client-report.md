@@ -140,6 +140,16 @@ A client report schema is a public API. Apply the same versioning discipline:
 3. **Cut over**: after validation, stop delivering v1 and switch to v2 only.
 4. **Maintain v1 for 4 weeks post-cutover**: in case the client finds issues after the fact.
 
+```mermaid
+stateDiagram-v2
+    [*] --> v1_only : current definition ships
+    v1_only --> parallel_run : breaking change announced,<br/>4 weeks notice given
+    parallel_run --> v2_only : client validates v2,<br/>cutover approved
+    v2_only --> v1_retired : 4 weeks post-cutover
+    v1_retired --> [*]
+```
+*The report version is in exactly one of these states at any time — the parallel run is the only state where two versions ship simultaneously.*
+
 In dbt, this means maintaining two versions of the mart model during the parallel period:
 ```
 models/marts/rpt_panel_delivery_v1.sql  -- the old definition

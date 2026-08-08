@@ -44,6 +44,28 @@ Design tools offer a dedicated inspection view — sometimes called "inspect mod
 
 The key habit: never type a value from memory or visual estimate. Click the element, read the panel, copy the value.
 
+What you write down from that panel looks like this — a plain readout, not a screenshot:
+
+```json
+{
+  "element": "Primary action button",
+  "fill": { "value": "#2563EB", "style": "color/action/primary" },
+  "padding": { "top": 12, "right": 20, "bottom": 12, "left": 20, "variable": "space/3, space/5" },
+  "typography": {
+    "family": "Inter",
+    "size": 14,
+    "weight": 600,
+    "lineHeight": 20,
+    "letterSpacing": 0,
+    "style": "text/label/md"
+  },
+  "cornerRadius": 6,
+  "effects": []
+}
+```
+
+Notice which fields carry a name (`style`, `variable`) and which are just numbers with no binding — that split is exactly the "named = system, unnamed = verify" distinction the next section makes explicit.
+
 ### Where the system lives versus where ad hoc values hide
 
 Here is the core diagnostic question for every value you extract: is this number attached to a named entity in the design system, or did someone type it directly?

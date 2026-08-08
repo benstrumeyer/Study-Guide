@@ -68,13 +68,47 @@ These are the bugs that appear over and over, in every language, in every codeba
 
 **Off-by-one.** A loop that should process elements 0 through N-1 uses `<= N`. A slice that should exclude the last element uses the wrong endpoint. A "last N days" query uses `>` instead of `>=`. Off-by-one errors are almost always invisible at the point where they are written — the author's mental model said "up to and including" and the code said "up to but not including" and both felt the same in the moment. Reading slowly, out loud if necessary, is often the only way to catch them.
 
+```javascript
+// "last 7 days" but excludes anything exactly 7 days old
+const recent = orders.filter(o => o.daysAgo < 7); // should be <= 7
+```
+
 **Swallowed error.** The function returns an error. The caller ignores it, or logs it and continues as if it succeeded, or catches it in a broad exception handler that also catches things that are not errors. Swallowed errors cause a special class of bugs: the failure happened silently, the system continued in a degraded state, and the symptom appears far downstream in a way that is very hard to trace back to the original cause.
+
+```javascript
+try {
+  await chargeCard(order);
+} catch (err) {
+  console.log(err); // swallowed: caller believes the payment succeeded
+}
+```
 
 **Resource opened but not closed on failure.** A file is opened, then some processing happens, then the file is closed. But if the processing throws an exception, the close never runs. The file descriptor leaks. This pattern is so common that most modern languages have a structured answer for it (Python's `with`, Go's `defer`, Java's try-with-resources, Rust's `Drop`) — but the pattern still appears in code that doesn't use those constructs, and even in code that does use them incorrectly.
 
+```python
+f = open(path)
+data = process(f)  # if process() raises, f.close() never runs
+f.close()
+```
+
 **Inverted condition.** The guard that was supposed to let valid requests through is written backwards and lets invalid requests through. The error check that was supposed to catch failures succeeds on failures and fails on successes. These are often the hardest bugs to spot because the surrounding code looks completely normal — the condition is inverted, not missing.
 
+```javascript
+// Inverted: banned users pass the guard, everyone else is rejected
+if (user.isBanned) {
+  return next();
+}
+return reject();
+```
+
 **Missing await.** In async codebases, forgetting an `await` (or its equivalent in whatever async model the language uses) means the code proceeds with a promise or future rather than the resolved value. The function may appear to succeed while actually doing nothing useful, or it may crash in a way that looks unrelated to the missing await. This one is worth scanning for explicitly in every async diff you review.
+
+```javascript
+async function handleCheckout(order) {
+  chargePayment(order); // missing await: resolves later, order confirms first
+  return sendConfirmation(order);
+}
+```
 
 None of these defects require architectural knowledge to spot. They require slow, careful reading and the habit of asking "what does this actually do?" rather than "what does this look like it does?"
 

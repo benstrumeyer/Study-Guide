@@ -247,10 +247,47 @@ Service A calls Service B synchronously, which calls Service C synchronously, wh
 
 *Fix:* Use asynchronous communication (message queues, events) wherever strict real-time consistency is not required. Reserve synchronous calls for truly synchronous semantics — queries where the answer must be current.
 
+```mermaid
+sequenceDiagram
+    participant A as Service A
+    participant B as Service B
+    participant C as Service C
+    participant D as Service D
+
+    A->>B: request
+    B->>C: request
+    C->>D: request
+    D--xC: timeout
+    C--xB: failure
+    B--xA: failure
+    Note over A: A is now unavailable too,<br/>even though its own code never failed
+```
+
+*A synchronous chain multiplies availability: three 99.9% dependencies leave A at roughly 99.7%.*
+
 **4. No timeouts, no circuit breakers.**
 Service A calls Service B with no timeout configured. Service B gets slow (a slow query, a GC pause, a network hiccup). Service A threads pile up waiting. Service A's connection pool exhausts. Service A starts returning 503 to all its callers. A slowdown in B has become a failure in A.
 
 *Fix:* Every outbound network call has a configured timeout (measured in milliseconds, not seconds for synchronous paths). Circuit breakers prevent cascading: after N failures, the breaker opens and calls fail-fast for a configured interval, allowing the downstream to recover.
+
+```typescript
+class CircuitBreaker {
+  private failures = 0;
+  private state: "closed" | "open" = "closed";
+
+  async call<T>(fn: () => Promise<T>): Promise<T> {
+    if (this.state === "open") throw new Error("circuit open, failing fast");
+    try {
+      const result = await fn();
+      this.failures = 0;
+      return result;
+    } catch (err) {
+      if (++this.failures >= 5) this.state = "open";
+      throw err;
+    }
+  }
+}
+```
 
 **5. Services too small (nano-services).**
 You extract a service for every database table, every function, every tiny capability. Deploying a change requires coordinating twenty services. Debugging a request requires reading logs from fourteen of them. The operational tax has swallowed the team alive.

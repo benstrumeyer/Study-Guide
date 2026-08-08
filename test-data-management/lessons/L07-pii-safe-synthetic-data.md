@@ -73,6 +73,18 @@ This is the artifact that actually matters most — a pipeline without an up-to-
 - Needed in a UI for support/debugging but full value isn't → **mask at display time**, keep full pseudonymized value in storage.
 - Needed to preserve the *aggregate* distribution of a column exactly, but not any individual's specific value → **shuffle/permute** the column's real values across rows (swap `salary` between row 4 and row 900) — the column-level statistics (mean, histogram) are untouched, but no row keeps its true value, which defeats simple row-level re-identification without the generalization loss of bucketing.
 
+```mermaid
+flowchart TD
+    Q1{"Needs to stay joinable<br/>across tables?"}
+    Q1 -->|Yes| A1["Pseudonymize<br/>(deterministic token map)"]
+    Q1 -->|No| Q2{"Is the exact value ever<br/>needed downstream?"}
+    Q2 -->|No| A2["Anonymize<br/>(drop or one-way hash)"]
+    Q2 -->|"Only at low precision"| A3["Generalize<br/>(bucket, truncate, round)"]
+    Q2 -->|"Only for display"| A4["Mask at display time"]
+    Q2 -->|"Only in aggregate"| A5["Shuffle/permute across rows"]
+```
+*Per-column technique choice — a global "hash everything" default skips this decision and breaks downstream validation.*
+
 A quick lookup table for the data types that show up in almost every schema:
 
 | Data type | Typical technique | Why |

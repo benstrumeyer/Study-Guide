@@ -90,6 +90,21 @@ There are two attributes that escape this trap:
 
 **`defer`**: The script is fetched in parallel with parsing. Execution is deferred until the HTML has been fully parsed, and multiple `defer` scripts execute in document order before the `DOMContentLoaded` event. Use `defer` for application scripts that need the DOM to be complete but should not block parsing.
 
+```html
+<script src="/js/analytics.js" async></script>
+<script src="/js/app.js" defer></script>
+```
+
+```mermaid
+flowchart TD
+    A["Parser reaches a script tag"] --> B{"async attribute?"}
+    B -- Yes --> C["Fetch in parallel, execute as soon as it arrives"]
+    B -- No --> D{"defer attribute?"}
+    D -- Yes --> E["Fetch in parallel, execute after parsing completes, in order"]
+    D -- No --> F["Parser stops, fetches and executes synchronously, then resumes"]
+```
+*Only `async` and `defer` let the parser keep moving while the script downloads; the default halts everything.*
+
 The practical rule: every `<script>` in the `<head>` that does not need to run before DOM construction should carry `defer`. Scripts at the bottom of `<body>` behave roughly like `defer` in practice, but `defer` in `<head>` is cleaner and also allows the preload scanner to discover them early.
 
 ---

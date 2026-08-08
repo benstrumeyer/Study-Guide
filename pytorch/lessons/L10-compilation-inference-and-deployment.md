@@ -39,6 +39,19 @@ A *graph break* happens when Dynamo encounters Python it cannot trace into the g
 
 Graph breaks are not fatal, but they limit how much Inductor can optimize. Every break is a boundary that prevents cross-boundary kernel fusion. A model with many breaks may see little or no speedup because the GPU is repeatedly starved by Python round-trips between segments.
 
+```mermaid
+flowchart TD
+    Py["Python function call"] --> Dyn["TorchDynamo traces bytecode"]
+    Dyn --> Break{"Untraceable Python encountered?"}
+    Break -->|Yes| Fallback["Compile the graph so far,<br/>fall back to Python,<br/>resume tracing after"]
+    Break -->|No| AOT["AOTAutograd traces<br/>forward + backward jointly"]
+    Fallback --> AOT
+    AOT --> Ind["TorchInductor generates<br/>fused Triton/C++ kernels"]
+    Ind --> Cache["Compiled kernel cached<br/>and reused while guards hold"]
+```
+
+*Every graph break is a fusion boundary — the more of them, the closer `torch.compile`'s output looks like eager mode.*
+
 You diagnose breaks with:
 
 ```python

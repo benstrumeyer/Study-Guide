@@ -57,6 +57,18 @@ If a team closes tickets faster by shipping bugs that generate incidents, the on
 
 Note what guardrails are not: they are not penalties. They are not additional targets that must also be hit. They are detectors. If the guardrail is healthy, the primary metric is working. If the guardrail degrades, the conversation shifts from "how do we hit the number?" to "what happened to the relationship between this metric and the goal it's supposed to represent?"
 
+A registered pair is small enough to live right next to wherever the primary metric is published:
+
+```json
+{
+  "primaryMetric": "deploymentFrequency",
+  "guardrailMetric": "changeFailureRate",
+  "altitude": "team",
+  "gates": false,
+  "informs": ["sprint-retro", "quarterly-review"]
+}
+```
+
 ### Altitude: where the metric lives matters as much as what it measures
 
 Even a well-designed metric pair becomes harmful at the wrong altitude. Altitude here means: how directly does the metric tie to a reward or punishment, and for whom?

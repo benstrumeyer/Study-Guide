@@ -69,6 +69,13 @@ Complex reasoning → Opus / o3
 
 **Prompt caching**: For features with a large, repeated system prompt (a long tool definition, a static context), enable prompt caching. The API charges a fraction of normal input token price for the cached portion (Anthropic: 10%; OpenAI: 50%). For a 10K-token system prompt repeated on every call, this can cut per-call cost by 60–80%.
 
+Verify hits from the response's usage fields rather than assuming caching is working — a zero `cache_read_input_tokens` across repeated calls means something upstream (a timestamp, a non-deterministic key order) is invalidating the cache:
+
+```python
+print(response.usage.cache_creation_input_tokens)  # tokens written this call (~1.25x cost)
+print(response.usage.cache_read_input_tokens)       # tokens served from cache (~0.1x cost)
+```
+
 **Semantic caching**: Cache responses for semantically similar queries. If two users ask "What are your pricing plans?" in slightly different wording, return the cached response to the second query. Tools like GPTCache or custom similarity-search-over-cache implement this. Effective for high-traffic, narrow-domain assistants. Not appropriate for personalized or real-time-data responses.
 
 **Cost budgets and alerts**: Set hard caps on spend per user, per session, and per day. Alert when approaching thresholds. Hard-stop when caps are hit (return a graceful error, not a silent failure).

@@ -70,6 +70,20 @@ Right-sizing is a judgment about the threat picture of the change. The questions
 
 If the answer to all of those is no — if the change is internal refactoring, a dependency version bump with no API changes, a UI copy edit, a documentation update, a configuration change to an existing well-understood variable — then the review is a shrug. You note that you thought about it and found nothing, and you move on. The 30-minute ritual is reserved for changes that actually move the threat picture.
 
+```mermaid
+flowchart TD
+    A["Change about to ship"] --> B{"New external input?"}
+    B -- Yes --> F["Full 30-minute review"]
+    B -- No --> C{"Touches auth or authz?"}
+    C -- Yes --> F
+    C -- No --> D{"New data store or integration?"}
+    D -- Yes --> F
+    D -- No --> E{"Crosses a trust boundary in a new way?"}
+    E -- Yes --> F
+    E -- No --> G["Explicit shrug:<br/>note it, move on"]
+```
+*Right-sizing is a small decision procedure, not a gut call — four questions decide whether the full review runs.*
+
 ### The discipline of what NOT to do
 
 The failure modes of a lightweight review are not that it misses things — it will always miss things, and that is acceptable. The failure modes are that it stops being lightweight.

@@ -34,6 +34,15 @@ The compiled scripts, compiled assets, engine runtime, and any third-party libra
 **Stage 4: Code signing and notarization**
 Most platforms require your build to be cryptographically signed by a developer certificate. On macOS you need both signing and Apple's notarization process. On iOS you need a provisioning profile tied to your Apple Developer account. On Android you need a keystore file. On consoles, the platform holder's SDK handles this. Forgetting any of these steps produces a build that the platform refuses to run.
 
+```mermaid
+flowchart TD
+    A[Asset compilation] --> B[Script compilation]
+    B --> C[Linking and packaging]
+    C --> D["Code signing<br/>(and notarization)"]
+    D --> E[Platform-ready build]
+```
+*The four stages every engine's build pipeline runs through before you get a runnable artifact.*
+
 ### Export Templates: The Engine's Platform Runtimes
 
 Engines don't bundle every platform's runtime into the editor. Instead they distribute *export templates* (Godot's term) or platform-specific build modules that you install separately. This keeps the editor lean. The practical consequence: before you can build for a new platform, you have to download and install the right module, which can be several gigabytes.
@@ -154,6 +163,19 @@ Before building, run a build report (in Unity: the Build Report Tool or the Edit
 
 **Step 4: Configure export presets**
 Create a separate export preset (Unity: Build Settings with target platform selected; Godot: Project > Export, add a preset per platform; Unreal: platforms configured in Project Settings and the "Platforms" tab in Packaging settings) for each target platform. Set:
+
+```ini
+; Godot export_presets.cfg — one preset per platform
+[preset.0]
+name="Web"
+platform="Web"
+export_filter="all_resources"
+export_path="build/web/index.html"
+
+[preset.0.options]
+vram_texture_compression/for_desktop=true
+vram_texture_compression/for_mobile=false
+```
 - Architecture (x64 for desktop, arm64 for modern mobile, WASM for web)
 - Compression method (LZ4 for fast loading; LZMA for smaller size)
 - Scripting backend (Unity: IL2CPP for iOS/Android; Mono for desktop debug builds; Godot C#: choose .NET runtime type)

@@ -116,6 +116,19 @@ Frame N+K (when remote input for frame N finally arrives):
 
 The player sees **no stall**. The game never waits. In the best case (prediction was correct), there's zero visible artifact. In the worst case (prediction was wrong), you see a brief "rollback flicker" — a frame or two of visual snapping — but the game immediately returns to correct state. For a fighting game, where both players are often holding the same button for multiple frames, predictions are correct the vast majority of the time. The experience feels like local play.
 
+```mermaid
+sequenceDiagram
+    participant A as Peer A
+    participant B as Peer B
+    A->>A: simulate frame N with own input + predicted B input
+    A->>B: send own input for frame N
+    B->>A: send own input for frame N, arrives late
+    Note over A: real B input for frame N contradicts the prediction
+    A->>A: rollback to frame N-1
+    A->>A: re-simulate frames N..N+K with the real input
+```
+*Peer A never stalls waiting for B — it predicts, then quietly rewrites its own recent history the moment the real input disagrees.*
+
 #### State Save and Restore
 
 Rollback requires the ability to **save and restore complete simulation state** at arbitrary frames. This is not cheap. You must snapshot everything in your simulation: entity positions, velocities, health values, attack timers, RNG state, physics state, AI state — everything. You keep a circular buffer of these snapshots, typically for as many frames as your maximum rollback window (often 8–10 frames for a fighting game).

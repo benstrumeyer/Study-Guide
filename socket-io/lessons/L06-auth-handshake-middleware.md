@@ -144,6 +144,19 @@ The server emits a `"token:expired"` event to the client before the token actual
 
 Strategy A is the simplest and most correct from a security standpoint. Strategy B works well when combined with A (clean reconnect uses fresh token automatically). Strategy C is used when disconnect cost is high and must be justified by that cost.
 
+```mermaid
+stateDiagram-v2
+    [*] --> HandshakePending
+    HandshakePending --> Rejected: middleware calls next with error
+    HandshakePending --> Connected: middleware calls next with no error
+    Connected --> TokenExpiringSoon: server schedules expiry timer
+    TokenExpiringSoon --> Disconnected: timer fires, server disconnects socket
+    Connected --> Disconnected: client or network drop
+    Disconnected --> HandshakePending: client reconnects with fresh token
+    Rejected --> [*]
+```
+*A socket is in exactly one of these states at a time — the middleware gate only runs on the transition into HandshakePending, never again for the life of the connection.*
+
 ---
 
 ## The Workflow (copy this)

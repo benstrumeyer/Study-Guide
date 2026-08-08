@@ -41,6 +41,20 @@ Translating that into decisions:
 - **Massive ephemeral-cert volume** (every pod, every sidecar) → self-hosted private CA with `cert-manager` + `step-ca`/Vault, because the cost and rate-limit model of hitting a public or even managed endpoint thousands of times a day doesn't fit; you want issuance latency measured in milliseconds, on your own network, with no external dependency in your pod-startup critical path.
 - **Small team, no dedicated security/platform engineering** → do **not** self-host a CA. An unowned CA is a liability, not an asset — the root key becomes the org's biggest unmanaged risk. Use a public CA for everything that can take one, and a managed PKI vendor for the rest. Self-hosting is a decision you earn by having someone whose job it is to own it, not a default.
 
+```mermaid
+flowchart TD
+    Start{"What is being certified?"}
+    Start -->|"Public-facing web traffic"| Public["Public CA plus ACME"]
+    Start -->|"Internal service-to-service identity"| Reg{"Regulated, needs audited CP/CPS?"}
+    Reg -->|Yes| Managed["Managed private PKI"]
+    Reg -->|No| Vol{"Thousands of ephemeral certs per day?"}
+    Vol -->|Yes| SelfHosted["Self-hosted private CA"]
+    Vol -->|No| Team{"Dedicated security/platform team owns it?"}
+    Team -->|Yes| SelfHosted
+    Team -->|No| Managed
+```
+*The same three build-vs-buy tiers from the criteria table, walked as the decision a team actually makes per certificate use case.*
+
 The cost of self-hosting is never really the software (`step-ca` is free and good). It's the surrounding governance: writing and maintaining a CP/CPS, procuring and rotating HSMs, running key ceremonies with witnesses, and — the part this lesson is really about — owning incident response for the CA itself, forever, as long as anything trusts it.
 
 ### Incident response: "production cert expired unexpectedly"

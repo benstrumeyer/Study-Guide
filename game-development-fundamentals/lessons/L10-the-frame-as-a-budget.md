@@ -46,6 +46,23 @@ This is the most common "jittery at high frame rate" bug, and it's the one you'r
 
 Many developers, having learned that variable timestep is unreliable, switch to a fixed simulation step. They run the game logic at exactly 60 ticks per second regardless of render rate. This is correct and good — but then they render the *last committed simulation state* directly. On a 60 Hz monitor it's invisible because simulation and render are in lockstep. On a 144 Hz monitor the render runs 2.4 times per sim tick. Between two sim ticks the position is frozen; at the tick boundary it jumps. The eye perceives this as jitter even though the total motion is correct. The higher the render rate relative to the sim tick rate, the more visible the stutter.
 
+```mermaid
+sequenceDiagram
+    participant Sim as Simulation (60 Hz)
+    participant Ren as Renderer (144 Hz)
+    Sim->>Sim: tick N, commit state
+    Ren->>Sim: sample previous/current, alpha=0.15
+    Ren->>Ren: draw interpolated position
+    Ren->>Sim: sample previous/current, alpha=0.44
+    Ren->>Ren: draw interpolated position
+    Ren->>Sim: sample previous/current, alpha=0.73
+    Ren->>Ren: draw interpolated position
+    Sim->>Sim: tick N+1, commit state
+    Ren->>Sim: sample previous/current, alpha=0.02
+    Ren->>Ren: draw interpolated position
+```
+*A 60 Hz sim tick lands every 16.7 ms; the 144 Hz renderer samples the gap between the last two committed states roughly 2.4 times per tick, which is why alpha exists.*
+
 ### The canonical solution: the accumulator with interpolation
 
 Glenn Fiedler's 2004 essay "Fix Your Timestep!" formalized the solution that every serious engine now uses in some form. The loop becomes:

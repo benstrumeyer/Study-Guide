@@ -41,6 +41,21 @@ As of the May 2026 CrUX release, approximately 55.9% of tracked origins pass all
 
 CrUX has a coverage requirement: a URL or origin must have enough traffic to appear in the dataset. Low-traffic pages, pages behind authentication, and newly launched routes may have no CrUX data at all. For those, lab is not a fallback — it is the only instrument you have, and you should say so clearly to stakeholders.
 
+```mermaid
+flowchart TD
+    A["PR opened"] --> B["LHCI lab gate runs<br/>on sampled URLs"]
+    B -->|"Gate fails"| C["Fix or file<br/>exception request"]
+    C --> B
+    B -->|"Gate passes"| D["Merge and deploy"]
+    D --> E["CrUX field data accumulates<br/>over rolling 28-day window"]
+    E --> F["Quarterly review: compare<br/>field delta to lab delta"]
+    F -->|"Field didn't move"| G["Re-examine throttling calibration<br/>and sample URL representativeness"]
+    G --> B
+    F -->|"Field improved"| H["Confirm thresholds still<br/>reflect real baseline"]
+    H --> B
+```
+*The closed loop: lab gates block regressions before merge; field data confirms whether the gates actually protect users.*
+
 ### The Lighthouse v12 scoring landscape
 
 Lighthouse 12 (released April 2024, now shipping in PageSpeed Insights and LHCI 0.15.x) made two structural changes worth internalizing:

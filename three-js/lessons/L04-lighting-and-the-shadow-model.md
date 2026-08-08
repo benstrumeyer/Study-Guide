@@ -48,6 +48,22 @@ where `N` is the surface normal and `L` is the direction toward the light. Surfa
 2. **Main render pass**: The fragment shader for each lit material samples the shadow map. It converts the current fragment's world position into the light's clip space, reads the stored depth at that UV coordinate, and compares. If the fragment is farther from the light than the stored depth (plus a small bias), it is shadowed.
 3. **PCF filtering** (Percentage-Closer Filtering): By default Three.js samples the shadow map multiple times at neighboring texels and averages the binary shadow test, producing soft shadow edges without a full penumbra calculation. The renderer's `shadowMap.type` property controls this (`PCFSoftShadowMap` is the quality-friendly default; `BasicShadowMap` is hard-edged; `VSMShadowMap` is variance-based).
 
+```mermaid
+sequenceDiagram
+    participant CPU as Renderer
+    participant SC as Shadow Camera
+    participant SM as Shadow Map depth texture
+    participant Frag as Fragment Shader
+
+    CPU->>SC: set camera to light's point of view
+    SC->>SM: render castShadow meshes, write depth
+    CPU->>Frag: begin main render pass
+    Frag->>SM: sample depth at this fragment's light-space UV
+    SM-->>Frag: return stored depth value
+    Frag->>Frag: compare fragment depth vs stored depth plus bias
+```
+*Two render passes per shadow-casting light: one to record depth from the light, one to compare against it.*
+
 ### Shadow camera frustum and why it must be tight
 
 The shadow camera does not see the whole world — it only sees what fits inside its frustum. For a `DirectionalLight`:

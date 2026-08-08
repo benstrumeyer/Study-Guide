@@ -97,6 +97,18 @@ Write a plain-English description of the current org situation. How many teams t
 
 Given the org pressure in step 1, make the call. If the org pressure is absent or insufficient to justify the operational tax, recommend the modular monolith and stop. The remaining steps only apply if you are recommending adoption.
 
+```mermaid
+flowchart TD
+    A["Named, persistent org pressure present?"] -->|No| B["Recommend modular monolith<br/>stop here"]
+    A -->|Yes| C{"Which pressure?"}
+    C -->|"Teams blocked on each other's releases"| D["Adopt: cut along the blocking seam"]
+    C -->|"Incompatible release cadences or<br/>compliance boundaries"| D
+    C -->|"Stack merger from acquisition"| D
+    C -->|"Build/test time is a velocity ceiling<br/>after monolith optimizations exhausted"| D
+    D --> E["Choose composition model and seams, Step 3"]
+```
+*The recommendation branches on one question — is there a named, persistent pressure — before any composition model gets discussed.*
+
 **Step 3: If adopting — choose the composition model and seams, with reasons.**
 
 Name the composition model (runtime Module Federation, build-time packages, route-split SPA, iframe, edge/server composition, or a hybrid) and explain why that model fits this org's integration seam, tech stack, team structure, and deployment infrastructure. Name the seams: which business domains are independently deployable, which team owns each, and why that cut follows team-ownership lines rather than technical layer lines. Name the seams you explicitly chose not to cut, and why.

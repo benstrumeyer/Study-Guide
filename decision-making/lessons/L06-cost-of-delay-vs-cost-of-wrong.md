@@ -58,6 +58,16 @@ The two pure cases:
 
 Most real situations are neither pure. They require you to set a decide-by date — a hard deadline after which you will decide with whatever information you have — and to identify specifically which pieces of information are worth pursuing before that date.
 
+```mermaid
+flowchart TD
+    A["Cost of delay per unit time<br/>vs. cost of being wrong × (1 - reversibility)"] --> B{"Which dominates?"}
+    B -->|"Delay cost dominates,<br/>call is reversible"| C["Decide now,<br/>accept the error rate,<br/>correct in flight"]
+    B -->|"Cost of wrong dominates,<br/>call is irreversible"| D{"Would the pending info,<br/>if surprising, change the choice?"}
+    D -->|"Yes"| E["Wait, but set<br/>a decide-by date"]
+    D -->|"No"| F["Decide now —<br/>more gathering is procrastination"]
+```
+*The urgency ratio sets the pace; the value-of-information question keeps "wait" honest.*
+
 ### Why we systematically under-price delay
 
 Human psychology makes this ratio easy to get wrong in one consistent direction: we over-weight the cost of being wrong and under-weight the cost of delay.

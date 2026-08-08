@@ -53,6 +53,17 @@ Each step moves you one level deeper in the tree and eliminates one subtree enti
 
 Insert also walks a root-to-leaf path — comparing at each node to decide left or right — and attaches the new node at the appropriate null. No shifting. The work is proportional to the height of the tree, O(log n) when balanced.
 
+```mermaid
+flowchart TD
+    N50((50)) --> N30((30))
+    N50 --> N70((70))
+    N30 --> N20((20))
+    N30 --> N40((40))
+    N70 --> N60((60))
+    N70 --> N80((80))
+```
+*Searching for 60: start at 50, go right (discard the left subtree), land on 70, go left, found — two comparisons instead of scanning six nodes.*
+
 Delete is more involved (particularly for nodes with two children, which require finding the in-order successor) but still traces a root-to-leaf path, so it too is O(log n) on a balanced tree.
 
 ### Balance: the whole game
@@ -104,6 +115,15 @@ The clearest indicators that you need a tree:
 **Ordered iteration.** "Print all users sorted by last name" — a hash map cannot do this without first extracting all keys and sorting them, which costs O(n log n) at query time. A tree maintains sorted order structurally, so iteration is O(n) (in-order traversal) and the sorting cost was amortized into every insert.
 
 **Range queries.** "Find all transactions between date X and date Y" — a hash map must scan every key, O(n). A balanced tree (or B-tree index) finds the start in O(log n) and reads forward.
+
+```python
+import bisect
+sorted_ids = [12, 47, 88, 103, 156, 200]
+lo = bisect.bisect_left(sorted_ids, 50)    # first index >= 50
+hi = bisect.bisect_right(sorted_ids, 150)  # first index > 150
+sorted_ids[lo:hi]  # -> [88, 103, 156], an O(log n) range query
+```
+*A sorted structure answers "everything between X and Y" in O(log n) plus the size of the result; a hash map would have to scan every key.*
 
 **Min and max.** "What is the smallest/largest key currently stored?" — a hash map must scan all keys, O(n). A BST's minimum is the leftmost node, reachable in O(log n) by following left children from the root. Many tree-backed structures cache the min and max, making this O(1).
 

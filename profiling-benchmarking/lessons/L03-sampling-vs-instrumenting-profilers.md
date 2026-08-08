@@ -26,6 +26,17 @@ A sampling profiler works by installing a timer interrupt. At regular intervals 
 
 A call stack at any instant is a list of function frames from the outermost (the entry point) down to the innermost (the currently executing function). If you capture that list repeatedly, functions that appear often are, by definition, the ones that were on the stack most of the time. Time on the stack is a proxy for consuming CPU. Functions that appear rarely either run rarely, run very quickly between two interrupts, or both.
 
+```text
+Sample #4821 @ t=0.482s
+  main
+    handleRequest
+      loadUserProfile
+        fetchFromDatabase
+          executeQuery      <- currently executing
+```
+
+*A single sample recorded by a sampling profiler: one snapshot of the call stack at one interrupt.*
+
 The fundamental model is: **fraction of samples in which a function appears ≈ fraction of CPU time that function consumed.** This is not exact — it is statistical. The more samples you collect, the tighter the estimate. Doubling the sample count halves the noise on the attribution, roughly speaking.
 
 **Why this is cheap.** The cost per sample is proportional to the current stack depth, not to the number of functions in the program. A 10,000-function codebase pays the same sampling overhead as a 100-function one, as long as call stacks stay at similar depths. The program runs mostly unimpeded between interrupts.

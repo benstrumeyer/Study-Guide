@@ -167,6 +167,18 @@ In the real world, you rarely write raw socket code. Here are the common layers:
 
 The pattern is consistent across all of them: UDP at the bottom, application-layer reliability layered on top, with separate channels for different reliability needs.
 
+Concretely, in ENet that split is one call per channel, not one call per protocol:
+
+```c
+// ENet: one channel per reliability need, both over the same UDP peer
+ENetPacket *pos = enet_packet_create(&posUpdate, sizeof(posUpdate), 0);
+enet_peer_send(peer, /* channel */ 0, pos);   // unreliable — movement
+
+ENetPacket *pickup = enet_packet_create(&pickupEvent, sizeof(pickupEvent),
+                                         ENET_PACKET_FLAG_RELIABLE);
+enet_peer_send(peer, /* channel */ 1, pickup); // reliable — one-shot event
+```
+
 ---
 
 ## The Workflow (copy this)

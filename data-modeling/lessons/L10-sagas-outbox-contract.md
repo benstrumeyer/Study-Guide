@@ -64,6 +64,27 @@ The partial-failure states choreography leaves are more insidious. Because no on
 
 There is no universally correct choice. A useful heuristic: use choreography for simple, linear, event-driven flows where the operational team is comfortable reading distributed event logs. Use orchestration for complex business processes, anything with conditionals or loops, anything where auditability and step-by-step visibility matter, and any time the team is smaller than the flow is complex.
 
+```mermaid
+sequenceDiagram
+    participant O as Orchestrator
+    participant Pay as Payment Service
+    participant Inv as Inventory Service
+    participant Ship as Shipping Service
+
+    O->>Pay: charge card (pivot)
+    Pay-->>O: charged
+    O->>Inv: reserve inventory
+    Inv-->>O: reserved
+    O->>Ship: dispatch shipment
+    Ship-->>O: failure, carrier unavailable
+    Note over O: step 3 failed, compensate steps 2 and 1 in reverse
+    O->>Inv: compensate, release reservation
+    Inv-->>O: released
+    O->>Pay: compensate, refund charge
+    Pay-->>O: refunded
+```
+*Orchestration keeps saga state in one place: when the shipment step fails, the orchestrator knows exactly which prior steps to compensate and in what order.*
+
 ### The dual-write problem
 
 You've designed your saga. Now you need to actually publish events. The naive implementation is:

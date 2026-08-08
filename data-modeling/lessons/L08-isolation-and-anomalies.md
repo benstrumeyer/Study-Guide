@@ -156,6 +156,23 @@ COMMIT                            COMMIT
 
 Neither transaction did anything wrong in isolation. Both read a valid count. Both wrote to a different row than the other. Neither transaction conflicted with the other's write. And yet together they broke the rule.
 
+```mermaid
+sequenceDiagram
+    participant T1 as T1, Alice
+    participant DB
+    participant T2 as T2, Bob
+
+    T1->>DB: SELECT count of on_call
+    DB-->>T1: 2
+    T2->>DB: SELECT count of on_call
+    DB-->>T2: 2
+    Note over T1,T2: Both saw 2, so both decided leaving is safe
+    T1->>DB: UPDATE on_call SET active=false WHERE doctor=alice
+    T2->>DB: UPDATE on_call SET active=false WHERE doctor=bob
+    Note over DB: 0 doctors on call, invariant violated<br/>no write-write conflict was ever detected
+```
+*Write skew: each transaction's write is safe by itself — the violation only exists in the combination.*
+
 **Write skew is not prevented by REPEATABLE READ — not even by snapshot isolation.** It requires SERIALIZABLE (which detects the anti-dependency between the two transactions' reads and writes) or an explicit locking strategy such as `SELECT FOR UPDATE` or `SELECT FOR SHARE`.
 
 **Minimum level that prevents it: SERIALIZABLE** (or an explicit lock on the rows read — more on that shortly).

@@ -12,6 +12,18 @@ Two separate mechanisms do this work, and conflating them is the most common mis
 
 **1. Network segmentation — "can this thing even talk to that thing."** This is enforced at the network layer: VPC/subnet boundaries, security groups, NACLs, Kubernetes NetworkPolicies, service mesh mTLS. It answers a yes/no connectivity question *before any application-layer authentication even happens*. A compromised web server in a public subnet with a security group that only allows outbound traffic to one specific database port on one specific private subnet cannot reach your secrets manager, your internal admin API, or your CI/CD runner — not because it doesn't have credentials for those, but because the packets never arrive. This is a **structural control**: it doesn't rely on the attacker's code behaving correctly or on an authorization check firing at the right moment. If the network path doesn't exist, the exploit doesn't matter.
 
+```mermaid
+flowchart TD
+    Internet["Public internet"] --> Public["Public subnet<br/>load balancer only"]
+    Public --> Private["Private subnet<br/>order-worker service"]
+    Private -->|"allowed, port 5432 from worker SG only"| Data["Isolated data subnet<br/>orders DB"]
+    Private -.->|"no route"| Secrets["Secrets Manager"]
+    Private -.->|"no route"| OtherDB["another team's database"]
+    Marketing["Marketing microsite<br/>compromised"] -.->|"blocked, no path"| Data
+```
+
+*Segmentation is a yes/no connectivity question decided before any application code runs — a compromised microsite has no packet path to the payments database at all.*
+
 **2. Least-privilege IAM — "given that this thing can talk to that thing, what is it actually allowed to do."** This is enforced at the identity layer: IAM roles/policies, Kubernetes service accounts + RBAC, database users scoped to specific schemas. It answers "assuming the network let this request through and the caller presents valid credentials, what operations can it perform." A scoped IAM role that can `GetItem` and `PutItem` on exactly one DynamoDB table, and nothing else, means that even if an attacker fully compromises the process holding that role's credentials, they can read and write one table — not enumerate every bucket in the account, not spin up new EC2 instances, not read other services' secrets.
 
 Both mechanisms exist to serve **blast-radius-and-network-segmentation**: the discipline of containing what a single compromised credential, service, or container can reach. "Blast radius" is a deliberately physical metaphor — you're not trying to prevent every explosion (that's L01's whole point, no single control does that), you're trying to make sure that when one *does* go off, it takes out a phone booth and not a city block.

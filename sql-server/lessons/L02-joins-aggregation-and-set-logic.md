@@ -23,6 +23,14 @@ The hard part is not the mechanics. The hard part is asking the right question a
 
 Those edge cases are where most query bugs live, and this lesson is about seeing them clearly before they ambush you in production.
 
+```mermaid
+erDiagram
+    CUSTOMERS ||--o{ LOANS : places
+    BOOKS ||--o{ LOANS : "loaned as"
+```
+
+*Three filing cabinets and the loan records that connect them — the schema behind every query in this lesson.*
+
 ---
 
 ## What's Actually Happening

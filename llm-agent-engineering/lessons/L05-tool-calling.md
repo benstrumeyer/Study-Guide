@@ -85,6 +85,36 @@ The full interaction cycle:
 
 The key: each tool call is one round-trip to the API. Multiple tool calls in a single task means multiple API calls. Factor this into latency budgets.
 
+```mermaid
+sequenceDiagram
+    participant App as Your Code
+    participant Model as LLM
+    participant Tool as Tool Function
+
+    App->>Model: messages + tool definitions
+    Model-->>App: tool_use request (name, arguments)
+    App->>App: validate arguments
+    App->>Tool: execute(arguments)
+    Tool-->>App: result
+    App->>Model: tool_result message
+    Model-->>App: final text response
+```
+
+*Every tool call is a full round trip through your code — the model has no execution environment of its own.*
+
+On the Claude API, the loop looks like this — note the model's own content (including the `tool_use` block) is echoed back verbatim before the result:
+
+```python
+response = client.messages.create(model="claude-opus-5", max_tokens=1024, tools=tools, messages=messages)
+for block in response.content:
+    if block.type == "tool_use":
+        result = search_respondents(block.input)  # validate first, in practice
+        messages.append({"role": "assistant", "content": response.content})
+        messages.append({"role": "user", "content": [
+            {"type": "tool_result", "tool_use_id": block.id, "content": result},
+        ]})
+```
+
 ### Parallel Tool Calls
 
 Many APIs support parallel tool calls: the model can emit multiple tool-call requests in a single response when the calls are independent. Your code executes them concurrently and returns all results together. This dramatically reduces latency for tasks that need information from multiple independent sources.
@@ -240,7 +270,7 @@ The tell: the model calls the wrong tool for a task, or calls a tool repeatedly 
 
 **Practice:** Add error recovery to your tool-calling loop: when a tool returns an error string, observe whether the model tries a different approach or gives up. Prompt it to reason about errors explicitly.
 
-**Read:** [MCP & Agent Governance](../processes/mcp-agent-governance/_index.md) — the governance layer for tool use in multi-agent systems.
+**Read:** [MCP & Agent Governance](../../processes/mcp-agent-governance/_index.md) — the governance layer for tool use in multi-agent systems.
 
 **Bridge to L06 — Agent Design:**
 Tool calling gives the model the ability to act. Agent design is the pattern for giving the model the ability to plan and execute multi-step sequences of actions toward a goal. L06 covers the ReAct loop, memory management, and reliability engineering for agents.

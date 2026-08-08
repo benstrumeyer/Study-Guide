@@ -31,6 +31,17 @@ An **initiative** expresses a high-level company goal and organizes the **projec
 
 Initiatives can nest into **sub-initiatives**, letting a large strategic area break into smaller strategic areas that still roll up into the larger objective. Recent initiative properties also let you manage them as first-class objects as the roadmap grows. Use an initiative when the question isn't just *what* the team is shipping but *why* and *how the efforts connect* — and note this is also the natural home for open-ended work that doesn't fit a single dated project.
 
+```json
+{
+  "id": "init-activation",
+  "name": "Increase activation",
+  "projects": ["proj-mobile-onboarding", "proj-signup-simplify"],
+  "subInitiatives": ["init-onboarding-redesign"]
+}
+```
+
+*An initiative is a curated list of project ids (plus optional sub-initiative ids) — the roadmap view rolls this up automatically, nothing is hand-reconciled.*
+
 ### The full chain: initiative → project → cycle → issue
 
 The reason the whole hierarchy earns its keep is that it makes one piece of work meaningful at every level, in **one connected model** rather than four tools reconciled by hand. Concretely, a feature exists as:
@@ -40,6 +51,17 @@ The reason the whole hierarchy earns its keep is that it makes one piece of work
 - whose **issues** get planned into **cycles** — the execution rhythm — and worked to Done.
 
 Because it's one model, "in progress" is verifiable: a roadmap item is in progress not because someone mentioned it, but because a team is demonstrably moving scoped issues through a real cycle. You can trace any issue back up to the initiative it serves and state, in one sentence, *why* it exists.
+
+```mermaid
+flowchart TD
+    I["Initiative<br/>Increase activation"] --> P1["Project<br/>Mobile onboarding v2"]
+    I --> P2["Project<br/>Simplified signup"]
+    P1 --> C1["Cycle Aug 10-24"]
+    C1 --> ISS1["ENG-501<br/>Add progress bar"]
+    C1 --> ISS2["ENG-502<br/>Skip step for returning users"]
+```
+
+*One connected model, not four reconciled by hand — a leaf issue traces straight back to the company goal it serves.*
 
 ### Roadmaps and the leadership view
 

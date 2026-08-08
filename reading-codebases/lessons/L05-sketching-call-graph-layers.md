@@ -66,6 +66,14 @@ When you reach a function in your trace that is clearly the entry point to a lay
 
 A signature like `findOrderById(id: OrderId): Promise<Order | null>` tells you everything you need to know to call it correctly: pass an `OrderId` (not a raw string), get back a `Promise`, expect that the result might be null (handle the null case), and if the promise rejects, the throwing is probably for infrastructure failure, not for "order not found." You do not need to read the body to reason about whether your service layer is handling this correctly.
 
+```typescript
+async function findOrderById(id: OrderId): Promise<Order | null> {
+  // implementation intentionally not read yet —
+  // the signature alone tells the caller everything it needs
+}
+```
+*Nothing in the body is needed to call this correctly: the types are the contract.*
+
 The skill here is developing trust in signatures. In a well-typed, well-named codebase, the signature is the contract and the body implements it. Violating the signature — returning something the return type doesn't cover, throwing an exception the type doesn't declare — is a bug, and if you find it you should mark it explicitly in your sketch ("NOTE: throws undeclared DatabaseError"). In a loosely typed or poorly named codebase, signatures lie more often, and you'll learn over time when to verify by reading the body and when to trust the surface.
 
 For your sketch, annotate at least one node's signature explicitly. Write it out, including the types. This forces you to read carefully enough to capture it correctly and signals to anyone reading your sketch what the contract of that layer boundary actually is.
@@ -222,6 +230,15 @@ ANNOTATED CONTRACT
     ERR: ValidationError — items empty, quantity <= 0, price mismatch
     NOTE: does NOT check userId existence — caller's responsibility
 ```
+
+```mermaid
+flowchart TD
+    H["handleCreateOrder(req, res)<br/>LAYER: transport"] --> S["OrderService.create(payload)<br/>LAYER: service"]
+    S --> DR["applyDiscountRules(payload, user)<br/>LAYER: service, internal"]
+    S -->|"DB round-trip"| R["OrderRepository.insert(order)<br/>LAYER: data-access"]
+    S -->|"outbound HTTP"| E["EmailService.sendConfirmation(orderId)<br/>external"]
+```
+*The same sketch above, externalized as a diagram — layers labeled, boundary crossings distinguished from internal calls.*
 
 The sketch does not need to be this complete on first pass. Build it iteratively: start with just boxes and arrows, add layer labels on pass two, mark boundaries on pass three, annotate the contract last.
 

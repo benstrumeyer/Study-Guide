@@ -76,6 +76,12 @@ A commonly discussed pattern is "full jitter": choose the delay uniformly at ran
 
 For a single job that only ever has one concurrent instance, jitter matters less — there's no other instance to synchronize with. But in practice, job systems run many workers, and during an outage many job types can fail simultaneously. Building jitter in as a default is cheap insurance.
 
+```python
+def next_delay(attempt, base=1, cap=60):
+    exp = min(cap, base * (2 ** attempt))
+    return random.uniform(0, exp)  # full jitter
+```
+
 ### The retry budget
 
 Backoff and jitter control the shape of the retry curve. The retry budget controls where it stops.

@@ -42,6 +42,18 @@ Here is the asymmetry that forces at-least-once: if the queue sees the ack, the 
 
 The queue is making a bet: "I would rather risk a duplicate than risk a silent loss." For most categories of work, this is the right bet. But it is still a bet, and this lesson is about knowing what you are betting with.
 
+```mermaid
+sequenceDiagram
+    participant W as Worker
+    participant Q as Queue
+    Q->>W: deliver job (visibility timeout starts)
+    W->>W: do the work
+    W--xQ: ack lost (crash or network blip)
+    Note over Q: timeout expires, no ack seen
+    Q->>W: re-deliver same job
+```
+*The queue cannot distinguish a lost ack from a worker that never started, so it re-delivers either way.*
+
 ### The ordinary causes of a second run
 
 Practitioners often talk about duplicates as if they were exotic edge cases requiring precise combinations of hardware failures. They are not. In a moderately busy system, the ordinary conditions of everyday operation produce duplicates at a steady background rate. Here are the most common triggers, each of which you should expect to see in production:

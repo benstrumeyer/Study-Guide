@@ -115,6 +115,17 @@ Not "in my test data" — in the problem domain. If the answer is genuinely "yes
 **Step 4 — Check whether an existing library already solves this.**
 For HTML/XML: `lxml`, `BeautifulSoup`, the browser's DOM API, `html.parser`. For JSON: the standard library in every language. For CSV with quoted fields and embedded newlines: the standard library `csv` module. For code/config: tree-sitter, ANTLR, language-specific parsers. For Markdown: a Markdown library. In almost every case an authoritative, battle-tested library exists.
 
+```mermaid
+flowchart TD
+    A["Describe the input structure<br/>in one sentence"] --> B{"Does it contain pairs<br/>that can nest inside themselves?"}
+    B -->|No| C["Regex is appropriate —<br/>the structure is flat"]
+    B -->|Yes| D{"Is there a known, fixed<br/>max depth in the problem domain?"}
+    D -->|"Yes, enforced by the schema"| E["A limited, documented regex<br/>may be acceptable"]
+    D -->|"No, or 'I think so for now'"| F["Reach for an existing library<br/>or parser"]
+```
+
+*The question that decides regex vs. parser: not "does it nest in my test data" but "can it nest at all, in the problem domain."*
+
 **Step 5 — Write the decision record.** (See artifact below.)
 
 **Step 6 — Implement using the library.**

@@ -32,6 +32,18 @@ From the PR, your final hop is the linked ticket or issue. Tickets carry the ori
 
 This three-hop path — blame → commit → PR → ticket — is the core forensic move of rung 8. It takes three to five minutes per puzzling line when the history is rich. It costs you nothing except the habit of reaching for it.
 
+```mermaid
+flowchart TD
+    A["git blame the puzzling line"] --> B{"Does the commit<br/>message explain why?"}
+    B -->|Yes| Z["Recovered intent. Stop."]
+    B -->|No, thin message| C["Follow to the PR"]
+    C --> D{"Does the PR description<br/>or review thread explain it?"}
+    D -->|Yes| Z
+    D -->|No| E["Follow the linked ticket"]
+    E --> Z
+```
+*Stop hopping as soon as one of the three layers explains the why — most puzzling lines resolve at the commit or the PR.*
+
 ### The pickaxe — finding where a behavior was born
 
 `git blame` tells you who last touched a line. But sometimes you don't know which file to blame, or the behavior you are hunting was introduced and then moved, or you want to know when a particular string, flag, or pattern entered the codebase — not where it lives today but where it was first created.
@@ -46,6 +58,12 @@ Use `-S` when you have an exact term: a function name, a feature flag string, a 
 The pickaxe is the answer to the question "when was this behavior introduced?" You are not looking at the current state of the file. You are scanning the entire history of every diff, across every file, for the moment a particular piece of logic appeared. On large repositories with long histories this can take tens of seconds, but it will find what you are looking for.
 
 Pair the pickaxe with `--all` to search across all branches, not just the current one. Pair it with `--` and a path to restrict the search to a subdirectory if you have a good guess where the change lives. Pair it with `-p` to show the diff of each matching commit inline — this lets you read the change in context rather than just its message.
+
+```bash
+git log -S'MAX_RETRY_ATTEMPTS' --oneline -- src/workers/retry.go
+git show 4a1f9c2 --stat
+```
+*Find the commit that introduced the constant, then look at its message and the files it touched.*
 
 A common pattern: you are reading a service and you find a constant `MAX_RETRY_ATTEMPTS = 7`. Seven is an odd number. Why not three, or ten, or an environment variable? You run `git log -S'MAX_RETRY_ATTEMPTS'` and you find the commit that introduced it — and the message says "increase retries to 7 per ops team request after incident-2024-03-15, see ticket #4892." You look up ticket 4892 and find a postmortem describing a cascading failure where three retries were insufficient during a network partition. The number seven is not arbitrary. It is a postmortem artifact. You now know never to lower it without re-reading that postmortem.
 

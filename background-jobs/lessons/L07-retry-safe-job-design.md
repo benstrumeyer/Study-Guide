@@ -100,6 +100,16 @@ The result is a system with a clear safety property: the state change and the ev
 
 This is why the outbox is worth the added complexity. Without it, you are one crash away from a permanent, silent divergence between your database and your downstream systems. With it, the worst case is a delayed publish, not a missed one.
 
+```json
+{
+  "id": "5b1e2f0a-...",
+  "topic": "order.shipped",
+  "payload": { "orderId": "ord_9f13", "shippedAt": "2026-08-07T14:02:00Z" },
+  "idempotencyKey": "ord_9f13:shipped",
+  "sentAt": null
+}
+```
+
 One common implementation variation uses change-data-capture (CDC): rather than polling the outbox table with queries, a CDC tool reads the database's replication log and emits events for every insert into the outbox table. This removes the polling overhead and reduces latency. However, polling works correctly and is simpler to set up and reason about; CDC is an optimization worth considering once the polling approach is working well.
 
 ---

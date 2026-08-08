@@ -79,6 +79,15 @@ You do not manually manipulate bones unless you are writing inverse kinematics. 
 
 `AnimationClip` — a named, self-contained recording. It contains `KeyframeTracks`, one per animated property. A `KeyframeTracks` stores timestamps and values for things like `"mixamorigSpine.quaternion"` (the rotation of a specific bone over time) or `"Mesh.morphTargetInfluences[0]"` (a shape key weight).
 
+```js
+// Simplified shape of one KeyframeTrack inside an AnimationClip
+{
+  name: 'mixamorigSpine.quaternion',
+  times: [0, 0.5, 1.0],                        // seconds
+  values: [0,0,0,1, 0.02,0,0,0.99, 0,0,0,1],   // flattened quaternions, one per keyframe
+}
+```
+
 `AnimationMixer` — the playback engine for one object (usually `gltf.scene`). It updates all active actions when you call `mixer.update(delta)`. You must call this every frame with the elapsed time in seconds (not milliseconds).
 
 `AnimationAction` — a handle to one clip playing on one mixer. You get one by calling `mixer.clipAction(clip)`. The action has state: weight, time scale, loop mode, enabled flag. Important methods:
@@ -89,6 +98,14 @@ You do not manually manipulate bones unless you are writing inverse kinematics. 
 - `action.crossFadeTo(otherAction, duration, warp)` — convenience: fades this action out while fading the other in, optionally warping time scales to match
 
 When multiple actions are playing simultaneously, their effects are blended additively weighted by their current `weight`. This is how you get smooth transitions — you don't snap between animations, you crossfade.
+
+```mermaid
+stateDiagram-v2
+    [*] --> Idle
+    Idle --> Walk: crossFadeTo walkAction<br/>weight ramps 1 to 0 / 0 to 1
+    Walk --> Idle: crossFadeTo idleAction<br/>weight ramps 1 to 0 / 0 to 1
+```
+*The character is always driven by exactly one dominant action; crossFadeTo ramps the outgoing and incoming weights over the fade duration.*
 
 ### The Update Loop
 

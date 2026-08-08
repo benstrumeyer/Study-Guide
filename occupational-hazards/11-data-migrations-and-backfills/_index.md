@@ -11,6 +11,16 @@
 - **Creating an index without CONCURRENTLY** — Always use `CREATE INDEX CONCURRENTLY`; it builds the index without holding a write lock, at the cost of taking slightly longer.
 - **Deploying code and schema change simultaneously** — Deploy schema changes independently first (additive, backward-compatible), then deploy the code that reads the new shape; never ship both in a single deploy step.
 - **Skipping expand/contract** — Follow the four-phase pattern: (1) add new column/table, (2) dual-write and backfill, (3) switch reads to new shape, (4) drop the old column/table only after all readers are gone.
+
+```mermaid
+flowchart TD
+    A["Phase 1: add new column/table<br/>(additive, backward-compatible)"] --> B["Phase 2: dual-write + backfill<br/>(old and new both populated)"]
+    B --> C["Phase 3: switch reads<br/>(app reads from new shape)"]
+    C --> D{"All readers confirmed<br/>off the old shape?"}
+    D -- no --> C
+    D -- yes --> E["Phase 4: drop old column/table"]
+```
+*The drop only happens after phase 3 is verified — never collapse the four phases into one deploy.*
 - **Renaming or dropping a column while readers still reference it** — Use expand/contract: add the new name, migrate all read/write paths, verify zero references to the old name in code and queries, then drop it in a separate migration.
 
 ---
@@ -19,6 +29,15 @@
 
 - **Backfilling with one giant locking statement** — Batch by primary key range (e.g. `WHERE id BETWEEN :start AND :end`) with a configured batch size (1 000–10 000 rows); never `UPDATE whole_table SET ...` in one shot.
 - **No idempotent, resumable batching** — Write the backfill so re-running a batch is safe (use an idempotency key or `WHERE new_col IS NULL`); track the last processed ID so the job can resume from a checkpoint after a crash.
+
+```sql
+UPDATE users
+SET new_col = compute(old_col)
+WHERE id BETWEEN :start AND :start + 5000
+  AND new_col IS NULL;
+-- record :start as the checkpoint before running the next batch
+```
+*Batched by ID range, idempotent via the `IS NULL` guard, and resumable from the last checkpoint.*
 - **No kill-switch or pause between batches** — Add a `SLEEP` or configurable delay between batches and a feature flag / env var that halts the job; this lets you throttle replication lag or CPU impact without a code deploy.
 - **Backfilling under code that old code cannot read on rollback** — Ensure the backfilled data shape is readable by the currently-deployed version of the app before cutting over; if it isn't, the backfill must be deferred until rollback risk is gone.
 

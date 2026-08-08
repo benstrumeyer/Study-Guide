@@ -62,6 +62,22 @@ When you write `await proxy.compress(buffer)`:
 
 Every single step — method call, property read, class instantiation — is a full round-trip. There is no caching, no batching. `proxy.a.b.c` is three separate round-trips.
 
+```mermaid
+sequenceDiagram
+    participant Caller as Main thread
+    participant Proxy as ES Proxy (wrap)
+    participant Worker as Worker (expose)
+
+    Caller->>Proxy: await proxy.compress(buffer)
+    Note over Proxy: get trap fires for "compress"
+    Proxy->>Worker: postMessage id, path, args
+    Note over Worker: walks exposed object, calls compress()
+    Worker->>Proxy: postMessage id, result
+    Proxy->>Caller: Promise resolves with result
+```
+
+*The Proxy makes the call read like a local function; every step it hides is still a full postMessage round-trip.*
+
 ### The expose / wrap contract
 
 `Comlink.expose(value, endpoint?)` installs a message listener on `endpoint` (defaulting to `self` in a worker) that handles incoming RPC calls against `value`. `value` can be a plain object, a class, a function, or an instance.

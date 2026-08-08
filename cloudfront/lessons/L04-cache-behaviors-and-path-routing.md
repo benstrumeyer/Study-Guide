@@ -28,6 +28,17 @@ Every CloudFront distribution contains exactly one **default cache behavior** pl
 
 When a request arrives at an edge location, CloudFront evaluates the additional behaviors in the order they appear in the console (or in the `DistributionConfig.CacheBehaviors` list in the API). The moment a pattern matches, evaluation stops and that behavior governs the request. If nothing matches, the default behavior applies. The default behavior is never evaluated mid-list — it is always last.
 
+```mermaid
+flowchart TD
+    Start["Request: /api/users"] --> P1{"Matches /images/*?"}
+    P1 -- Yes --> B1["Route to S3 images origin"]
+    P1 -- No --> P2{"Matches /api/*?"}
+    P2 -- Yes --> B2["Route to API origin, CachingDisabled"]
+    P2 -- No --> P3["No additional pattern matched"]
+    P3 --> B3["Falls through to default behavior *, S3 static origin"]
+```
+*First match wins: CloudFront checks additional behaviors top-to-bottom and stops the instant one matches, only reaching the default `*` behavior when nothing else fit.*
+
 Check current AWS documentation for the exact quota on behaviors per distribution; the limit is in the tens and can be raised by a service quota increase request.
 
 ### What a single behavior configures

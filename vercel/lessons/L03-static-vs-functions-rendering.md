@@ -95,6 +95,16 @@ In Next.js terms:
 
 Other frameworks follow the same logic with different vocabulary. Astro calls it "server" vs. "static" output modes. SvelteKit distinguishes prerendered pages from server routes. Nuxt separates static generation from server routes. In every case the framework adapter translates to the same Build Output API primitives.
 
+```mermaid
+flowchart TD
+    A["Route reaches the build step"] --> B{"Is it an API route<br/>(/api/*)?"}
+    B -->|"Yes"| E["functions/ — always compute"]
+    B -->|"No"| C{"Calls fetch() with no-store,<br/>or reads cookies()/headers()?"}
+    C -->|"Yes"| E
+    C -->|"No"| D["static/ — pre-rendered HTML"]
+```
+*What decides whether a route lands as a file or a function during the build.*
+
 ### Edge Functions vs. Node.js Functions: a second split within functions
 
 Within the functions side of the split, there is a sub-classification: **Node.js Functions** (the default, run in a full Node.js environment, higher cold-start ceiling) vs. **Edge Functions** (run in a V8 isolate close to the user, sub-millisecond cold start, smaller API surface, tighter bundle size limits).

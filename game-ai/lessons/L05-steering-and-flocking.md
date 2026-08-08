@@ -44,6 +44,15 @@ One important constraint: you clamp the steering force's magnitude to `max_force
 
 **Arrive** fixes seek's oscillation problem. It defines a *slowing radius* around the target. Outside that radius, the agent moves at full speed toward the target. Inside it, the desired speed is scaled down linearly to zero as the agent closes in — `desired_speed = max_speed × (distance / slowing_radius)`. The agent glides to a smooth stop. This one behavior does what would otherwise require careful PID tuning.
 
+```gdscript
+func arrive(agent_pos: Vector2, target_pos: Vector2, velocity: Vector2) -> Vector2:
+    var to_target = target_pos - agent_pos
+    var dist = to_target.length()
+    var desired_speed = min(max_speed * (dist / slowing_radius), max_speed)
+    var desired = to_target.normalized() * desired_speed
+    return (desired - velocity).limit_length(max_force)
+```
+
 **Pursue** is seek applied to a *predicted future position* of a moving target, not its current position. The prediction is simple: `predicted = target.position + target.velocity × look_ahead_time`, where `look_ahead_time` is often just `distance / max_speed`. Pursuing agents cut corners, which looks much smarter than always running at where the target currently is.
 
 **Evade** is pursue with the direction negated. Flee from where the pursuer *will be*, not where they are now.

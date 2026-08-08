@@ -58,6 +58,19 @@ Thread 1  -->  lock_B  -->  Thread 2  -->  lock_A  -->  Thread 1
 
 A cycle. Deadlock.
 
+```mermaid
+sequenceDiagram
+    participant T1 as Thread 1
+    participant T2 as Thread 2
+    T1->>T1: acquire lock_A
+    T2->>T2: acquire lock_B
+    T1->>T2: needs lock_B, held by Thread 2
+    T2->>T1: needs lock_A, held by Thread 1
+    Note over T1,T2: circular wait, neither thread can proceed
+```
+
+*Each thread holds the lock the other one is blocked on — the cycle is the whole bug.*
+
 This exact scenario happens in real codebases whenever two modules each lock "their own" resource and then call into each other. Module A acquires its lock, then calls a function in Module B, which tries to acquire B's lock. Meanwhile, Module B's code has acquired B's lock and called back into Module A, which tries to acquire A's lock. Neither call can proceed. The program hangs silently.
 
 ### Breaking circular wait with global lock ordering

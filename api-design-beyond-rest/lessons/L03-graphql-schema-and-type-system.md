@@ -171,6 +171,51 @@ query {
 
 Choose an interface when the types genuinely share fields and those fields are meaningful to query against abstractly. Choose a union when the types are truly heterogeneous — grouped only by their role as possible return values, not by shared structure. A search result is a classic union case; a "content item" that always has `id`, `createdAt`, and `author` is an interface case.
 
+```mermaid
+classDiagram
+    class Node {
+        <<interface>>
+        +ID id
+    }
+    class Authored {
+        <<interface>>
+        +ID id
+        +User author
+        +DateTime createdAt
+        +DateTime updatedAt
+    }
+    class User {
+        +ID id
+        +String email
+        +Post[] posts
+    }
+    class Post {
+        +ID id
+        +PostStatus status
+        +Tag[] tags
+    }
+    class Comment {
+        +ID id
+        +Post post
+        +Comment parent
+    }
+    class Tag {
+        +ID id
+        +String name
+    }
+    Node <|.. User
+    Node <|.. Post
+    Node <|.. Comment
+    Node <|.. Tag
+    Authored <|.. Post
+    Authored <|.. Comment
+    User "1" --> "*" Post : posts
+    Post "1" --> "*" Tag : tags
+    Comment --> Post : post
+    Comment --> Comment : parent
+```
+*The two interfaces (`Node`, `Authored`) and the concrete types that implement them from the domain schema below — the same "blueprint" the SDL declares, drawn as a graph.*
+
 ### Nullability as a contract
 
 This is the most consequential design decision in your schema, and it deserves the most care.

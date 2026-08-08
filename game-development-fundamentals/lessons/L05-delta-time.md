@@ -51,6 +51,15 @@ while game_is_running:
 
 In Unity, `Time.deltaTime` is this value, pre-computed for you. In Godot, `_process(delta)` and `_physics_process(delta)` receive it as a parameter. In pygame you can get it from `pygame.time.Clock.tick()` which returns milliseconds and you divide by 1000 to get seconds. In a hand-rolled loop with JavaScript you typically use `performance.now()` and compute the difference yourself. The specifics differ, but the concept is identical everywhere: *someone is measuring elapsed wall-clock seconds between frames, and you need to use that number when you move things*.
 
+```python
+clock = pygame.time.Clock()
+
+while running:
+    dt = clock.tick(60) / 1000.0   # caps the loop near 60 fps, returns ms since last call
+    player.update(dt)
+    render()
+```
+
 ### What "dt" is in practice
 
 At a steady 60 FPS, each frame takes approximately 16.67 milliseconds, so dt ≈ 0.01667 seconds.  

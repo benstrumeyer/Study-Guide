@@ -95,8 +95,8 @@ Root-causing is a cost, and staff judgment is knowing when to stop paying it and
 
 - [Tools](./tools.md) — the instrument panel these techniques read from
 - [Concepts ladder](./concepts.md) — the rungs the failure modes map back to
-- [L03: stale closure hooks](./L03-stale-closure-hooks.md) — deep dive on the most common nightmare here
-- [L04: memoization system](./L04-memoization-system.md) — the render-storm and identity toolkit
+- [L03: stale closure hooks](./labs/L03-stale-closure-hooks.md) — deep dive on the most common nightmare here
+- [L04: memoization system](./labs/L04-memoization-system.md) — the render-storm and identity toolkit
 - [Debugging (general)](../debugging/_index.md) — cross-domain systematic debugging discipline
 - [Web performance](../web-performance/_index.md) — when the jank is in the browser pipeline, not React
 - [Testing Library](../testing-library/_index.md) — reproducing these bugs as behavior-focused regression tests

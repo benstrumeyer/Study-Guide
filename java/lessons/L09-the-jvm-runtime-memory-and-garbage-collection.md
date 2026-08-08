@@ -75,6 +75,19 @@ The heap is partitioned. The exact layout differs by collector, but the generati
 - **Young generation** (Eden + Survivor spaces S0 and S1): short-lived objects live here. Minor GCs collect it. Survivors are copied between S0 and S1 on each collection; objects that survive enough minor GCs are **promoted** to old gen.
 - **Old generation** (Tenured space): long-lived objects. Major/full GCs reclaim it. These are the pauses you care about.
 
+```mermaid
+stateDiagram-v2
+    [*] --> Eden: object allocated
+    Eden --> Survivor: survives a minor GC
+    Survivor --> Survivor: survives another minor GC<br/>(copied S0 to S1)
+    Survivor --> OldGen: promoted after age threshold
+    Eden --> Collected: unreachable at minor GC
+    Survivor --> Collected: unreachable at minor GC
+    OldGen --> Collected: unreachable at major/full GC
+    Collected --> [*]
+```
+*An object is in exactly one region at a time; every arrow out of a live state is a GC pass that either copies it forward or reclaims it.*
+
 The **generational hypothesis** is the empirical observation that most objects die young. If that holds for your workload, the collector spends most time in cheap, fast minor GCs, and major GCs are rare.
 
 ---

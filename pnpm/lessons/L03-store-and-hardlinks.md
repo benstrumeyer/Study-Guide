@@ -53,6 +53,16 @@ pnpm handles this gracefully with a fallback hierarchy:
 2. **Reflink (copy-on-write clone)** — on filesystems that support it (Btrfs, APFS, XFS with `reflink=1`), pnpm creates a reflink. A reflink is like a hard link in that no bytes are physically duplicated at creation time; the OS only materializes separate data blocks if one copy is written. This is nearly as efficient as a hard link.
 3. **Full copy** — the last resort, used when neither hard link nor reflink is available. Performance and disk usage degrade to npm-level behavior, but correctness is maintained.
 
+```mermaid
+flowchart TD
+    A["Need to place a file<br/>in node_modules"] --> B{"Store and project<br/>on same volume?"}
+    B -->|Yes| C["Hard link<br/>(instant, zero-copy)"]
+    B -->|No| D{"Filesystem supports<br/>reflinks?<br/>(Btrfs, APFS, XFS)"}
+    D -->|Yes| E["Reflink<br/>(copy-on-write clone)"]
+    D -->|No| F["Full copy<br/>(npm-level performance)"]
+```
+*pnpm always tries the fastest option first and only falls back when the filesystem forces it to.*
+
 You can check which strategy pnpm will use with `pnpm store path` and by noting whether the store lives on the same volume as your projects. In most single-machine setups, hard links are used automatically with no configuration required.
 
 ### The package cache vs. the store

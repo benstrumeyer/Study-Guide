@@ -33,6 +33,16 @@ Every frame the browser renders goes through some or all of these stages, in ord
 
 Skipping later stages is always faster. `transform` and `opacity` skip layout and paint entirely — they only trigger composite. Every other geometric or visual property re-triggers layout and/or paint.
 
+```mermaid
+flowchart TD
+  W["GSAP writes a property value this frame"] --> Q{"transform or opacity?"}
+  Q -->|"yes"| C["Composite<br/>(compositor thread only)"]
+  Q -->|"no — width, top, left,<br/>background-color, box-shadow, etc."| L["Layout"]
+  L --> P["Paint"]
+  P --> C
+```
+*Compositor-only properties skip two of the four pipeline stages; everything else pays for layout and paint on every frame.*
+
 ### What triggers what
 
 | Property examples | Triggers |

@@ -23,6 +23,21 @@ Recall the L04 handshake: `ClientHello` → `ServerHello` + server `Certificate`
 
 If the client can't produce a valid cert, or its `CertificateVerify` signature doesn't check out, the server aborts the handshake before any application data is exchanged. This is the load-bearing detail: **authentication failure in mTLS happens at the transport layer, before your application code runs.** A misconfigured or compromised caller doesn't get to send a malformed HTTP request that your app has to defensively parse and reject — it never gets a TLS session at all.
 
+```mermaid
+sequenceDiagram
+    participant Client
+    participant Server
+
+    Client->>Server: ClientHello
+    Server-->>Client: ServerHello and server Certificate
+    Server-->>Client: CertificateRequest
+    Client->>Server: Client Certificate
+    Client->>Server: CertificateVerify, signed handshake transcript
+    Client->>Server: Finished
+    Server-->>Client: Finished, session established
+```
+*mTLS inserts CertificateRequest and a client-side CertificateVerify into the L04 handshake — the server aborts before any application data if either is missing or invalid.*
+
 You can watch this happen from the command line. Given a server that requires client certs:
 
 ```bash

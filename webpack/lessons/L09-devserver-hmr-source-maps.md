@@ -20,6 +20,16 @@ Webpack in watch mode is the darkroom. Every save triggers a full re-bundle, the
 
 Source maps are a separate but related idea. Webpack's output is a dense, mangled bundle. When an error is thrown, the browser's stack trace points into that bundle — a line like `bundle.js:1:84729` — which is completely useless for debugging. A source map is a side-channel file (or an inline blob) that the browser's DevTools use to translate that cryptic coordinate back to your original source file and line number. You never look at the source map directly; the browser consumes it silently.
 
+```json
+{
+  "version": 3,
+  "sources": ["webpack://my-app/./src/Counter.js"],
+  "sourcesContent": ["import React, { useState } from 'react';\n..."],
+  "names": ["useState", "Counter"],
+  "mappings": "AAAA,SAASA,QAAT,GAAoB;..."
+}
+```
+
 The tension in both areas is the same: fidelity costs time, and time is developer experience. This lesson teaches you to navigate that tension deliberately.
 
 ---
@@ -62,6 +72,24 @@ HMR is not magic applied uniformly to all modules. It is a protocol. Here is exa
 5. It then calls the `accept` callback, giving the application code a chance to react (e.g., re-render with the new module's exports).
 
 If the runtime walks all the way to the root without finding an acceptance boundary, it gives up and performs a **full page reload**. This is the HMR fallback, and it happens silently — you'll notice the page flashes, but you won't get an error.
+
+```mermaid
+sequenceDiagram
+    participant Dev as Developer
+    participant WDS as webpack-dev-server
+    participant WS as WebSocket
+    participant Browser as HMR runtime (browser)
+
+    Dev->>WDS: save a file
+    WDS->>WDS: incremental rebuild of changed module
+    WDS->>WS: push hash and ok notification
+    WS->>Browser: notify build is ready
+    Browser->>WDS: GET [hash].hot-update.json (manifest)
+    Browser->>WDS: GET [hash].[chunkId].hot-update.js (patch)
+    Browser->>Browser: walk graph to nearest module.hot.accept boundary
+    Browser->>Browser: swap module, call accept callback
+```
+*The notification travels over the WebSocket; the actual patch payload travels over plain HTTP.*
 
 #### `module.hot.accept` and its signature
 

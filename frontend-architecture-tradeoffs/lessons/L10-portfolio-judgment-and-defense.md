@@ -33,6 +33,18 @@ Every earlier rung presented a decision domain as if it could be evaluated in re
 
 The second-order effects are where staff engineers earn their title. Anyone can evaluate a single decision in isolation. The hard part is holding the whole board in your head, spotting when two individually-reasonable choices are in tension, and resolving that tension explicitly rather than letting it surface as a production incident six months later.
 
+```mermaid
+flowchart TD
+    Render["Rendering strategy"] --> Framework["Framework choice"]
+    Framework --> State["State and data design"]
+    State --> Styling["Styling approach"]
+    Framework --> Styling
+    Styling --> Boundary["Monolith vs MFE decision"]
+    Boundary --> Auth["Auth placement"]
+```
+
+*Each decision narrows the option space of the one after it — the coupling chain the bullets above describe, not the recommended build order (that ordering is in the next section).*
+
 ### The Portfolio Has a Topology
 
 Not all decisions are created equal as portfolio elements. They differ in two dimensions you've seen throughout this guide:

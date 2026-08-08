@@ -112,6 +112,18 @@ Here is a worked example. The choice is: **Should we add a Redis cache in front 
 
 **The fork:** Add Redis as a read-through cache in front of the `GET /users/:id/profile` endpoint, versus continue reading directly from Postgres on every request.
 
+```javascript
+async function getUserProfile(userId) {
+  const cached = await redis.get(`user:${userId}:profile`);
+  if (cached) return JSON.parse(cached);
+
+  const profile = await db.query('SELECT * FROM profiles WHERE user_id = $1', [userId]);
+  await redis.set(`user:${userId}:profile`, JSON.stringify(profile), 'EX', 60);
+  return profile;
+}
+```
+*Cache-aside: check the cache first, fall back to the database on a miss, repopulate before returning.*
+
 ---
 
 **BUYS (what the cache gives us)**

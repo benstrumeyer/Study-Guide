@@ -142,6 +142,31 @@ Godot's `Vector3.FORWARD` is defined as `Vector3(0, 0, -1)` — negative z. Keep
 
 Print this. Tape it to your monitor. You will look at it a hundred times in the next month.
 
+Each engine exposes its forward/right/up as named constants rather than hard-coded numbers, precisely so you never have to remember the sign of Z by hand:
+
+```csharp
+// Unity C#
+Vector3.forward   // (0, 0, 1)
+Vector3.right     // (1, 0, 0)
+Vector3.up        // (0, 1, 0)
+```
+
+```gdscript
+# Godot 4 GDScript
+Vector3.FORWARD   # (0, 0, -1)
+Vector3.RIGHT     # (1, 0, 0)
+Vector3.UP        # (0, 1, 0)
+```
+
+```cpp
+// Unreal C++
+FVector::ForwardVector  // (1, 0, 0)
+FVector::RightVector    // (0, 1, 0)
+FVector::UpVector       // (0, 0, 1)
+```
+
+*Same three concepts, three different sign conventions — use the named constant, never a hand-typed (0,0,1).*
+
 ---
 
 ### Points vs. Empty Space

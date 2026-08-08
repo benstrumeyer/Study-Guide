@@ -92,6 +92,23 @@ The ledger does not have to be sophisticated. A section in your project's decisi
 
 Without the trigger, debt entries are wishes. With the trigger, they are commitments.
 
+If the ledger lives in a tracker rather than a markdown file, the same four fields plus provenance become a structured record:
+
+```json
+{
+  "id": "DEBT-014",
+  "introduced": "2025-08-15",
+  "owner": "L. Chen",
+  "deferred": "HttpOnly, Secure cookie-based auth with CSRF protection",
+  "reason": "Internal tool only, short runway, backend coordination cost too high",
+  "costIfUnpaid": "XSS vulnerability, token accessible to injected scripts",
+  "blastRadius": "Internal tool, no customer PII, bounded impact",
+  "payDownTrigger": "Tool becomes customer-facing OR gains access to customer PII",
+  "linkedAdr": "ADR-009"
+}
+```
+*Same fields as the markdown template, shaped for a tracker or issue-label automation to query.*
+
 ### When not to build at all
 
 There is a third position on the dial that gets too little attention: do not build it. The ship-faster cut assumes you are building something. But sometimes the right architecture decision is to use a third-party service, not write the component at all, or stop the feature entirely.

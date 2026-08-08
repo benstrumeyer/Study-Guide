@@ -145,6 +145,22 @@ Step 4: Thread R writes the old value to the cache, overwriting Thread W's corre
 
 This isn't a theoretical edge case. Under moderate concurrency on any reasonably busy service, this race happens. The lower your TTL, the more often it happens. The longer your TTL, the longer you serve stale data when it does happen.
 
+```mermaid
+sequenceDiagram
+    participant W as Writer
+    participant DB as Database
+    participant C as Cache
+    participant R as Reader
+
+    W->>DB: write new value, version 2
+    R->>DB: read, returns old value version 1
+    W->>C: set cache to version 2
+    R->>C: set cache to version 1, overwrites
+    Note over C: Cache now serves version 1<br/>until TTL expires
+```
+
+*Update-on-write: the reader's stale write lands after the writer's correct one and sticks until expiry.*
+
 Now trace the same scenario with invalidate-on-write:
 
 ```

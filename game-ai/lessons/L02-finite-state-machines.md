@@ -68,6 +68,19 @@ Let us build the canonical example that appears in nearly every game AI textbook
 
 Notice that each transition arrow has exactly one owner: the state it departs from. The CHASE state checks whether to move to ATTACK, move to PATROL, or move to FLEE. It does not check things that are irrelevant to its situation (it does not, for example, check waypoint arrival — that is PATROL's job).
 
+```mermaid
+stateDiagram-v2
+    [*] --> PATROL
+    PATROL --> CHASE: playerVisible AND dist < sightRange
+    CHASE --> ATTACK: dist < attackRange
+    CHASE --> PATROL: not playerVisible AND timeOutOfSight > 5s
+    ATTACK --> CHASE: dist >= attackRange
+    ATTACK --> FLEE: health < 20 percent
+    CHASE --> FLEE: health < 20 percent
+    FLEE --> PATROL: distToSafeZone < 10 AND health > 50 percent
+```
+*The guard is always in exactly one of these four states; every arrow is owned by the state it leaves.*
+
 ### Entry and Exit Actions
 
 Raw behavior-per-frame is not the whole story. Many state changes need setup or teardown:

@@ -119,6 +119,23 @@ There are two important nuances. First, the saved plan file is a binary artifact
 
 In automated CI/CD pipelines, the pattern is: plan in one step, save to a file, store the file as a pipeline artifact, require a human approval, then apply the saved file in a subsequent step. This is the correct production workflow and it maps directly to what you are learning here.
 
+```mermaid
+sequenceDiagram
+    participant Eng as Engineer
+    participant CI as Colleague
+    participant TF as Terraform
+    participant State as State File
+
+    Eng->>TF: terraform plan
+    TF->>State: read state
+    TF-->>Eng: plan looks safe, walks away for coffee
+    CI->>TF: pushes a config change
+    Eng->>TF: terraform apply (no saved plan)
+    TF->>State: read state again
+    TF-->>Eng: applies a different plan than reviewed
+```
+*Without `-out`, the gap between plan and apply lets someone else's change slip in unreviewed.*
+
 ---
 
 ### destroy as the inverse of apply

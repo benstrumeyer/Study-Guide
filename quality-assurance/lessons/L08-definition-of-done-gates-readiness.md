@@ -55,6 +55,20 @@ Gates typically appear at several stages:
 - **Merge to main gates** — some teams run a longer, more thorough test pass after merge but before deployment. Slower tests, integration suites, performance benchmarks.
 - **Deployment gates** — conditions that must be true before a build is promoted to staging, or from staging to production. Smoke tests, manual sign-off for high-risk changes, security scanning results.
 
+```mermaid
+flowchart TD
+    A[Developer pushes code] --> B{"Pre-commit hooks pass?"}
+    B -- No --> B1[Push blocked locally]
+    B -- Yes --> C[Pull request opened]
+    C --> D{"CI suite and review pass?"}
+    D -- No --> D1[Merge blocked]
+    D -- Yes --> E[Merged to main]
+    E --> F{"Deployment smoke tests pass?"}
+    F -- No --> F1[Deployment halted]
+    F -- Yes --> G[Released to production]
+```
+*A blocking gate halts the pipeline on failure; a warning gate would let the same failure through with a flag instead.*
+
 ### The advanced judgment: blocking vs. warning
 
 This is where the lesson gets hard.
@@ -62,6 +76,17 @@ This is where the lesson gets hard.
 A gate that blocks on something it should not block on is not just annoying — it trains developers to work around it. If flaky tests cause the CI build to show red 30% of the time at random, and developers learn that they can re-run and it will go green eventually, the gate has taught the team that red does not mean danger. It means "try again." That learned behavior bleeds over to real failures. Gates that cry wolf do not get respected. They get bypassed, first in edge cases, then routinely.
 
 The test for whether a gate should block: **if a change that fails this condition reaches production, is there a material chance of a bad outcome?** Build failure — yes, block. Type errors or linting errors that are categorically wrong — depends on your standard, but probably block. A single flaky test that fails intermittently with no correlation to the change — warn, and route to a flakiness backlog. A security scan that finds a critical vulnerability — block, absolutely. A performance benchmark that is 2% slower than baseline due to noise — warn. A performance benchmark that is 40% slower — block.
+
+```yaml
+- name: Unit tests
+  run: npm test
+  # no continue-on-error: a failure here blocks the merge
+
+- name: Known-flaky integration suite
+  run: npm run test:integration
+  continue-on-error: true   # surfaces a failure but does not block the merge
+```
+*`continue-on-error` is the mechanical difference between a gate that blocks and one that only warns.*
 
 The symmetrical error is the warning-only gate on something that genuinely matters. If your pipeline warns that a change has no test coverage but does not block it, teams under pressure will ship untested code indefinitely and the warning becomes wallpaper. If your pipeline warns that a secret was committed but does not block the merge, the first time it matters it will not be caught. A warning is appropriate when the signal is noisy and the consequence is low. A block is appropriate when the signal is reliable and the consequence of letting it through is material.
 

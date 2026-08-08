@@ -42,6 +42,15 @@ This is the most principled mechanism. The graph makes the selection logic expli
 
 **Explicit file-to-test mapping.** A configuration or metadata layer declares which tests cover which source files. A developer (or a tool) maintains a mapping like "changes to `src/billing/invoice.js` should trigger `tests/billing/invoice.test.js` and `tests/integration/checkout.test.js`." Selection reads the diff, looks up each changed file in the map, and runs the union of all mapped tests.
 
+```json
+{
+  "src/billing/invoice.js": [
+    "tests/billing/invoice.test.js",
+    "tests/integration/checkout.test.js"
+  ]
+}
+```
+
 This is the most flexible mechanism, because you can encode knowledge that static analysis cannot infer. It is also the most maintenance-heavy, because the map must be kept in sync with the codebase as it evolves. A stale map is silently wrong in exactly the dangerous direction: it points you at tests you do not need and fails to point you at tests you do.
 
 **Coverage-based tooling.** During a full run (usually nightly), each test records which lines of code it actually executed. This produces a mapping from source lines to covering tests. When a change touches lines, you select the tests that covered any of those lines.

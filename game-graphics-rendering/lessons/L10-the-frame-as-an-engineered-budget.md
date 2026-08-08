@@ -69,6 +69,23 @@ A quick-and-dirty field test: halve your resolution. If the frame gets dramatica
 
 Similarly, temporarily remove all objects from the scene. If the frame is still slow, the overhead is structural (state setup, post-processing, UI, logic). If it's now fast, the scene content itself is the problem.
 
+```mermaid
+flowchart TD
+    A["Frame over budget"] --> B{"GPU time vs<br/>CPU render-thread time?"}
+    B -->|"GPU time larger"| C["GPU-bound"]
+    B -->|"CPU time larger"| D["CPU-bound"]
+    B -->|"Both busy, still slow"| E["Pipeline bubble:<br/>check sync points and barriers"]
+    C --> F{"Halve resolution:<br/>faster?"}
+    F -->|"Yes"| G["Fill-rate or bandwidth bound"]
+    F -->|"No"| H{"Swap shader for<br/>constant color: faster?"}
+    H -->|"Yes"| I["ALU bound"]
+    H -->|"No"| J["Vertex bound<br/>(try a lower LOD)"]
+    D --> K{"Draw calls in<br/>the thousands?"}
+    K -->|"Yes"| L["Draw call overhead:<br/>batch or instance"]
+    K -->|"No"| M["Culling or state-sorting<br/>overhead on CPU"]
+```
+*The CPU-vs-GPU diagnostic procedure from the paragraphs above, as a single decision tree.*
+
 ### Batching: Fewer Commands, Same Pixels
 
 **Batching** means combining multiple objects into a single draw call. Instead of submitting 1,000 separate draw calls for 1,000 grass tufts, you merge all their geometry into one vertex buffer and submit it once. The GPU draws the same pixels; the CPU avoids 999 expensive API calls.
@@ -82,6 +99,15 @@ The constraint is that everything in a batch must share the same render state â€
 ### Instancing: One Mesh, Many Transforms
 
 **GPU instancing** is batching's more powerful sibling for repeated geometry. You submit one draw call and tell the GPU "draw this mesh N times." Each instance gets a small per-instance data buffer (transform, color tint, material parameters) that the GPU reads during the vertex shader. The GPU can execute thousands of instances in a single draw call with extremely low overhead.
+
+```hlsl
+// One entry per instanced object, read by the vertex shader via SV_InstanceID
+struct InstanceData {
+    float4x4 modelMatrix;  // world transform for this instance
+    float4   colorTint;    // per-instance color variation
+    float    lodBias;      // per-instance LOD offset
+};
+```
 
 Instancing is ideal for: trees, grass, rocks, particle systems, crowds of similar characters, bullet casings, decorative props, building facade repetition. It requires all instances to share the same mesh and the same shader â€” though the per-instance data can vary colors, transforms, and shader parameters within limits.
 

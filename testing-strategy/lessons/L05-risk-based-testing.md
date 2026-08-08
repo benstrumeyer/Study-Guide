@@ -60,6 +60,16 @@ Some categories of code have high-risk profiles almost by definition. They deser
 
 **Complex pricing and tax branches.** Tax law varies by jurisdiction, product type, customer type, date, and sometimes bizarre one-off exemptions. These branches tend to be both volatile (tax law changes) and financially impactful (every miscalculation is a real dollar error, potentially regulatory). They deserve property-based tests and exhaustive branch coverage.
 
+```python
+from hypothesis import given, strategies as st
+
+@given(price_cents=st.integers(min_value=0, max_value=10_000_00),
+       discount_pct=st.integers(min_value=0, max_value=100))
+def test_discounted_price_never_negative_or_over_original(price_cents, discount_pct):
+    result = apply_discount(price_cents, discount_pct)
+    assert 0 <= result <= price_cents  # holds for every generated input, not just hand-picked ones
+```
+
 **Concurrency core.** Race conditions, deadlocks, and state corruption under concurrent access produce the most expensive class of bugs: intermittent, hard to reproduce, and sometimes only visible under load. The code that handles locks, queues, transactions, and shared state deserves specialized attention — and often specialized test infrastructure.
 
 ### The low-risk classes

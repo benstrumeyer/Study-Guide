@@ -67,7 +67,32 @@ Before any action fires, Playwright evaluates a set of **actionability checks** 
 
 Playwright checks these conditions in a **polling loop driven by the browser's own requestAnimationFrame cycle** — not by sleeping on the test side and re-querying. When a condition is not yet met, Playwright waits for a DOM mutation or animation frame that might change it, then re-evaluates. This is fundamentally different from: "sleep 100ms, try again, sleep 100ms, try again."
 
+```mermaid
+sequenceDiagram
+    participant Test as Test process
+    participant Browser as Browser process (CDP)
+
+    Test->>Browser: click(locator) command over WebSocket
+    loop until actionability checks pass
+        Browser->>Browser: check attached, visible, stable, enabled, receives-events
+        Browser-->>Test: not ready yet, will re-check on next mutation or frame
+    end
+    Browser->>Browser: dispatch the pointer event
+    Browser-->>Test: action acknowledged, click resolved
+```
+*Playwright's auto-wait as a polling loop over the persistent CDP connection, not a client-side sleep.*
+
 The default timeout for an action to succeed is **30 seconds** (configurable globally via `playwright.config.ts` or per-action). If all conditions are not met within that window, Playwright throws a `TimeoutError` with a detailed message describing which check failed. Check current docs for exact default values — they can change between major versions.
+
+A real `TimeoutError` names the failing check, not just "it timed out":
+
+```text
+TimeoutError: locator.click: Timeout 30000ms exceeded.
+Call log:
+  - waiting for getByRole('button', { name: 'Submit' })
+  - locator resolved to <button disabled>Submit</button>
+  - element is not enabled - retrying click action
+```
 
 ### Why `waitForTimeout` is the cardinal sin
 

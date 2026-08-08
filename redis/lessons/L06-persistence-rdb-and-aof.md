@@ -118,6 +118,16 @@ When Redis starts:
 2. If AOF is disabled but an RDB file exists, Redis loads from RDB.
 3. If neither exists, Redis starts with an empty dataset.
 
+```mermaid
+flowchart TD
+    Start["Redis process starts"] --> Q1{"AOF enabled and<br/>AOF file exists?"}
+    Q1 -->|Yes| AOFLoad["Load from AOF<br/>(replay every command)"]
+    Q1 -->|No| Q2{"RDB file exists?"}
+    Q2 -->|Yes| RDBLoad["Load from RDB<br/>(one-pass snapshot load)"]
+    Q2 -->|No| Empty["Start with empty dataset"]
+```
+*AOF wins over RDB whenever both are present, because it is always the more current record.*
+
 AOF replay is sequential and single-threaded. A large, unrewritten AOF can take minutes to replay. This is why `auto-aof-rewrite` matters for production: a well-tuned instance keeps the AOF lean enough that restarts are fast.
 
 If the AOF file is *partially written* at the end (the write was interrupted mid-command by a crash), Redis detects the truncation. With `aof-use-rdb-preamble yes` (the default in recent Redis versions), the AOF file begins with an embedded RDB snapshot followed by only the incremental command log since the last rewrite — this makes both the rewrite and the replay faster.

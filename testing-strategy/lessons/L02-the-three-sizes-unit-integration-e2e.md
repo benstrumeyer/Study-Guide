@@ -73,6 +73,34 @@ What this costs you:
 - **Maximum flakiness.** Every real system boundary is a source of nondeterminism. The browser might time out waiting for an animation. The test environment might return a 429 from a rate limiter. A background job might run slower than expected and the assertion fires before the job finishes. E2e tests are famously, chronically flaky, and flaky tests erode trust in the suite faster than almost anything else.
 - **Worst failure localization.** When an e2e test fails, you know the user-visible behavior is broken. You do not know why. Was it the frontend? The API contract? The database query? The auth token? Debugging an e2e failure often means re-running the test manually, adding logging, and bisecting across layers — a process that can take far longer than fixing the actual bug.
 
+### The same behavior, tested at each size
+
+The clearest way to feel the trade-off is to see one feature — a 20%-off discount code applied at checkout — tested once at each size:
+
+```javascript
+// Unit — pure function, no I/O, milliseconds
+test('applyDiscount subtracts 20% for code SAVE20', () => {
+  expect(applyDiscount(10000, 'SAVE20')).toBe(8000); // cents
+});
+
+// Integration — real DB, real HTTP handler, no browser
+test('checkout persists the discounted total to the orders table', async () => {
+  await request(app).post('/checkout').send({ cartId, code: 'SAVE20' });
+  const order = await db.query('select total_cents from orders where cart_id = $1', [cartId]);
+  expect(order.rows[0].total_cents).toBe(8000);
+});
+
+// E2e — real browser, real deployed stack, minutes
+test('user sees the discounted total on the confirmation page', async () => {
+  await page.fill('#discount-code', 'SAVE20');
+  await page.click('#apply');
+  await page.click('#complete-checkout');
+  await expect(page.locator('#order-total')).toHaveText('$80.00');
+});
+```
+
+Each one exercises the same rule at a different blast radius — the unit test proves the arithmetic, the integration test proves the value actually lands in the database, and the e2e test proves a real user sees it rendered.
+
 ### The master trade-off, stated plainly
 
 As you climb from unit to integration to e2e, you gain one thing and lose four:

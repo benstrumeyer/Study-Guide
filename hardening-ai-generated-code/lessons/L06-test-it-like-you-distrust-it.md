@@ -58,6 +58,21 @@ Ask a model to "write tests for this" and you'll typically get a suite that runs
 
 A passing AI-written test suite is evidence that the code and the tests agree with each other. It is not evidence that either one is correct, because both came from the same source and inherit the same misunderstandings.
 
+```javascript
+// generated test — weak assertion, would pass even if the math is wrong
+test("applies discount", () => {
+  const result = applyDiscount(100, 20);
+  expect(result).toBeGreaterThan(0); // never actually checks the value
+});
+
+// replacement — expected value computed independently, by hand
+test("applies discount", () => {
+  expect(applyDiscount(100, 20)).toBe(80); // 100 - (100 * 20 / 100), derived by hand
+});
+```
+
+*The first test would pass for almost any implementation, including a broken one; the second can only pass for the correct one.*
+
 ### The load-bearing question for every generated test
 
 For every test in the generated suite, ask one question and force yourself to actually answer it, not just skim past it: **would this test fail if the code were wrong in the way I'm worried about?**

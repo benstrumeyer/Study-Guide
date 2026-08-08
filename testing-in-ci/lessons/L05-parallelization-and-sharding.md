@@ -80,6 +80,12 @@ Each worker must have its own isolated world. The phrase sounds abstract; here i
 
 **Dynamically assigned ports.** Instead of hard-coding port 3000 in your test helper, ask the OS for an available port — bind to port 0, which causes the OS to assign an unused ephemeral port — and pass that port to the server under test. Each worker gets a different port automatically, with no coordination required.
 
+```javascript
+const server = net.createServer();
+server.listen(0); // OS assigns a free ephemeral port
+const { port } = server.address();
+```
+
 **No shared mutable globals.** Module-level state that persists across tests — caches, configuration singletons, connection pools seeded with test data — must be reset before each test or scoped to the test process. If a module caches a value on first access and your test expects an uncached state, parallel workers will race to initialize that cache in undefined order.
 
 The overarching principle is: a worker should be able to run its entire assigned set of tests as if it were the only process in the world. Nothing it does should affect another worker. Nothing another worker does should affect it. This is the definition of hermetic execution extended from the individual test level to the worker level.

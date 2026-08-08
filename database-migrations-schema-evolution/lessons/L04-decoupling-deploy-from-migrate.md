@@ -177,6 +177,24 @@ INSERT INTO users (email_address, ...) VALUES ($1, ...);
 A plain `RENAME COLUMN` is fundamentally incompatible with a rolling
 deploy, independent of how careful your release process is.
 
+```mermaid
+sequenceDiagram
+    participant Old as Old-code Pod
+    participant DB as orders table
+    participant Mig as Migration Job
+    participant New as New-code Pod
+
+    Old->>DB: SELECT email FROM orders
+    DB-->>Old: OK
+    Mig->>DB: ALTER TABLE orders RENAME COLUMN email TO email_address
+    Note over DB: Rename commits instantly, no rewrite
+    Old->>DB: SELECT email FROM orders
+    DB-->>Old: ERROR, column "email" does not exist
+    New->>DB: SELECT email_address FROM orders
+    DB-->>New: OK
+```
+*Old-code pods keep querying the renamed column for the rest of the rollout window, failing every request until they're replaced.*
+
 **Attempt 2 — expand step with dual-schema-tolerant code:**
 
 ```sql

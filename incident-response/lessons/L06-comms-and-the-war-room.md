@@ -42,6 +42,18 @@ External communication is for everyone else: customers who are experiencing the 
 
 Notice what the external update does not contain: the name of the broken service, the stack trace, the hypothesis being tested, the engineer who owns the broken component. None of that is relevant to the person who cannot upload their file. Dumping internal chatter into an external channel does not make you seem more transparent. It makes you seem panicked and disorganized, and it creates fresh anxiety in people who were waiting for clarity.
 
+The record that produces that update is itself deliberately thin — impact and cadence, nothing from the internal investigation:
+
+```json
+{
+  "status": "investigating",
+  "impact": "minor",
+  "affected": "file uploads over 10 MB",
+  "message": "Users attempting to upload files larger than 10 MB may see failures.",
+  "next_update_by": "2026-08-07T15:30:00-04:00"
+}
+```
+
 The line between internal and external breaks down in both directions. Raw engineering chatter leaking onto a status page or external Slack community is the obvious failure. But the reverse failure is subtler and equally damaging: executives and stakeholders who are not being kept informed start coming into the internal war room and asking questions there. Now the responders who are trying to fix the problem are also fielding executive questions in the same channel where they are coordinating the fix. The cognitive cost of context-switching between "should I revert this configuration change or try a targeted fix" and "yes, we are doing everything we can, I will have an update shortly" is not small. It is exactly the kind of attention drain that turns a thirty-minute incident into a three-hour one.
 
 The solution is the same: one clean line, actively maintained. The comms lead sends external updates. The comms lead handles the questions that come back. The internal war room stays focused on the work.
@@ -67,6 +79,21 @@ Every time a stakeholder or customer sends "any update?" or "any news?" the comm
 The next-update time breaks the anxiety loop at its root. The question "any update?" is an anxiety management behavior. The person asking is not sure anything is happening. They are checking in to feel less helpless. When they know the next update is coming at 3:30 and it is currently 3:15, they have an answer to their anxiety: wait fifteen minutes. The question becomes unnecessary.
 
 This is why a missed cadence is not just a process failure. It is a trust violation. If the team promised 3:30 and it is 3:32 with no update, every person waiting has had their trust model confirmed as correct: the updates are unreliable, so I need to ask directly. The flood resumes. The only way to earn back the ability to tell people to wait is to deliver reliably for several cycles in a row.
+
+```mermaid
+sequenceDiagram
+    participant R as Responders
+    participant CL as Comms lead
+    participant S as Stakeholders
+
+    R->>CL: status sentence, every few minutes
+    CL->>S: "Investigating, next update by 3:30 PM"
+    S->>CL: "any update?"
+    CL->>S: "still investigating, on track for 3:30"
+    Note over R: no interruption reaches the responders
+    CL->>S: "next update by 4:00 PM" at 3:30
+```
+*The comms lead sits between two conversations, absorbing the anxiety-driven pings so they never reach the people fixing the problem.*
 
 ### Interruptions are not free
 

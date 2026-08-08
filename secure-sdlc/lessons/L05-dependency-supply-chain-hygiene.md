@@ -38,6 +38,18 @@ The practical rule: **lockfiles are not optional, and lockfile diffs get reviewe
 3. **What if no fix existed yet?** Then it drops to the "no fix available, directly used" row of the policy table — still blocks, but the remediation isn't "upgrade," it's "patch around it" (strip the cookie manually, pin `maxRedirects: 0`, or swap libraries) with a documented mitigation attached to the PR, not a silent exception.
 4. **Is this transitive?** If `axios` isn't in our `package.json` at all but is three levels deep under some other SDK, the fix might not be a one-line bump — it might require waiting on the parent package to update, which is exactly the "block on something you can't fix yourself" trap the policy table calls out. That's when it degrades to warn-with-ticket-and-SLA instead of a hard block, so the team isn't stuck unable to ship anything until an upstream maintainer responds.
 
+```mermaid
+flowchart TD
+    A["CVE-2023-45857 flagged<br/>HIGH severity in axios"] --> B{"Is the vulnerable<br/>path reachable?"}
+    B -->|"No — server-to-server,<br/>no cookie jar"| C["Exposure near zero,<br/>demote from urgent"]
+    B -->|"Yes — cross-origin<br/>with cookies"| D{"Is a fix available?"}
+    D -->|"Yes, axios@1.6.0"| E["Block merge,<br/>bump the version"]
+    D -->|No| F{"Directly declared<br/>or transitive?"}
+    F -->|Direct| G["Block, document a<br/>manual mitigation"]
+    F -->|"Transitive, 3+ levels"| H["Warn with ticket and SLA,<br/>not a hard block"]
+```
+*Severity alone is a starting point — reachability and fix-availability decide whether it's a block, a mitigation, or a tracked warning.*
+
 This is the muscle the policy table is trying to build into a reflex: severity alone is a starting point, not a verdict. Reachability and fix-availability are what actually separate "fix this today" from "track this and move on."
 
 ## The workflow
@@ -220,9 +232,9 @@ That's the full artifact: a real, merge-blocking CI check on a real repo; a capt
 
 ## Going deeper
 
-- The existing **[supply-chain-security](../supply-chain-security/_index.md)** guide covers the broader landscape this lesson only samples — SBOMs in depth, SLSA provenance levels, build-pipeline hardening, and reproducible builds. Start there for the org-wide supply-chain program; this lesson is the PR-time habit that program depends on.
-- **[secrets-management](../secrets-management/_index.md)** — a `postinstall` script from a compromised dependency is one of the most common vectors for exfiltrating secrets from CI; that guide covers the injection side of keeping secrets out of reach even when a dependency goes rogue.
-- **[cicd-pipelines](../cicd-pipelines/_index.md)** — for the mechanics of wiring required status checks, branch protection, and how SCA sits alongside SAST and test gates in a single pipeline.
+- The existing **[supply-chain-security](../../supply-chain-security/_index.md)** guide covers the broader landscape this lesson only samples — SBOMs in depth, SLSA provenance levels, build-pipeline hardening, and reproducible builds. Start there for the org-wide supply-chain program; this lesson is the PR-time habit that program depends on.
+- **[secrets-management](../../secrets-management/_index.md)** — a `postinstall` script from a compromised dependency is one of the most common vectors for exfiltrating secrets from CI; that guide covers the injection side of keeping secrets out of reach even when a dependency goes rogue.
+- **[cicd-pipelines](../../cicd-pipelines/_index.md)** — for the mechanics of wiring required status checks, branch protection, and how SCA sits alongside SAST and test gates in a single pipeline.
 - Sibling **[L04 — SAST, Secrets, and the Security PR Checklist](./L04-sast-secrets-pr-checklist.md)** — the code-you-wrote counterpart to this lesson's code-you-imported focus; together they're the two halves of "what gets scanned before merge."
 - Sibling **[L07 — Security Gates in CI/CD](./L07-cicd-security-gates.md)** — generalizes the block-vs-warn policy pattern built here to every gate type (SAST, DAST, SCA, secrets), including the accountable-exception process in full.
 - For the specific incidents referenced above: research "event-stream npm backdoor 2018" and "xz-utils backdoor CVE-2024-3094" — both are widely written up post-mortems and worth reading end to end once, since they're the canonical case studies for why category 3 (supply-chain compromise) needs different controls than plain CVE scanning.

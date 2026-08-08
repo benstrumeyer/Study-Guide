@@ -95,6 +95,17 @@ Descending past the target layer has a specific cost: it adds complexity to your
 
 The test for "am I in the right layer?": can you state, in plain English, what this function is doing in domain terms? "This function computes the total price for a list of line items by applying discount rules" — yes, you are in the domain layer. "This function constructs and fires a parameterized SQL query" — you are in the data-access layer. If you are looking for a pricing bug and you have descended into the data-access layer, you went one hop too deep. Climb back.
 
+```mermaid
+flowchart TD
+    A["Skim function for its calls<br/>(high altitude)"] --> B{"Which call is<br/>load-bearing?"}
+    B --> C["Step over the rest<br/>note and ignore"]
+    B --> D["Descend one hop<br/>go-to-definition"]
+    D --> E{"Can I state what this<br/>function does in domain terms?"}
+    E -->|No, still glue code| A
+    E -->|Yes, target layer reached| F["Stop. Read at low altitude."]
+```
+*The trace loop: skim, pick the one load-bearing call, descend, and stop the moment you can name the layer in domain terms.*
+
 ### The spectrum: breadth-first versus single-path
 
 There are two failure modes that bracket the correct approach.

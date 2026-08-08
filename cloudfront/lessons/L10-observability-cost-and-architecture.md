@@ -106,6 +106,26 @@ Origin failover is **request-scoped**: it reacts to a failed individual request,
 - Origin group = same content, redundant sources (primary + hot spare).
 - Multiple behaviors = different content types or different origins by path (e.g., `/api/*` → ALB, `/static/*` → S3).
 
+The shape of an origin group, expressed the way `DistributionConfig` carries it:
+
+```json
+{
+  "OriginGroups": {
+    "Quantity": 1,
+    "Items": [{
+      "Id": "primary-with-failover",
+      "FailoverCriteria": {
+        "StatusCodes": { "Quantity": 4, "Items": [500, 502, 503, 504] }
+      },
+      "Members": {
+        "Quantity": 2,
+        "Items": [{ "OriginId": "alb-primary" }, { "OriginId": "alb-secondary" }]
+      }
+    }]
+  }
+}
+```
+
 ### Cost model: the five dials
 
 CloudFront charges break into five categories. Check the official pricing page for exact current rates; the relative magnitudes below are the stable insight.
@@ -149,6 +169,23 @@ This is your at-a-glance health panel. Annotate the dashboard with your baseline
 
 **Step 5: Create Athena tables over standard logs.**
 In Athena, create an external table pointing to your S3 log bucket. The partition scheme should include year/month/day/hour. This enables ad-hoc forensic queries without loading data into a database. AWS provides a CloudFormation template and sample DDL — see the current documentation for the exact column list, as it changes with the v2 log format.
+
+```sql
+CREATE EXTERNAL TABLE cloudfront_logs (
+  date STRING,
+  time STRING,
+  x_edge_location STRING,
+  sc_bytes BIGINT,
+  c_ip STRING,
+  cs_uri_stem STRING,
+  sc_status INT,
+  x_edge_result_type STRING,
+  time_taken FLOAT
+)
+PARTITIONED BY (year STRING, month STRING, day STRING, hour STRING)
+ROW FORMAT DELIMITED FIELDS TERMINATED BY '\t'
+LOCATION 's3://my-cf-logs-bucket/cloudfront-logs/';
+```
 
 ### Phase 2 — Diagnose a sudden hit-rate drop
 
@@ -322,6 +359,20 @@ Build this in CloudWatch Dashboards. Annotate each widget with interpretation no
 - `CacheHitRate` stable + `OriginLatency` stable + `5xxErrorRate` spikes: errors are coming from the cache (CloudFront returning cached error responses). Check `ErrorCachingMinTTL` — if it is set too high, a brief origin blip can result in cached 5xx responses being served for minutes.
 - `CacheHitRate` drops + `OriginLatency` stable + `5xxErrorRate` stable: pure cache configuration regression. Origin is healthy but the cache is being bypassed. Start the runbook at Step 4.
 - `CacheHitRate` drops + `Requests` spikes: new traffic burst with a cold cache. Normal after a deploy or a traffic event; should self-resolve as the cache warms. If it doesn't recover within 10–15 minutes, the content may be uncacheable.
+
+```mermaid
+flowchart TD
+    A["CacheHitRate drops"] --> B{"OriginLatency rising?"}
+    B -- Yes --> C{"5xxErrorRate rising?"}
+    C -- Yes --> D["Cache-miss cascade: restore hit rate, consider WAF throttle"]
+    C -- No --> E["Origin fetch slower but healthy: check origin performance"]
+    B -- No --> F{"5xxErrorRate spiking?"}
+    F -- Yes --> G["Cached error responses: check ErrorCachingMinTTL"]
+    F -- No --> H{"Requests also spiking?"}
+    H -- Yes --> I["Cold cache from new traffic burst: should self-warm"]
+    H -- No --> J["Pure cache configuration regression: start runbook Step 4"]
+```
+*The interpretation guide above as a decision path: which metric combination points to which root cause.*
 
 ### 3c — Cost-driver analysis: the top three levers
 

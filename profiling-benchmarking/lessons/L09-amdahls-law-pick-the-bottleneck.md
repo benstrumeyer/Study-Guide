@@ -46,6 +46,15 @@ A phase that takes **20%** of total time has a ceiling of `1 / 0.8 = 1.25x`. You
 
 A phase that takes **5%** of total time has a ceiling of `1 / 0.95 ≈ 1.05x`. Five percent improvement. You would barely notice it on a stopwatch.
 
+```python
+def amdahl_ceiling(phase_share_of_total):
+    return 1 / (1 - phase_share_of_total)
+
+amdahl_ceiling(0.05)   # 1.0526... — a 5% phase caps you at ~5% overall
+```
+
+*The ceiling formula as a one-line check — run it before spending a day on a candidate phase.*
+
 The arithmetic is brutal and it does not care how elegant your optimization is. You can rewrite a five-percent phase in hand-tuned assembly, reduce it to a lookup table, eliminate every allocation, replace three network calls with one — and you still cannot move the needle past five percent on the total. The gas station pump is a gas station pump.
 
 This is why the expert workflow always starts from a profile, not from a suspicion. A profile gives you *p* — the actual fraction each phase owns. Without that number, you are choosing optimizations based on visibility, familiarity, and interest, not on mathematical potential.

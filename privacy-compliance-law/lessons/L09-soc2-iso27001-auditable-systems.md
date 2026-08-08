@@ -224,7 +224,7 @@ Having a written incident response plan that nobody has read, or a change-manage
 
 **Practice:** Run the controls matrix for one service. For each control, test whether you can produce the evidence today without manual effort. Find three controls where you cannot. Implement automated evidence collection for one.
 
-**See also:** [../threat-modeling/_index.md](../threat-modeling/_index.md) for the risk-assessment methodology that feeds into SOC 2's risk management controls.
+**See also:** [../threat-modeling/_index.md](../../threat-modeling/_index.md) for the risk-assessment methodology that feeds into SOC 2's risk management controls.
 
 **Bridge to L10 — Privacy by Design:**
 SOC 2 proves to external auditors that your security controls work. Privacy by design is about ensuring that privacy protections are built into systems from the start, not just demonstrated to auditors. L10 covers DPIAs, privacy-by-design principles, and how to set a compliance standard for an engineering organization so that future systems are compliant by default rather than by exception.

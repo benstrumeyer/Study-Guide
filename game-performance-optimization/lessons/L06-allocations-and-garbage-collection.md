@@ -49,6 +49,17 @@ Most modern GCs are **generational**, based on the empirical observation that mo
 
 The critical word above was "stop." Many GC implementations require a **stop-the-world** pause: all application threads must be halted so the GC can safely walk the heap without references changing under it. Even concurrent GCs — which do most of their work in parallel with your threads — typically have short stop-the-world phases. For most applications a 5-millisecond GC pause is invisible. For a game targeting 16 ms per frame (60 Hz), a 5 ms pause eats 31% of your budget in a single, unpredictable shot. For 120 Hz (8.3 ms budget), it is a full-blown hitch.
 
+```mermaid
+stateDiagram-v2
+    [*] --> YoungGen: heap allocation
+    YoungGen --> Collected: unreachable at young-gen GC
+    YoungGen --> OldGen: survives young-gen collection
+    OldGen --> Collected: unreachable at old-gen GC
+    Collected --> [*]
+```
+
+*Most objects die young and never leave the nursery — the expensive old-generation sweep only happens to what survives.*
+
 The cruel irony is that GC pauses are not proportional to how much memory you allocate right now. They are triggered by how fast you exhaust the young generation, and their cost is proportional to how many live objects the GC finds to traverse. If you have a large scene with many game objects already alive and you are also generating thousands of small temporaries every frame, the GC has to scan all of it.
 
 ### Why GC Spikes Line Up With Frame Hitches

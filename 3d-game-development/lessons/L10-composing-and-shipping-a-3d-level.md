@@ -159,6 +159,19 @@ From L09 you know how the player moves. NPC enemies and companions also move, bu
 - *Max slope* — walkable incline angle. Match your player controller's max slope from L09 for consistency.
 - *Step height* — largest vertical step an agent can ascend without a ramp.
 
+These four numbers are the entire bake configuration, and they should trace directly back to the character controller's capsule from L09:
+
+```json
+{
+  "agentRadius": 0.4,
+  "agentHeight": 1.8,
+  "maxSlopeDegrees": 45,
+  "stepHeight": 0.3
+}
+```
+
+*Mismatch these against the player capsule's radius and slope limit and NPCs will path through corners the player cannot fit through.*
+
 **Off-mesh links.** Connections the baker cannot infer automatically — jumping across a gap, climbing a ladder, teleporting through a portal. Added manually or procedurally. Without them, NPCs will not use shortcuts the player can freely take.
 
 **Dynamic navmesh updates.** When a door opens or a physics object blocks a corridor, the navmesh needs to update locally. Most engines support local re-baking of a dirty region at runtime, but this has a CPU cost. Minimize dynamic updates by keeping most level geometry static.
@@ -179,6 +192,17 @@ A scene that runs at 45 fps when you want 60 is losing roughly 5.5 ms somewhere.
 **GPU-bound heuristics.** If your frame time is consistently near your budget but frame *variance* is low, you are likely GPU-bound. If frame time is stable but suddenly spikes when you look at a specific area, that area has a localized bottleneck (a complex shader, a shadow caster cluster, a particle system).
 
 **CPU-bound heuristics.** If the GPU is frequently idle while the CPU is working (visible in GPU profiler as "CPU stall" bubbles), you are CPU-bound. Common CPU culprits: too many draw calls (CPU overhead per call), too many scripts running per frame, overly broad physics queries.
+
+```mermaid
+flowchart TD
+    A["Frame time over budget"] --> B{"Is the GPU idle,<br/>waiting on the CPU?"}
+    B -->|Yes| C["CPU-bound —<br/>profile transforms, physics, culling, scripts"]
+    B -->|No, GPU stays busy| D["GPU-bound —<br/>profile shadow maps, G-buffer fill, post-process"]
+    C --> E["Fix the hot path, re-measure"]
+    D --> F["Fix the hot pass, re-measure"]
+```
+
+*The first branch in any profiling session — CPU-bound and GPU-bound fixes do not overlap, so guessing which one you have wastes the whole session.*
 
 **Do not optimize blindly.** Profile, form a hypothesis ("I think this particle system is the GPU bottleneck"), test the hypothesis (disable the particle system and measure), confirm the gain, then fix the root cause. Repeat.
 

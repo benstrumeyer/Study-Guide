@@ -105,6 +105,18 @@ Or using a wrapper utility (see Pitfalls section for a cleaner pattern).
 
 **Note:** Express 5, when it becomes stable, handles promise rejections automatically. If you're on Express 5, verify the current docs — you may not need to forward manually. But Express 4 (still dominant as of this writing) requires explicit forwarding.
 
+```mermaid
+flowchart TD
+    A["Something goes wrong"] --> B{"How does it happen?"}
+    B -->|"Sync throw in handler"| C["Express catches it automatically"]
+    B -->|"next(err) called explicitly"| D["Forwarded to the error track"]
+    B -->|"Async rejection, not awaited/caught"| E["Unhandled — request hangs<br/>(Express 4 never sees it)"]
+    C --> F["Error-handling middleware<br/>(err, req, res, next)"]
+    D --> F
+    E -.->|"only reaches F if manually<br/>forwarded via try/catch + next(err)"| F
+```
+*Only two of the three paths reach the centralized error handler automatically — async rejections must be forwarded by hand.*
+
 ### The error handler placement
 
 Your error-handling middleware must be registered **after** all your routes and normal middleware. Express processes the stack top-to-bottom. If you register the error handler before your routes, it sits above them in the stack and will never receive errors from routes registered after it.

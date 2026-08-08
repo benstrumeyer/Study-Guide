@@ -76,6 +76,21 @@ That last row matters: not every check earns "block" on day one. A brand-new DAS
 
 Two gates, not five, because every check attaches to the *earliest* gate that can see it — DAST is the exception, since it structurally cannot run before something is deployed.
 
+```mermaid
+flowchart TD
+    A["PR opened"] --> B["Parallel checks: tests,<br/>SAST, secrets, SCA, IaC static"]
+    B --> C{"merge-gate:<br/>any blocking finding?"}
+    C -->|Block| X1["PR stays open —<br/>fix or file exception"]
+    C -->|Pass| D["Merge to main,<br/>build and tag image"]
+    D --> E["Post-build checks: image<br/>scan, IaC plan re-scan"]
+    E --> F{"release-gate:<br/>any blocking finding?"}
+    F -->|Block| X2["terraform apply /<br/>deploy blocked"]
+    F -->|Pass| G["Deploy to staging"]
+    G --> H["Nightly DAST"]
+    H --> I["Manual approval,<br/>deploy to prod"]
+```
+*Two gates, positioned where each check can first run — a merge gate at PR time, a release gate right before deploy.*
+
 **B. Policy-as-code file** (`security/gate-policy.yml`, checked into the repo, reviewed like any other config change):
 
 ```yaml
@@ -203,11 +218,11 @@ A gate with zero overrides for months either means the policy is exactly right o
 
 ## Going deeper
 
-- [supply-chain-security](../supply-chain-security/_index.md) — the broader program (SBOMs, provenance, build-pipeline hardening) that the SCA and IaC checks in this lesson's gate are one PR-time slice of.
-- [cicd-pipelines](../cicd-pipelines/_index.md) — the general mechanics of required status checks, branch protection, and job dependency graphs this lesson's gate design is built on top of; read this for the non-security-specific pipeline architecture.
-- [testing-in-ci](../testing-in-ci/_index.md) — how the abuse-case tests from L06 sit in the same CI test-pyramid infrastructure the gate depends on.
-- [code-review](../code-review/_index.md) — the human-review discipline that governs changes to the policy and exceptions files themselves, since those are code too.
-- [risk-management](../risk-management/_index.md) — the general framework for reasoning about severity, likelihood, and exposure that underlies every block/warn threshold decision in this lesson.
+- [supply-chain-security](../../supply-chain-security/_index.md) — the broader program (SBOMs, provenance, build-pipeline hardening) that the SCA and IaC checks in this lesson's gate are one PR-time slice of.
+- [cicd-pipelines](../../cicd-pipelines/_index.md) — the general mechanics of required status checks, branch protection, and job dependency graphs this lesson's gate design is built on top of; read this for the non-security-specific pipeline architecture.
+- [testing-in-ci](../../testing-in-ci/_index.md) — how the abuse-case tests from L06 sit in the same CI test-pyramid infrastructure the gate depends on.
+- [code-review](../../code-review/_index.md) — the human-review discipline that governs changes to the policy and exceptions files themselves, since those are code too.
+- [risk-management](../../risk-management/_index.md) — the general framework for reasoning about severity, likelihood, and exposure that underlies every block/warn threshold decision in this lesson.
 - Sibling [L04 — SAST, Secrets, and the Security PR Checklist](./L04-sast-secrets-pr-checklist.md) and [L05 — Your Dependencies Are Part of Your Codebase](./L05-dependency-supply-chain-hygiene.md) — both sketch a block/warn policy for their own single check type; this lesson generalizes that pattern into one gate covering every check type at once.
 - Sibling [L06 — Testing for What Breaks on Purpose](./L06-testing-for-abuse-cases.md) — the abuse-case and DAST checks that feed directly into this lesson's merge and release gates.
 - Sibling [L08 — Secure by Default, Part Two — Deploy and Runtime](./L08-secure-deploy-and-runtime.md) — the image-scanning and infra-hardening checks that feed the release gate, and what happens to a workload after it clears this lesson's gates.

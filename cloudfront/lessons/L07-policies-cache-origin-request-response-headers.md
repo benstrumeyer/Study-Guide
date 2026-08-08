@@ -64,6 +64,18 @@ The origin request policy declares additional headers, cookies, and query string
 
 The decoupling only works cleanly for headers that are safe to key on OR safe to forward blindly. `Authorization` sits in an awkward middle: you almost certainly want to forward it (your origin needs to authenticate the request) but not key on it (the response is not truly per-user cacheable — or caching is simply disabled). Know your use case before choosing.
 
+```mermaid
+flowchart TD
+    R["Viewer request, path /dashboard, header Authorization Bearer xyz"] --> CP["Cache Policy: key dimensions = path only"]
+    R --> ORP["Origin Request Policy: forward Authorization header"]
+    CP --> Key["Cache key = /dashboard"]
+    ORP --> Fwd["Origin receives Authorization header"]
+    Key --> Origin["Origin request assembled"]
+    Fwd --> Origin
+    Origin --> S["Response cached under /dashboard; Authorization never enters the lookup"]
+```
+*The same header takes two different paths: the cache policy decides what identifies a cached copy, the origin request policy decides what the backend hears, and only one of those affects hit rate.*
+
 #### 3. Response Headers Policy
 
 The response headers policy operates at the other end of the round trip. After CloudFront receives a response from the origin (or serves from cache), it applies this policy to the response before returning it to the viewer. You can:

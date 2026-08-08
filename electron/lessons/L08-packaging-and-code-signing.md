@@ -33,6 +33,17 @@ Skip any step and something breaks: unsigned macOS apps are quarantined by Gatek
 
 The configuration lives in `package.json` under a `"build"` key, or in a standalone `electron-builder.yml` / `electron-builder.json5` file. Both are equivalent; the `package.json` approach is more common for smaller projects.
 
+```mermaid
+flowchart TD
+  A["Install production deps<br/>rebuild native addons"] --> B["Pack source into .asar archive"]
+  B --> C["Copy Electron's prebuilt binaries"]
+  C --> D["Sign binary and helpers"]
+  D --> E["Wrap in platform installer<br/>(dmg, NSIS exe, deb/AppImage)"]
+  E --> F["Notarize (macOS only)"]
+```
+
+*What one `electron-builder build` invocation does, in order.*
+
 ### The asar archive
 
 `.asar` files deserve their own paragraph because they cause the single most common packaging bug.

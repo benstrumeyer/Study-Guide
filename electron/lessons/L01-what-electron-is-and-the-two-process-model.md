@@ -62,6 +62,19 @@ app.on('window-all-closed', () => {
 
 **`app` `'activate'`** fires on macOS when the user clicks the dock icon and no windows are currently open. The convention is to re-create the main window at this point. This event does not fire on Windows or Linux.
 
+```mermaid
+flowchart TD
+  A["app.whenReady() resolves"] --> B[createWindow]
+  B --> C{All windows closed?}
+  C -->|Yes| D{"process.platform !== 'darwin'?"}
+  D -->|Yes| E[app.quit]
+  D -->|No| F[Stay alive, dock icon remains]
+  F --> G["'activate' fires<br/>(dock icon clicked)"]
+  G -->|"BrowserWindow.getAllWindows().length === 0"| B
+```
+
+*The platform-dependent quit decision that the `window-all-closed` and `activate` handlers implement together.*
+
 ### BrowserWindow
 
 `BrowserWindow` is the class you instantiate to create a native OS window containing a Chromium renderer. Every window you create spawns a new renderer process (or reuses one in some configurations, but treat it as one process per window). The constructor accepts an options object that controls:

@@ -76,6 +76,18 @@ Short recovery time reflects several capabilities: good observability (you notic
 
 Long recovery time means incidents linger. Users experience degraded service for hours. On-call engineers spend their nights fighting fires. The organizational trust that comes from reliable software erodes. And the root cause is usually the same: changes are too large to understand quickly, the deployment pipeline lacks easy rollback, or the team does not have enough visibility into what is happening in production to diagnose the problem fast.
 
+Put the four together and a monthly report is a small, dense object — not four separate charts to hunt across:
+
+```json
+{
+  "window": "2026-07-01/2026-07-31",
+  "deploymentFrequency": { "count": 47, "unit": "per_week", "value": 10.8 },
+  "leadTimeForChanges": { "medianHours": 3.2, "p90Hours": 18.5 },
+  "changeFailureRate": { "failed": 3, "total": 47, "rate": 0.064 },
+  "recoveryTime": { "medianMinutes": 22, "p90Minutes": 210 }
+}
+```
+
 ---
 
 ### The Counterintuitive Core Finding

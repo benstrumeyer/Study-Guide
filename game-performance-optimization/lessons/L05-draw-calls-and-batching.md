@@ -89,6 +89,16 @@ The payoff is significant: 1,000 trees that are all the same mesh and material c
 
 Instancing does not help if every object uses a different mesh. You can't instance a knight and a barrel together. It also does not help if objects use different material parameter values (different colors, different textures) unless the shader is written to read per-instance buffers — which is possible and worth doing, but requires shader work.
 
+```csharp
+// Unity: one call renders every tree with the same mesh and material.
+material.enableInstancing = true;
+
+Matrix4x4[] transforms = new Matrix4x4[treeCount]; // one per instance
+// ... fill transforms with each tree's position/rotation/scale ...
+
+Graphics.DrawMeshInstanced(treeMesh, submeshIndex: 0, material, transforms, treeCount);
+```
+
 ### Texture Atlasing: Collapsing the Material Boundary
 
 The deepest reason draw calls explode in a real scene is usually not geometry — it's materials. Each unique texture or unique shader variation creates a batch boundary. Objects that share geometry but use different textures cannot be combined.

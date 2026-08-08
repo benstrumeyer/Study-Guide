@@ -32,6 +32,20 @@ Org-level migration governance is built in layers, roughly in this order, becaus
 
 In practice this is usually a small cross-service scraper: a scheduled job that reads each service's migration directory (or its `schema_migrations` table via a read replica) and writes a normalized record — service, table(s) touched, operation type, author, timestamp — into a central store. It doesn't need to be sophisticated. What it enables is the question that governance is built to answer: "who else has touched `users` in the last 90 days, and were any of those migrations high-risk?" Without this index, that question takes an afternoon of Slack archaeology. With it, it's a query, and it's the first thing the shared-table council (step 3) should run before approving any change.
 
+One normalized record, written by the scraper each time a migration applies anywhere:
+
+```json
+{
+  "service": "orders-service",
+  "migration": "0047_drop_legacy_status",
+  "tables_touched": ["orders"],
+  "operation_type": "drop_column",
+  "author": "j.chen",
+  "applied_at": "2026-07-01T16:03:57Z",
+  "tier": "high"
+}
+```
+
 **2. Classify migrations by risk tier, not by size.** A one-line migration that adds a `NOT NULL` column with no default to a 200M-row table is high risk. A 40-line migration that adds three new tables nobody reads from yet is low risk. Risk tiers should be mechanically detectable where possible:
 
 | Tier | Signal | Review requirement |

@@ -97,6 +97,20 @@ Everything in this guide — and in every performance guide that follows this on
 
 The loop is not a checklist you complete once. It is a standing practice. The baseline is always up to date. The budgets are always SLO-derived. The CI gate is always running. The production profiler is always collecting. The load test was run before this launch and will be run before the next one. No one is holding this together in their memory — it is documented, automated, and owned.
 
+```mermaid
+flowchart TD
+    A[Baseline stays current] --> B[Budgets tied to SLOs]
+    B --> C[CI regression gate on every merge]
+    C --> D[Continuous profiling on production]
+    D --> E[Scheduled capacity load tests]
+    E --> F{"Anomaly or fix shipped?"}
+    F -- "Yes" --> G[Re-profile and refresh baseline]
+    G --> A
+    F -- "No" --> A
+```
+
+*The standing loop has no exit — a shipped fix or a fired alert just feeds back into a refreshed baseline.*
+
 ### How this guide is the method other performance guides plug into
 
 This guide does not cover backend-specific optimization techniques, browser rendering performance, database query optimization, memory allocation patterns, or network performance. Other guides do. What this guide provides is the **meta-method**: the instruments, the vocabulary, and the loop that every domain-specific performance guide assumes.

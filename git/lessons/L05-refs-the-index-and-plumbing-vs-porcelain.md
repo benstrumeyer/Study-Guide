@@ -152,6 +152,24 @@ Use annotated tags for releases: they carry metadata and can be signed. Use ligh
 - Extensions (optional sections for the directory cache, resolve undo data, etc.)
 - A trailing SHA-1 checksum of the entire file
 
+Conceptually, one cache entry looks like this:
+
+```
+CacheEntry {
+  ctime:        1718200001.482193              // last metadata-change time
+  mtime:        1718200001.482193              // last content-modification time
+  dev:          16777220
+  ino:          8603924
+  mode:         100644                          // regular file, non-executable
+  uid:          501
+  gid:          20
+  size:         2048
+  sha1:         a3f1c9e2b7d4e8f1a0b2c3d4e5f6a7b8c9d0e1f2
+  flags:        { stage: 0, nameLength: 12 }
+  path:         "src/main.py"
+}
+```
+
 You can read a human-friendly dump of the index with:
 
 ```bash

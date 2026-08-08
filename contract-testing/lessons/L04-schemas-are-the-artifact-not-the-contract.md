@@ -46,7 +46,15 @@ This is the crux of the lesson. Walk through each category concretely:
 - **Side effects.** `POST /orders/{id}/cancel` returns `200 { status: "cancelled" }`. The schema says nothing about whether this also: reverses a payment capture, releases inventory, sends a cancellation email, fires a `order.cancelled` event to a queue, or does none of these until an async worker picks it up. A consumer polling for "is the refund done" has no schema-derived way to know when it's safe to check.
 - **Ordering guarantees.** `GET /accounts/{id}/transactions` — is the array sorted newest-first, oldest-first, or by no guaranteed order at all? JSON Schema can constrain that it's an array of transaction objects. It cannot say "sorted by `created_at` descending, stable across pagination." If the provider changes the underlying index and the order silently shifts, every schema validator on earth still passes.
 - **Idempotency.** A `PUT` is idempotent by HTTP convention, but conventions aren't enforcement. Does calling `PUT /orders/{id}` twice with the same body produce the same final state with no duplicate side effects (e.g., no double-charging on retry)? Nothing in the OpenAPI spec verifies this — it has to be a documented, and separately tested, promise.
-- **Rate limits.** `429` might be in the schema's set of possible status codes. The actual limit — 100 req/min per API key, sliding window vs. fixed window, whether burst is allowed — is not expressible in OpenAPI's type system (you can bolt on an `x-rate-limit` vendor extension, but it's not enforced or validated by any standard tool).
+- **Rate limits.** `429` might be in the schema's set of possible status codes. The actual limit — 100 req/min per API key, sliding window vs. fixed window, whether burst is allowed — is not expressible in OpenAPI's type system (you can bolt on an `x-rate-limit` vendor extension, but it's not enforced or validated by any standard tool):
+
+```yaml
+x-rate-limit:
+  requests: 100
+  window: 60s
+  policy: sliding
+```
+
 - **Error semantics.** The schema might declare `400`, `404`, and `500` as possible responses with a shared `ErrorResponse` shape. It does not say: is `404` returned for "resource never existed" and also for "resource existed but you're not authorized to see it" (a common security-by-obscurity pattern)? Is a `500` ever retriable, or does retrying a `500` on this endpoint risk a duplicate side effect? Those are the questions that actually change how a client is written, and they live entirely outside the schema.
 
 The pattern across every example: schemas describe *structure of data at rest* (the shape of a request or a response, frozen at one instant). Contracts describe *behavior over time* (what happens when you call it, what happens when you call it again, what order things happen in, what you can rely on under load). A type system, by construction, cannot express "and don't do this twice."

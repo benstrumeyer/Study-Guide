@@ -82,6 +82,25 @@ The API server validates your manifest, persists it to etcd, and the relevant co
 
 This is called the declarative model. It is the single most important operating principle in Kubernetes and it changes how you think about all operations. You are not issuing commands. You are maintaining a description of what should exist. The system figures out how to get there and how to stay there.
 
+```mermaid
+sequenceDiagram
+    participant Dev as You
+    participant API as API Server
+    participant Store as etcd
+    participant Ctrl as Controller
+
+    Dev->>API: kubectl apply -f pod.yaml
+    API->>Store: persist desired state
+    Store-->>API: acknowledged
+    API-->>Dev: 201 Created
+    Ctrl->>API: watch for changes
+    API-->>Ctrl: object created event
+    Ctrl->>Ctrl: compare desired vs observed
+    Ctrl->>API: take action to close the gap
+```
+
+*You submit desired state once; a controller keeps watching and acting until reality matches it.*
+
 We will go much deeper on the declarative loop in Rung 2. For now, just hold the distinction: declarative (describe the goal) versus imperative (describe the steps).
 
 ### Managed versus self-managed: a real distinction

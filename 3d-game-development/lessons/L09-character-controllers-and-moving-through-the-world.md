@@ -139,6 +139,17 @@ if jumpButtonReleased and verticalVelocity > 0:
 
 This is how virtually every platformer since Super Mario 64 handles jump height control. It is a deliberate cheat — real physics do not work this way — but it feels vastly more responsive and controllable than a fixed ballistic arc.
 
+```mermaid
+stateDiagram-v2
+    [*] --> Grounded
+    Grounded --> Jumping: jump pressed
+    Grounded --> Airborne: walked off edge, coyote time expired
+    Jumping --> Airborne: peak reached, velocity.y goes negative
+    Airborne --> Grounded: ground probe hits within snap distance
+```
+
+*The character is in exactly one of these states each frame, and that state alone decides whether gravity accumulates, whether jump is available, and which animation plays.*
+
 **Clamp the fall speed**: without a terminal-velocity cap, a character that falls for a long time will accumulate a very large downward velocity. When they land, the large velocity times the first frame's deltaTime can penetrate the floor before the physics engine catches it. Cap vertical velocity at a maximum fall speed (e.g., -50 m/s) to prevent tunneling.
 
 ### Slope Limits and Step Offset

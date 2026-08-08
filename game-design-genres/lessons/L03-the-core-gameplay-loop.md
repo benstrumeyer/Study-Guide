@@ -34,6 +34,15 @@ Game designers carve the loop into different pieces depending on their disciplin
 
 After the decision, the cycle begins again. Action. Feedback. Consequence. Decision. Forever.
 
+```mermaid
+flowchart LR
+    A[Action] --> F[Feedback]
+    F --> C[Consequence]
+    C --> D[Decision]
+    D --> A
+```
+*The core loop's four beats, closing back on themselves rather than ending.*
+
 ### Moment-to-Moment vs. Nested Longer Loops
 
 The core loop is the tightest version of this cycle — the one that runs every few seconds. But nearly every successful game wraps that tight loop inside progressively larger loops, like Russian nesting dolls:

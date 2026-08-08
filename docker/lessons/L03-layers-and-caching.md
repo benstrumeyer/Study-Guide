@@ -50,6 +50,18 @@ When you run `docker build`, the daemon walks through each instruction in order.
 
 This "once busted, always busted for the remainder" rule is why instruction order is so consequential.
 
+```mermaid
+flowchart TD
+    A["Builder reaches next instruction"] --> B{"Cache key matches a stored layer?"}
+    B -->|"yes"| C["Reuse cached layer <br/> (prints 'Using cache')"]
+    B -->|"no - cache miss"| D["Execute instruction, store new layer"]
+    C --> E["Move to next instruction"]
+    D --> F["Mark every remaining instruction as a cache miss"]
+    F --> E
+```
+
+*Once an instruction misses the cache, every instruction after it misses too — no further lookups are attempted.*
+
 ### What invalidates the cache for COPY
 
 For `COPY` instructions specifically, Docker checks the contents of every file and directory being copied. It does not look at timestamps — it checksums the actual bytes. If you `touch` a file without changing its contents, the layer is still a hit. If you add one character to your `src/index.js`, the layer is a miss.

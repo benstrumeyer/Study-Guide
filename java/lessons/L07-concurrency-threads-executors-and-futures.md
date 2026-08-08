@@ -20,6 +20,28 @@ That is the fan-out/fan-in pattern. It is the everyday shape of real concurrent 
 4. Handle failures in individual branches without killing the others.
 5. Shut the pool down when you are done.
 
+```mermaid
+sequenceDiagram
+    participant Main
+    participant Pool as Executor
+    participant A as Task A
+    participant B as Task B
+    participant C as Task C
+
+    Main->>Pool: supplyAsync(A)
+    Main->>Pool: supplyAsync(B)
+    Main->>Pool: supplyAsync(C)
+    Pool->>A: run
+    Pool->>B: run
+    Pool->>C: run
+    A-->>Pool: result
+    B-->>Pool: result
+    C-->>Pool: exception
+    Pool-->>Main: allOf(futures).join()
+    Main->>Main: collect results, absorb per-task failures
+```
+*Fan-out submits every task before blocking on any result; fan-in waits for all of them and handles each failure locally so one bad task can't sink the rest.*
+
 Everything in this lesson serves that shape. Threads are the cooks. The `ExecutorService` is the brigade model. `Future` and `CompletableFuture` are the expediter's ticket system. The `java.util.concurrent` toolkit is the kitchen equipment that makes coordination safe. Virtual threads (Project Loom) are the staffing model that eliminates the cost constraint that made all of this complicated in the first place.
 
 ---
@@ -127,6 +149,19 @@ Beyond executors and futures, `java.util.concurrent` (j.u.c) provides:
 - `CyclicBarrier(n)` — let n threads rendezvous at a point, then all proceed. Reusable.
 - `Semaphore(permits)` — limit concurrent access to a resource to at most n threads.
 - `Phaser` — flexible multi-phase barrier; can be registered/deregistered dynamically.
+
+```java
+// Wait until 3 worker tasks have each signaled readiness
+CountDownLatch ready = new CountDownLatch(3);
+for (int i = 0; i < 3; i++) {
+    pool.submit(() -> {
+        warmUp();
+        ready.countDown();   // signal this worker is ready
+    });
+}
+ready.await();                // blocks until all 3 have counted down
+System.out.println("All workers warmed up");
+```
 
 ### Virtual threads and structured concurrency
 

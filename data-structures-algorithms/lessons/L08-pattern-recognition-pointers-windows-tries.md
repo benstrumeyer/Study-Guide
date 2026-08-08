@@ -26,6 +26,20 @@ The converging two-pointer pattern applies when you have a sequence — almost a
 
 The correctness argument rests entirely on the invariant. Write it out before you code. For the pair-sum problem on a sorted array, the invariant is: "At all times, any valid pair must have both its elements between left and right, inclusive." When the current sum is too small, you know no pairing with the current left element can ever produce the target (since the right element is already the maximum available), so you can safely discard the left element by advancing left. When the sum is too large, the symmetric argument discards the right element. Neither pointer ever needs to go backward because the invariant tells you what has already been conclusively ruled out.
 
+```python
+def has_pair_with_sum(nums, target):  # nums sorted ascending
+    left, right = 0, len(nums) - 1
+    while left < right:
+        total = nums[left] + nums[right]
+        if total == target:
+            return True
+        elif total < target:
+            left += 1   # only move that can increase the sum
+        else:
+            right -= 1  # only move that can decrease it
+    return False
+```
+
 The palindrome check is the simplest illustration: place left at index 0, right at the last index, and walk inward while characters match. The invariant is: "All characters outside [left, right] already match their mirror." If any character pair fails, the string is not a palindrome; you do not need to check further.
 
 A common variant is the chasing two-pointer, also called the fast-and-slow or tortoise-and-hare pattern. Here both pointers start at the same end and move in the same direction, but at different speeds or triggered by different conditions. This is the classic cycle-detection technique in a linked list: one pointer advances one step at a time, the other two steps at a time. If a cycle exists, the fast pointer eventually laps the slow one and they meet. If no cycle exists, the fast pointer reaches the end. The invariant is about distance: the fast pointer is always ahead by a number of steps that increases by one each iteration, so if there is a loop, that gap eventually wraps around. The key property is that you never restart from the beginning.
@@ -43,6 +57,17 @@ The mechanics: maintain a left edge and a right edge, both starting at index 0. 
 The running summary is what you maintain inside the window. It might be a simple integer (the running sum, or the count of a particular element), or it might be a hash map counting the frequency of each character in the current window. The pattern and the structure compose: the sliding window is the movement strategy; the hash map (or integer, or set) is the bookkeeping structure inside. They are not alternatives — they work together.
 
 The "longest substring without repeating characters" problem is the canonical example. The right edge advances and adds each character to a frequency map. Whenever a character's count in the map reaches 2, the window contains a repeat: advance the left edge, decrementing each departing character's count, until the repeat is gone. At every position you record the current window length. You never examine any pair of indices twice. The complexity is O(n) rather than the O(n²) of checking every substring.
+
+```python
+def longest_unique_substring(s):
+    last_seen, left, best = {}, 0, 0
+    for right, ch in enumerate(s):
+        if ch in last_seen and last_seen[ch] >= left:
+            left = last_seen[ch] + 1   # shrink past the earlier occurrence
+        last_seen[ch] = right
+        best = max(best, right - left + 1)
+    return best
+```
 
 The condition that governs when the left edge advances is the window's invariant. Write it explicitly: "The window always contains no duplicate characters." When that condition is violated, shrink from the left until it is restored. When it holds, expand from the right. The invariant is what makes the one-pass approach correct.
 
@@ -63,6 +88,17 @@ Prefix sums also pair with the sliding window and two-pointer patterns. In some 
 A trie (pronounced "try") is a tree where each edge is labeled with a character and paths from the root spell out strings. Every string in your dataset is represented as a path from the root to a node, and all strings that share a common prefix share the initial portion of their path. A node's depth equals the prefix length that all strings passing through it share.
 
 The power of a trie is that lookup, insert, and prefix-search all take O(k) time where k is the length of the key — completely independent of how many strings are stored. A hash set of whole strings gives you O(k) per lookup too, so for pure membership testing a hash set is simpler and usually faster in practice. Where the trie wins is prefix-oriented operations: "Give me all strings starting with 'pre'." In a hash set you scan every stored string, O(total characters). In a trie you walk the path for 'p', 'r', 'e' — three steps — and then collect the entire subtree below that node. If many strings share that prefix, you found them all by walking the shared path exactly once.
+
+```mermaid
+flowchart TD
+    R((root)) --> C["c"]
+    C --> A["a"]
+    A --> T1["t (end: cat)"]
+    A --> R2["r"]
+    R2 --> E2["end: car"]
+    R2 --> T3["t (end: cart)"]
+```
+*"cat", "car", and "cart" share the "ca" path — it is walked once, not once per string.*
 
 Autocomplete is the canonical application: the user has typed three characters, and you want every word in a dictionary that begins with those three characters. Walk the trie for three steps; enumerate the subtree. Spell-checkers use a similar idea — they explore paths near the query string within a small edit distance. IP routing in network hardware uses tries (specifically Patricia tries / radix trees) where edges represent bit prefixes of IP addresses: a router walks the trie one bit at a time, and the longest matching prefix tells it which port to forward to.
 

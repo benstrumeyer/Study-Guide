@@ -31,11 +31,47 @@ Linear ships an **official MCP server** at `https://mcp.linear.app/mcp`. It's a 
 
 The important consequence of OAuth-scoped auth: the agent acts *as a real Linear principal* with real permissions, and its actions appear in history as a **bot actor**, giving you an audit trail that distinguishes agent changes from human ones. (For enterprise, MCP auth can be managed through your Okta/SAML identity provider with allowlists.) Because the MCP server sits on the same API from L09, everything the agent does behaves identically to a human doing it in the app.
 
+```mermaid
+sequenceDiagram
+    participant Client
+    participant MCP as Linear MCP Server
+    participant API as Linear API
+
+    Client->>MCP: connect over Streamable HTTP
+    MCP-->>Client: registration required
+    Client->>MCP: dynamic client registration
+    Client->>MCP: OAuth 2.1 authorization request
+    MCP-->>Client: access token
+    Client->>MCP: call tool, create issue
+    MCP->>API: issueCreate mutation
+    API-->>MCP: issue created
+    MCP-->>Client: tool result
+    Note over API: change appears as a bot actor<br/>in issue history
+```
+
+*The agent authenticates as a real Linear principal — its mutations are indistinguishable from a human's except for the bot-actor attribution.*
+
 ### Linear Agent, sessions, and bot actors
 
 Beyond raw MCP, **Linear Agent** puts agents *inside* the product. They run in agent **sessions** whose activities — thoughts, tool calls (actions), responses, prompts, errors, elicitation requests — are observable and attributed to the user who initiated them. Agents can be `@`-mentioned in Slack/Teams to create context-aware issues, and can be handed an entire issue to take end-to-end as a **coding session**, with **Code Intelligence** producing structural diffs you review and merge inside Linear. Linear Agent can itself connect to *other* MCP servers to pull external context into its Linear workflows — investigating issues, drafting specs and updates — which admins gate with allowlists.
 
 On intake, **Triage Intelligence** analyzes each new issue against your history to suggest assignee/label/team and flag duplicates, and **Triage Automations** carry out instruction-based actions on the triage queue via Linear Agent. These are the agentic extensions of the manual triage you built at L03.
+
+```json
+{
+  "sessionId": "session-8821",
+  "issue": "ENG-501",
+  "initiatedBy": "priya@example.com",
+  "actor": { "type": "bot", "name": "Linear Agent" },
+  "activities": [
+    { "type": "thought",  "text": "Reproducing the timeout in payments webhook" },
+    { "type": "action",   "tool": "issueUpdate", "input": { "stateId": "started" } },
+    { "type": "response", "text": "Opened PR #482 fixing the retry logic" }
+  ]
+}
+```
+
+*Every agent action is attributed to the user who initiated the session — the trail that lets you tell agent changes from human ones.*
 
 ### The part everyone skips: model coherence
 

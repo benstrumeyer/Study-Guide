@@ -275,6 +275,23 @@ func main() {
 }
 ```
 
+```mermaid
+sequenceDiagram
+    participant Main
+    participant loadProfile
+    participant fetchUser
+    participant queryDB
+    Main->>loadProfile: call loadProfile(0)
+    loadProfile->>fetchUser: call fetchUser(0)
+    fetchUser->>queryDB: call queryDB("users", 0)
+    queryDB-->>fetchUser: return RecordError, table=users id=0
+    fetchUser-->>loadProfile: return wrapped error, fetchUser 0 record missing
+    loadProfile-->>Main: return wrapped error, loadProfile fetchUser 0 record missing
+    Main->>Main: errors.Is and errors.As walk the chain
+```
+
+*Each layer wraps the error returned by the one below it, so the sentinel and the custom type are still reachable three calls up.*
+
 **Expected output:**
 
 ```

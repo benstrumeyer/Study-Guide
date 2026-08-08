@@ -105,6 +105,18 @@ ORDER BY Level, Name;
 
 The engine runs the anchor once, then repeatedly runs the recursive member against the previous iteration's output until no new rows are produced. A built-in cycle guard (`MAXRECURSION` option, default 100) prevents infinite loops — you can raise it explicitly for deep hierarchies or set it to 0 to remove the limit, but only do the latter when you have verified the data is acyclic.
 
+```mermaid
+flowchart TD
+    A["Anchor member<br/>ManagerID IS NULL<br/>(Level 0)"] --> B["Recursive member joins<br/>Employees to OrgChart<br/>(Level 1)"]
+    B --> C["Recursive member runs again<br/>against prior output<br/>(Level 2...)"]
+    C --> D{"Any new rows<br/>produced?"}
+    D -->|Yes| E["UNION ALL into result,<br/>repeat"]
+    D -->|No| F["Stop — final result set"]
+    E --> C
+```
+
+*How SQL Server actually iterates a recursive CTE: run the anchor once, then loop the recursive member until no new rows appear.*
+
 ### Window Functions and the OVER Clause
 
 A window function is any function that operates across a set of rows related to the current row. The magic is in `OVER(...)`: it defines the window without collapsing rows.
@@ -602,6 +614,15 @@ The reflex is: "I need to do something for each row, so I'll write a cursor." Th
 - **Execution plan inspection for window queries.** Open an actual execution plan after running the artifact query. Find the `Segment`, `Sequence Project`, and `Window Spool` operators — these are how SQL Server physically implements window functions. Notice whether sorts are blocking (they are), and identify which indexes on partition/order columns would eliminate them. This is the direct on-ramp to Lesson 6 (indexes) and Lesson 7 (the optimizer).
 
 - **STRING_AGG and JSON_QUERY as window-adjacent tools.** `STRING_AGG` (SQL Server 2017+) aggregates strings into a delimited list and supports `WITHIN GROUP (ORDER BY ...)`. It pairs naturally with CTEs for producing structured output without a cursor.
+
+```sql
+SELECT
+    SalesPersonID,
+    STRING_AGG(CAST(Revenue AS VARCHAR(20)), ', ')
+        WITHIN GROUP (ORDER BY OrderDate) AS RevenueHistory
+FROM dbo.Orders
+GROUP BY SalesPersonID;
+```
 
 - **Dynamic PIVOT pattern.** Practice building the column list dynamically using `STRING_AGG` or `FOR XML PATH` over `INFORMATION_SCHEMA` or a distinct-values query, then executing with `sp_executesql`. This is a legitimate cursor-adjacent use case — just one cursor to build a string, not to process data rows.
 

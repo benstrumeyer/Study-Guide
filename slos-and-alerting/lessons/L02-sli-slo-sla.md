@@ -100,6 +100,22 @@ The natural sequence is:
 
 This ordering matters. Teams that skip step one and jump straight to promising an SLA are writing checks the infrastructure has not proven it can cash. Teams that set an SLO before measuring their baseline often set it wrong and spend months either in perpetual violation or blissfully unaware that their service is quietly degrading.
 
+```mermaid
+sequenceDiagram
+    participant Team as Engineering Team
+    participant SLI as SLI Measurement
+    participant SLO as SLO Target
+    participant SLA as SLA Contract
+
+    Team->>SLI: instrument and measure for 4-8 weeks
+    SLI-->>Team: baseline settles at 99.92%
+    Team->>SLO: set target 99.9% over rolling 28 days
+    Team->>SLA: promise 99.0%, well below the SLO
+    Note over SLO,SLA: gap is headroom<br/>a bad week burns the SLO<br/>long before it breaches the SLA
+```
+
+*Measure first, aim second, promise last — each step is grounded in the one before it.*
+
 ### Why SLA must be looser than SLO: the headroom argument
 
 This point deserves its own explanation because it surprises people when they first encounter it.

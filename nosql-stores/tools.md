@@ -60,7 +60,7 @@ Running polyglot persistence means you never debug "the database." You debug *a 
 
 **One power move.** Ask the engine to *explain itself*: an OpenSearch search request can return a per-document scoring breakdown showing how term frequency and field weighting combined into the final score. Turn that on for the one document that's ranking wrong and you stop guessing about relevance — the engine hands you the arithmetic. (If you're unsure of the exact request flag, start from the `_search` request in Dev Tools and add the explain option there rather than guessing at syntax in application code.)
 
-**Blind spot.** Dev Tools shows you *this* index's current state and scoring. It cannot tell you that the index is stale — that the document you're searching for was written to the source store 30 seconds ago and the pipeline hasn't projected it yet. A "missing" result in search is often a *lag* problem living in the worker, not a *query* problem living in the index. (See [the read-model pipeline lesson](./L10-unified-read-model.md).)
+**Blind spot.** Dev Tools shows you *this* index's current state and scoring. It cannot tell you that the index is stale — that the document you're searching for was written to the source store 30 seconds ago and the pipeline hasn't projected it yet. A "missing" result in search is often a *lag* problem living in the worker, not a *query* problem living in the index. (See [the read-model pipeline lesson](./lessons/L10-unified-read-model.md).)
 
 ### ClickHouse `EXPLAIN pipeline` + `clickhouse-benchmark` — the column-pruning verifier
 
@@ -76,7 +76,7 @@ Running polyglot persistence means you never debug "the database." You debug *a 
 
 **What they are.** Direct clients into the two stores that most often disagree: `psql` into the Postgres system of record, `aws dynamodb scan` (against real AWS or DynamoDB Local) into the projected/replicated store.
 
-**How a staff engineer actually uses them.** When two stores are supposed to hold the same data and a user reports "I saved it but it's gone," you do not debug the app — you query *both stores directly* and compare counts. `psql` confirms the authoritative row committed (and whether its outbox event row committed alongside it, in the same transaction); the AWS CLI confirms whether the second store received it. The gap between those two answers is the entire diagnosis: if Postgres has it and DynamoDB doesn't, you have a relay problem or a dual-write casualty, not a data-loss-in-Postgres problem. (This is the machinery of [the outbox lesson](./L08-outbox-dual-write.md).)
+**How a staff engineer actually uses them.** When two stores are supposed to hold the same data and a user reports "I saved it but it's gone," you do not debug the app — you query *both stores directly* and compare counts. `psql` confirms the authoritative row committed (and whether its outbox event row committed alongside it, in the same transaction); the AWS CLI confirms whether the second store received it. The gap between those two answers is the entire diagnosis: if Postgres has it and DynamoDB doesn't, you have a relay problem or a dual-write casualty, not a data-loss-in-Postgres problem. (This is the machinery of [the outbox lesson](./lessons/L08-outbox-dual-write.md).)
 
 **One power move.** Query the outbox table directly for rows where the relayed marker is still null and ordered newest-first — that queue length *is* your replication-lag gauge, readable in one line without any dashboard. A growing count means the relay is behind or dead.
 
@@ -96,7 +96,7 @@ Running polyglot persistence means you never debug "the database." You debug *a 
 
 - **"The cache is serving stale / missing data."** Start at `redis-cli`: `GET` the exact key and check `TTL`. Confirm the key *shape* with a short `MONITOR` before you suspect logic. Cross-check with DevTools Network only to confirm the app is even calling the cache. Most of these are key-composition or TTL bugs, visible in seconds directly in the store.
 
-- **"One store has data the other doesn't" (cross-store divergence).** Two clients, side by side: `psql` on the source, AWS CLI `scan` on the target, compare counts. Then check the outbox queue length and Bull-Board's failed tab. You are localizing to *one hop* — commit, relay, or projection — not debugging the whole app. (Grounded in [outbox/dual-write](./L08-outbox-dual-write.md) and [the read-model pipeline](./L10-unified-read-model.md).)
+- **"One store has data the other doesn't" (cross-store divergence).** Two clients, side by side: `psql` on the source, AWS CLI `scan` on the target, compare counts. Then check the outbox queue length and Bull-Board's failed tab. You are localizing to *one hop* — commit, relay, or projection — not debugging the whole app. (Grounded in [outbox/dual-write](./lessons/L08-outbox-dual-write.md) and [the read-model pipeline](./lessons/L10-unified-read-model.md).)
 
 - **"Search results are wrong or missing."** Split the question first: *missing* usually means lag (check the worker/queue), *wrong-order* means relevance (open Dev Tools, read `_score` and `_mapping`). Reaching for the search console when the real problem is a wedged worker is the classic wasted hour.
 

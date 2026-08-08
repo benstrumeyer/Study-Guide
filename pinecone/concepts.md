@@ -23,6 +23,16 @@ Pinecone is a managed vector database purpose-built for similarity search. Where
 
 **Handle:** Create a serverless index, embed roughly 20 documents yourself using any embedding model, upsert them, and run a query that returns the top-5 nearest matches with their scores. Confirm that re-upserting a record with an existing id replaces rather than duplicates it by checking that the total record count stays the same after the second upsert.
 
+A record's shape, concretely:
+
+```json
+{
+  "id": "doc-042",
+  "values": [0.012, -0.884, 0.341],
+  "metadata": { "source": "kb-article-19", "lang": "en" }
+}
+```
+
 ---
 
 ## 3. [Novice] Distance Metrics, Dimensions, and Reading Scores
@@ -38,6 +48,20 @@ Pinecone is a managed vector database purpose-built for similarity search. Where
 **Cluster:** Each record can carry a metadata object with string, number, boolean, and array-of-string fields. Pinecone automatically indexes all metadata fields for filtering — no schema declaration is required. At query time you pass a `filter` expression alongside the query vector; Pinecone restricts the similarity search to records that match the filter. The filter language supports equality (`$eq`, `$ne`), numeric ranges (`$gt`, `$gte`, `$lt`, `$lte`), set membership (`$in`, `$nin`), and logical composition (`$and`, `$or`). Pinecone runs metadata filtering *inside* the vector query rather than as a post-processing step, so filtered queries run at comparable speed to unfiltered ones for typical filter selectivity. However, an extremely restrictive or high-cardinality filter that selects very few records can still degrade results if the candidate pool shrinks below `top_k`.
 
 **Handle:** Add metadata fields like `category` (string), `published_year` (number), and `is_verified` (boolean) to your records, then write three queries that combine semantic similarity with metadata filters — for example, "most similar articles from 2025 in category 'finance' where `is_verified` is true." Show one query where the filter reduces the returned result count compared to an unfiltered query on the same vector.
+
+```python
+index.query(
+    vector=query_vector,
+    top_k=10,
+    filter={
+        "$and": [
+            {"category": {"$eq": "finance"}},
+            {"published_year": {"$gte": 2025}},
+            {"is_verified": {"$eq": True}}
+        ]
+    }
+)
+```
 
 ---
 
@@ -70,6 +94,19 @@ Pinecone is a managed vector database purpose-built for similarity search. Where
 **Cluster:** Dense vector search excels at semantic similarity but can miss exact terms: product codes, medical acronyms, rare proper nouns, or any string where the model has seen little training signal. Sparse vectors — representations in the style of BM25/TF-IDF where most dimensions are zero — recover lexical precision. Pinecone now offers dedicated sparse indexes (in addition to dense indexes) that store and retrieve sparse vectors natively; the first-party sparse embedding model is `pinecone-sparse-english-v0`. Hybrid retrieval runs a dense query and a sparse query in parallel, then fuses the result sets (e.g., Reciprocal Rank Fusion). A reranker is a second-stage cross-encoder model that takes a (query, document) pair and produces a fine-grained relevance score; it is slower than ANN retrieval but far more accurate, so the pattern is: retrieve wide with ANN (dense + sparse), then rerank the candidates with a cross-encoder. Pinecone's integrated inference hosts both embedding models and rerankers (e.g., `cohere-rerank-3.5`, `pinecone-rerank-v0`) so you can embed, retrieve, and rerank within a single Pinecone API surface without running your own model servers.
 
 **Handle:** Identify a query set where dense-only search measurably fails on exact-term queries. Add a sparse signal (using Pinecone's hosted sparse model or a BM25 implementation) and a reranking pass, then show that your keyword-heavy queries rank the correct result higher after the hybrid + rerank pipeline vs dense-only.
+
+A record carrying both signals:
+
+```json
+{
+  "id": "doc-042",
+  "values": [0.021, -0.113, 0.558],
+  "sparse_values": {
+    "indices": [3, 891, 4021],
+    "values": [1.8, 0.6, 2.4]
+  }
+}
+```
 
 ---
 

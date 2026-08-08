@@ -118,6 +118,18 @@ Some games have binary win/loss conditions: you win or you lose, full stop. Ches
 
 The relationship between win conditions and rules must be coherent. Players should feel that the rules are in service of the goal — that following them correctly is the path to winning. When rules feel arbitrary or counterproductive, players feel cheated. When rules feel like elegant constraints that produce interesting paths to the goal, players feel immersed.
 
+```mermaid
+stateDiagram-v2
+    [*] --> InProgress
+    InProgress --> Win : win condition met
+    InProgress --> Loss : loss condition met
+    InProgress --> Draw : board fills, no win condition met
+    Win --> [*]
+    Loss --> [*]
+    Draw --> [*]
+```
+*A game's goal state landscape: play resolves into exactly one terminal state.*
+
 Loss conditions deserve as much design attention as win conditions, because the experience of losing is where most of a game's emotional texture lives. A loss condition that arrives too quickly feels punishing and unfair. A loss condition that never quite arrives produces anxiety without resolution. A loss condition that arrives as a natural consequence of accumulated decisions feels fair even when it stings.
 
 ### Fun as an Outcome, Not a Feature
@@ -188,6 +200,25 @@ Rules (top five): players alternate turns; each turn you place exactly one mark 
 Resources: available squares (which diminish each turn), positional advantage (center, corners, edges).
 Primary conflict: direct opposition — every square your opponent takes is unavailable to you.
 Interesting decisions: In a new game, the interesting decision is... where? The answer is: for an experienced player, there are essentially no interesting decisions. Tic-Tac-Toe has a solved strategy — both players playing perfectly will always draw. The game is interesting only to players who do not yet know the optimal strategy. Once you know it, the game has no interesting decisions left. This is a profound finding. It explains why adults find Tic-Tac-Toe boring: the interesting decisions have been exhausted.
+
+The same walkthrough, shaped as the data a designer would actually work from:
+
+```json
+{
+  "players": { "count": 2, "relationship": "competitive" },
+  "goals": {
+    "longTerm": "get three marks in a row",
+    "shortTerm": ["take the best available square", "block an opponent threat", "set up a fork"]
+  },
+  "rules": ["alternate turns", "one mark per turn", "marks are permanent", "X goes first"],
+  "resources": ["available squares", "positional advantage"],
+  "conflict": "direct opposition over shared squares",
+  "winCondition": "three in a row",
+  "lossCondition": "opponent completes three in a row first",
+  "drawCondition": "board fills with no three in a row"
+}
+```
+*The formal-element breakdown as data — the same analysis, shaped.*
 
 This example shows you something important: the interesting decisions in a game are relative to player knowledge. A game that is deep for a beginner may be shallow for an expert — and a good game designer has to think about the interesting decision landscape across the full range of player experience.
 

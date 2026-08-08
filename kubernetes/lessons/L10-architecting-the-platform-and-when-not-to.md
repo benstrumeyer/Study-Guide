@@ -143,6 +143,32 @@ Here it is as one continuous story: you type `kubectl apply -f deployment.yaml`.
 
 That chain — from `kubectl apply` to a request being served — spans roughly a dozen discrete components and a handful of asynchronous watch-and-act loops. None of it is magic. Each link is observable, debuggable, and understandable.
 
+```mermaid
+sequenceDiagram
+    participant Dev as kubectl
+    participant API as API Server
+    participant Store as etcd
+    participant DC as Deployment controller
+    participant RSC as ReplicaSet controller
+    participant Sched as Scheduler
+    participant Kube as kubelet
+    participant Proxy as kube-proxy
+
+    Dev->>API: apply Deployment manifest
+    API->>Store: persist Deployment
+    DC->>API: watch event, create ReplicaSet
+    RSC->>API: watch event, create Pod objects
+    Sched->>API: watch unscheduled Pods
+    Sched->>API: write nodeName to Pod
+    Kube->>API: watch Pods assigned to this node
+    Kube->>Kube: pull image, start container
+    Kube->>API: report Pod Running, then Ready
+    Proxy->>API: watch updated EndpointSlice
+    Proxy->>Proxy: reprogram kernel routing rules
+```
+
+*A dozen components, each watching and reacting, turn one `kubectl apply` into a running, routable Pod.*
+
 ---
 
 ### Build vs. buy: managed Kubernetes

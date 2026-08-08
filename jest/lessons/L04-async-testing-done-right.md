@@ -28,6 +28,17 @@ Jest calls your test function and inspects the return value. There are exactly t
 
 This is the entire mechanism. It does not matter whether you used `async/await`, raw promises, or callbacks converted to promises. What matters is: **did you hand Jest a promise to watch?**
 
+```mermaid
+flowchart TD
+    A["Test function returns"] --> B{"Return value has<br/>a .then method?"}
+    B -->|No| C["Jest scores the test immediately<br/>(any pending promise is left unwatched)"]
+    B -->|Yes| D["Jest attaches its own<br/>.then / .catch and waits"]
+    D --> E{"Promise settles"}
+    E -->|Resolves| F["Test passes"]
+    E -->|Rejects| G["Test fails"]
+```
+*How Jest decides whether to wait — the branch that matters is whether your test function's return value is a thenable.*
+
 When you use `async function`, the function automatically returns a promise. When you `await` inside it, the function pauses and the promise it returned stays pending — Jest keeps waiting. The moment your function falls off the end or hits a `return`, the async function's promise settles, and Jest scores the test.
 
 ### Where the silent pass comes from

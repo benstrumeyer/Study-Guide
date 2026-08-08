@@ -110,6 +110,16 @@ The resolution is not to cache personalized content in shared layers. There are 
 
 **Pattern B — Cache the shell, inject the personal fragment.** The outer page structure — navigation, header, footer, product listings — is public content cached normally at the edge. A small personal fragment (username, cart count, account-specific promotions) is fetched as a separate authenticated request that bypasses the shared cache and is injected client-side or at the edge via an edge-side include or edge function. The shell request gets full CDN hit rates; the personal fragment pays origin cost but is small.
 
+```html
+<!-- Served from the shared edge cache, same bytes for every visitor -->
+<header>...</header>
+<main>
+  <!-- ESI tag: fetched uncached, per-request, and stitched in at the edge -->
+  <esi:include src="/api/account-summary" />
+  <section class="product-grid">...</section>
+</main>
+```
+
 **Pattern C — Edge-function gating.** An edge function (code running at the edge node) inspects the request, verifies the authentication token, and decides what cache key to use or whether to bypass the cache entirely. This keeps the cache-key decision logic close to the cache, but it requires the edge platform to support running arbitrary code and to handle token verification at the edge. The security surface is larger; the payoff is that you can serve tailored responses from cache without shipping personalized data to the wrong user, if implemented correctly.
 
 The universal guard rail: if you are uncertain whether a response contains any user-identifying or user-specific content, do not put it in a shared cache. The asymmetry of consequences is extreme — a performance regression from over-privatizing is recoverable; a cross-user data leak may not be.

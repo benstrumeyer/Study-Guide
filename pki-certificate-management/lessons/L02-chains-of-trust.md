@@ -75,6 +75,14 @@ Revocation checking (CRL/OCSP) is a separate concern layered on top of this — 
 
 **A subtlety: there can be more than one valid chain.** Path-building isn't always a single deterministic walk — a leaf's issuer can have *multiple* certificates in circulation (a CA rolls its intermediate to a new key, or the same intermediate is cross-signed by two different roots), and any client trying to validate has to pick among candidates until one resolves to a trusted anchor. Let's Encrypt deliberately publishes two valid chains for the same leaf certificate: a short one terminating directly at ISRG Root X1, and a longer one that also terminates at ISRG Root X1 but was, until 2024, cross-signed through the older DST Root CA X3 for legacy client compatibility. Both are cryptographically valid; which one a given client's path-builder settles on depends on what's already in that client's local trust store and cache. This is why "the chain" is really "a chain that happens to work for this client, right now" — worth internalizing before L06 introduces revocation, which adds yet another axis (a candidate parent might verify cryptographically but be the wrong one to trust because it was already revoked).
 
+```mermaid
+flowchart TD
+    Root1["ISRG Root X1<br/>(trusted directly by modern clients)"] -->|signs| Int["R11 Intermediate CA"]
+    Root2["DST Root CA X3<br/>(legacy cross-sign, expired Sept 2021)"] -->|signs| Int
+    Int -->|signs| Leaf["example.com leaf cert"]
+```
+*Two independently valid chains for the same leaf, sharing one intermediate but terminating at different trusted roots — which one a client resolves depends on what's already in that client's own trust store.*
+
 ## Produce the artifact
 
 Pick a real HTTPS site, pull its full chain, and validate every hop by hand instead of trusting one black-box command. Examples below use `example.com`; substitute any site you like — the CA names in your output will differ from any shown here, and that's expected (issuing CAs and intermediates rotate over time, so treat your own `openssl` output as ground truth, not anything printed in a lesson).

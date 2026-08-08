@@ -106,6 +106,19 @@ In most rendering engines, every object carries a "model matrix" (sometimes call
 
 When you set an object's position to (5, 0, 3) and its rotation to 45 degrees around Y, the engine internally builds this matrix from those TRS values and stores it. When the renderer runs, it passes this matrix to the shader, which multiplies every vertex by it. You never write each vertex multiplication yourself — you just set the TRS values and the engine maintains the matrix.
 
+Most math libraries expose a single call that builds this matrix directly from TRS values, rather than making you multiply three separate matrices by hand:
+
+```csharp
+// Unity C# — build a model matrix without touching a Transform component
+Matrix4x4 model = Matrix4x4.TRS(
+    new Vector3(5f, 0f, 3f),       // translation
+    Quaternion.Euler(0f, 45f, 0f), // rotation
+    Vector3.one                    // scale
+);
+```
+
+That single call is doing exactly the T * R * S composition described above, and the resulting `model` is the same 4×4 matrix the engine builds internally from `transform.position/rotation/scale` every frame.
+
 In engines with scene hierarchies (Unity, Godot, Unreal's scene component system), the world matrix for a child node is the product of all its ancestor matrices multiplied together, all the way from the root down. The engine recomputes this whenever any ancestor moves. When you call `transform.position` in Unity, you are reading the translation column of that final world matrix. When you call `transform.localPosition`, you are reading the translation column of just the local matrix (the child's transform relative to its direct parent).
 
 ### The Inverse Matrix: Undo

@@ -65,6 +65,21 @@ You have run 21 queries. If the page is popular and requested a thousand times p
 
 This is N+1 in its simplest form. In real systems it compounds. You show 20 posts, each with the author's name, their avatar (another table), the tag count (another query), and the top comment (another query). Now each of your 20 rows spawns 3 or 4 additional queries. You have run 61 or 81 queries instead of 1.
 
+```mermaid
+sequenceDiagram
+    participant App
+    participant DB
+
+    App->>DB: SELECT id, title, author_id FROM posts LIMIT 20
+    DB-->>App: 20 post rows
+    loop for each of the 20 posts
+        App->>DB: SELECT name FROM users WHERE id = ?
+        DB-->>App: 1 user row
+    end
+    Note over App,DB: 21 round trips total, one per row plus the original
+```
+*The N+1 shape: a fixed list query followed by one extra round trip per row, instead of a single join or a second bulk query.*
+
 ### How ORMs hide the N+1 problem
 
 Object-relational mappers are tools that let you write database queries in the idioms of your programming language — navigating relationships as object properties rather than writing SQL joins. They are useful, but they make the N+1 problem invisible in a specific and consistent way.

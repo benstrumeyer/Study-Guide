@@ -44,6 +44,25 @@ This lesson focuses on map-style, which covers the overwhelming majority of real
 
 Each step is configurable. Understanding which knob controls which step is the whole lesson.
 
+```mermaid
+sequenceDiagram
+    participant Main as Training Loop
+    participant DL as DataLoader
+    participant W as Worker Process
+    participant GPU as GPU
+
+    Main->>DL: request next batch
+    DL->>W: dispatch indices
+    W->>W: call __getitem__, run transform
+    W-->>DL: return samples
+    DL->>DL: collate_fn assembles batch
+    DL-->>Main: yield batch (pinned memory)
+    Main->>GPU: to(device, non_blocking=True)
+    Note over W,GPU: worker prefetches the next batch while the GPU computes on this one
+```
+
+*With `num_workers > 0`, the worker's fetch-and-transform overlaps the GPU's compute on the previous batch — that overlap is the entire point.*
+
 ### Workers and multiprocessing
 
 With `num_workers=0` (the default), all data loading happens in the same process as your training loop, sequentially. While the GPU runs backward pass on batch N, your process is single-threadedly loading batch N+1. Those two tasks cannot overlap.

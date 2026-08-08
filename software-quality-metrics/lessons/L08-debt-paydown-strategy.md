@@ -96,6 +96,19 @@ That said, rewrites are occasionally correct. The conditions that justify one ar
 
 If none of those conditions hold, refactor incrementally. The strangler pattern exists precisely to make incremental replacement of a large module tractable without the risk of a full rewrite.
 
+```mermaid
+flowchart TD
+    A["Rewrite feels tempting"] --> B{"Is the foundation<br/>genuinely wrong,<br/>not just ugly?"}
+    B -- No --> F["Refactor incrementally<br/>(strangler pattern)"]
+    B -- Yes --> C{"Is the embedded<br/>knowledge already lost<br/>(authors gone, no tests)?"}
+    C -- No --> F
+    C -- Yes --> D{"Is the scope a single<br/>bounded module,<br/>not the whole app?"}
+    D -- No --> F
+    D -- Yes --> E["Rewrite may be justified"]
+```
+
+*All three narrow conditions must hold before a rewrite beats incremental replacement — one "no" sends you back to the strangler pattern.*
+
 ### Proving the strategy is working
 
 A paydown strategy that ships is one you can measure. Two signals matter most:

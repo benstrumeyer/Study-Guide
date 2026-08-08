@@ -316,6 +316,17 @@ The fixes are all about cutting the textual graph: forward declarations, PIMPL, 
 7. **Read the error prefix first.** `error:` with a file and line number is the compiler — a syntax or type problem inside one TU. `undefined reference` / `multiple definition` from `ld` is the linker — a symbol problem across TUs. These are different failures with different causes, and telling them apart instantly is the skill this lesson is for.
 8. **When a linker error makes no sense, look at the symbols.** `nm -C the_file.o | grep the_name` on both sides. Compare what is `U` against what is `T`. The mismatch is always visible.
 
+```mermaid
+flowchart TD
+    A["Build failed"] --> B{"Error has a file:line<br/>and starts with 'error:'?"}
+    B -->|"yes"| C["Compiler failure, one TU<br/>syntax, type, or redefinition<br/>(break 3)"]
+    B -->|"no — mentions 'ld' or 'collect2'"| D{"Message says<br/>'undefined reference'?"}
+    D -->|"yes"| E["Missing definition<br/>(breaks 1 and 4)<br/>check: .cpp in the build?<br/>-l flag present and AFTER the .o?<br/>signature matches the definition exactly?"]
+    D -->|"no — says 'multiple definition'"| F["Duplicate strong symbol<br/>(break 2)<br/>check: non-inline function<br/>defined in a header?"]
+```
+
+*Which phase failed, read from the error text alone.*
+
 ---
 
 ## Produce the artifact

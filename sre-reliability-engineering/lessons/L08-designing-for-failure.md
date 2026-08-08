@@ -44,6 +44,17 @@ So the toolkit below has two jobs. Some patterns keep a *single* call from hangi
 *When to use:* in front of any dependency that can get *sick* — overloaded, degraded, slow — where hammering it with more traffic makes things worse and where you have something useful to do when it's unavailable.
 *How it fails if misused:* the breaker is the antidote to cascading failure — when a dependency is down, you stop sending it work, which (a) gives *it* room to recover instead of being pinned under load, and (b) lets *you* fail fast and serve a fallback instead of piling up blocked threads. Misuse it and you get the opposite: thresholds too sensitive and it trips on normal noise, cutting off a healthy dependency (a self-inflicted outage); thresholds too lax and it never trips, so it's decoration. And a tripped breaker with *no fallback behind it* just converts "slow" into "instant error" — better for system health, but you still owe the user a degraded path.
 
+```mermaid
+stateDiagram-v2
+    [*] --> Closed
+    Closed --> Open: failure rate crosses threshold
+    Open --> HalfOpen: cooldown window elapses
+    HalfOpen --> Closed: trial calls succeed
+    HalfOpen --> Open: trial calls fail
+```
+
+*The dependency is in exactly one state at a time, and "half-open" is the deliberate, cautious step back in — not a shortcut.*
+
 **Bulkheads — isolate resource pools.**
 *What it is:* named for a ship's watertight compartments — a hole in one floods that compartment, not the whole hull. In software: give each dependency (or each class of work) its *own* isolated resource pool — connections, threads, queue capacity — so exhausting one can't starve the others.
 *When to use:* whenever one slow or failing dependency could consume a *shared* resource that healthy paths also need. The canonical case: a slow third-party API and your critical DB calls drawing from the *same* connection pool. The slow API's requests pile up, drain the pool, and now your *healthy* DB calls can't get a connection either. Shared fate, exactly.
@@ -58,6 +69,15 @@ So the toolkit below has two jobs. Some patterns keep a *single* call from hangi
 *What it is:* an operation is idempotent if doing it twice has the same effect as doing it once. `GET` is naturally idempotent. `setStatus(id, "paid")` is idempotent. `chargeCard($50)` is *not* — do it twice, charge twice. You make non-idempotent writes safe by attaching an **idempotency key**: the client sends a unique id with the request, the server records it, and a retry carrying the same key is recognized and de-duplicated instead of re-executed.
 *When to use:* on every write that a retry, a circuit-breaker half-open probe, a queue redelivery, or a recovering client might repeat — which, once you've added retries, is *most* writes.
 *How it fails if misused:* idempotency is the foundation the *entire rest of the toolkit stands on*. Retries, at-least-once queues, recovery replays — all of them can deliver a request more than once. If your writes aren't idempotent, every resilience mechanism you added becomes a *correctness* hazard: the retry that saved you from a timeout also double-charged the customer. The misuse is adding retries *without* the idempotency to back them, which trades an availability problem for a data-corruption problem — a strictly worse trade.
+
+A retried charge, carrying the key that lets the server recognize and de-duplicate it:
+
+```
+POST /charges HTTP/1.1
+Idempotency-Key: 5b9f2b1a-7c3e-4c9a-9e2b-3a1d6f8c9e11
+
+{ "amount": 5000, "currency": "usd", "customer": "cus_9F3k" }
+```
 
 The thread tying these together: **assume the call fails, and design the path where it fails on purpose.** Timeouts decide *when* you give up. Retries (backoff + jitter) decide *how* you try again safely. Circuit breakers decide *when to stop trying* so a sick dependency can heal. Bulkheads decide *what else is allowed to die* with it (nothing). Graceful degradation decides *what the user sees instead*. Idempotency makes all of that safe to repeat. For how these patterns get verified across a real service boundary — contracts, retries, and the integration seams where they actually bite — see the deep-dive sibling on [Integration Reliability](../../processes/integration-reliability/_index.md).
 

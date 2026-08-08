@@ -70,6 +70,17 @@ When multiple sprites share the same texture, the renderer can batch their draw 
 
 Practically: tools like TexturePacker, Unity's Sprite Atlas, Godot's built-in import atlas option, and libGDX's `TexturePacker` CLI all automate the packing. You feed them a folder of source images, they produce a single large PNG and a data file (JSON or XML) describing where each named sprite lives inside it. At runtime, your engine reads that data file to know the UV rectangle for each sprite.
 
+```json
+{
+  "frames": {
+    "coin_00":      { "frame": { "x": 0,  "y": 0,  "w": 32, "h": 32 } },
+    "coin_01":      { "frame": { "x": 32, "y": 0,  "w": 32, "h": 32 } },
+    "player_idle":  { "frame": { "x": 0,  "y": 32, "w": 48, "h": 48 } }
+  },
+  "meta": { "image": "atlas.png", "size": { "w": 256, "h": 256 } }
+}
+```
+
 One thing to keep in mind: sprites that are never on screen at the same time should ideally live in *different* atlases. If your character sprites and your UI elements are in the same atlas, you load that atlas even when only the UI is visible. Grouping by "what is visible together" is the practical atlas strategy.
 
 ### Animation Frames: Time Slices in the Atlas
@@ -98,6 +109,18 @@ The mesh data lives in two buffers on the GPU:
 When the GPU draws a mesh, it reads these buffers, runs the vertex shader on each vertex (to transform it from local space into screen space), then rasterizes each triangle, running the fragment shader on each pixel to produce a color. The fragment shader samples the texture using the interpolated UV coordinates to determine that color.
 
 A 2D sprite is just a mesh that happens to be a flat quad (two triangles, four vertices) with UV coordinates pointing into a texture atlas. There is nothing magical about 2D — the same machinery runs. The camera is set to an orthographic projection so there is no perspective distortion, and the quad is aligned with the screen, but the GPU pipeline is identical.
+
+```c
+// A screen-aligned quad: 4 vertices, each position (x,y,z) + UV (u,v)
+float vertices[] = {
+    // x,     y,     z,    u,    v
+    -0.5f, -0.5f,  0.0f,  0.0f, 0.0f,  // bottom-left
+     0.5f, -0.5f,  0.0f,  1.0f, 0.0f,  // bottom-right
+     0.5f,  0.5f,  0.0f,  1.0f, 1.0f,  // top-right
+    -0.5f,  0.5f,  0.0f,  0.0f, 1.0f,  // top-left
+};
+unsigned int indices[] = { 0, 1, 2, 2, 3, 0 };  // two triangles
+```
 
 ### 2D Sprite vs. 3D Mesh + Texture
 

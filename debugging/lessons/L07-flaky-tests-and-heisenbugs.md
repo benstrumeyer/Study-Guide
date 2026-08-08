@@ -114,6 +114,23 @@ The other branch of the strategy: instead of amplifying the fault, remove the no
 
 **Freeze or inject the clock.** Any test that depends on the current time should be given an explicit, controlled time value. This means the production code must accept an injectable clock — a function or object that returns "the current time" — rather than calling the system clock directly. In tests, you pass a clock that always returns a fixed instant. The test is now completely insensitive to when it runs.
 
+```typescript
+interface Clock {
+  now(): number;
+}
+
+const systemClock: Clock = { now: () => Date.now() };
+const frozenClock: Clock = { now: () => 1_700_000_000_000 };
+
+function isExpired(token: { expiresAt: number }, clock: Clock): boolean {
+  return clock.now() > token.expiresAt;
+}
+// Production: isExpired(token, systemClock)
+// Test:       isExpired(token, frozenClock)  — deterministic, no wall-clock coupling
+```
+
+*An injectable clock turns a time-dependent flake into a plain, deterministic unit test.*
+
 **Pin or eliminate hash iteration order.** If the code under test iterates a map, either: sort the output before asserting on it (so order does not matter), use an ordered data structure (a sorted map or a list), or write the test to be order-insensitive from the start. Do not patch the hash seed — that hides a real ordering assumption in the production code.
 
 **Isolate shared state completely.** Each test gets its own database, its own temp directory, its own instance of any global object. The setup creates it fresh; the teardown destroys it entirely, regardless of whether the test passed or failed. If the teardown only runs on success, a failing test will leak state to the next test and you will spend an afternoon debugging the wrong test.
@@ -134,6 +151,19 @@ The disciplined response:
 2. **File a bug.** Record the mechanism hypothesis, the reproduction rate, and any evidence collected. This is not optional bookkeeping — it is the only way to ensure the bug is eventually fixed rather than endlessly deferred.
 3. **Track the quarantine count.** If your quarantine bucket grows, something is wrong with your concurrency practices or your test isolation practices. A growing bucket is a leading indicator.
 4. **Fix the root cause.** The goal is to move the test back to the main suite with deterministic behavior. Deleting a flaky test is not fixing it. A deleted test is a deleted coverage guarantee.
+
+```mermaid
+stateDiagram-v2
+    [*] --> Flaky: intermittent failure observed
+    Flaky --> Quarantined: moved to non-blocking suite,<br/>bug filed
+    Quarantined --> Classified: mechanism identified
+    Classified --> Stabilized: race amplified or<br/>nondeterminism removed
+    Stabilized --> MainSuite: regression test green<br/>across many runs
+    MainSuite --> [*]
+    Quarantined --> Quarantined: rerun until green<br/>(anti-pattern, avoid)
+```
+
+*A flaky test holds exactly one status at a time — the discipline is refusing to let "rerun until green" quietly become its permanent state.*
 
 ---
 

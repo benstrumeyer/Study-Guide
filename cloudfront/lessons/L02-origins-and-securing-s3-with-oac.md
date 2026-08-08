@@ -63,6 +63,23 @@ The `SourceArn` condition is important. Without it, any CloudFront distribution 
 
 If a request arrives without a valid SigV4 signature from CloudFront — a direct browser request, a curl, anything — it does not have that signature, so S3 evaluates it against the bucket policy, finds no matching allow statement, and returns 403.
 
+```mermaid
+sequenceDiagram
+    participant Viewer
+    participant CF as CloudFront
+    participant S3
+
+    Viewer->>CF: GET /index.html
+    CF->>S3: GET /index.html, SigV4 signed for this distribution
+    S3->>S3: Check bucket policy and SourceArn condition
+    S3-->>CF: 200 OK
+    CF-->>Viewer: 200 OK, served from edge
+
+    Viewer->>S3: GET /index.html direct, unsigned
+    S3-->>Viewer: 403 Access Denied
+```
+*The same object requested two ways: through CloudFront it arrives signed and matches the bucket policy; requested directly it carries no signature and S3 rejects it.*
+
 ### The "block all public access" switch
 
 S3 has a bucket-level setting called **Block Public Access** with four sub-controls. When you enable all four, S3 refuses to evaluate any bucket ACL or policy statement that would grant public access, even if such a statement exists in the policy. This is a belt-and-suspenders safety net on top of the bucket policy.

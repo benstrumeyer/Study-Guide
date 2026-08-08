@@ -106,6 +106,17 @@ The right move is to collect the full distribution and look at it. For practical
 - **Look for overlap.** If the before distribution spans 95–115 ms and the after distribution spans 92–112 ms, those distributions heavily overlap. The after numbers are slightly lower on average, but any individual after run could be slower than any individual before run. That overlap is a warning that you are in noise territory.
 - **Look for separation.** If the before distribution spans 95–115 ms and the after distribution spans 70–85 ms, those distributions do not overlap at all. Every after run is faster than every before run. That is a convincing improvement even without formal statistics.
 
+```json
+{
+  "operation": "POST /api/process-order",
+  "before": { "p50": 112, "p95": 210, "p99": 340, "unit": "ms", "n": 30 },
+  "after":  { "p50": 88,  "p95": 165, "p99": 260, "unit": "ms", "n": 30 },
+  "noise_floor_pct": 3.5
+}
+```
+
+*The shape of a macro-benchmark comparison record — percentiles for both versions plus the measured noise floor, not two bare means.*
+
 ### A qualitative nod to significance testing
 
 Statistical significance testing is a formal method for quantifying whether two distributions are distinguishable beyond the noise. The mechanics of specific tests — how to compute t-statistics, when to use Wilcoxon rank-sum, what p-values mean and do not mean — are outside the scope of this lesson. They require their own careful treatment to avoid misuse.

@@ -131,6 +131,16 @@ This turns a silent, hard-to-diagnose bug into an immediate, attributable failur
 
 The tradeoff is that `strictVersion` can take the whole page down. If a version mismatch occurs and `strictVersion` is set, the remote that can't satisfy the requirement fails its module initialization. If that remote's content is critical — or if there's no error boundary containing the failure — the user sees a broken page instead of a slightly degraded one. This is the right tradeoff for React. It is not always the right tradeoff for a logging utility or a date formatting library.
 
+```mermaid
+flowchart TD
+    A["Consumer requires a version range<br/>(requiredVersion)"] --> B{"Compatible version<br/>already in share scope?"}
+    B -->|Yes| C["Use the shared singleton<br/>(happy path, no warning)"]
+    B -->|No| D{"strictVersion set?"}
+    D -->|No| E["Silent fallback: consumer loads<br/>its own copy, console warning only"]
+    D -->|Yes| F["Hard runtime error at import —<br/>fails loud, no duplicate loaded"]
+```
+*Version negotiation has three outcomes, not two — only `strictVersion` turns a silent double-copy into an attributable failure.*
+
 ### requiredVersion: what it is and what it isn't
 
 `requiredVersion` is a **semver-style range that a consumer declares it needs from the share scope**. It is not the version of the dependency in your lockfile — that's automatically inferred from `package.json` and used as the "offered" version. `requiredVersion` is the acceptance range: "I will accept any version from the share scope that falls within this range."

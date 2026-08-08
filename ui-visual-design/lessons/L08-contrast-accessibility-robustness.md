@@ -92,6 +92,19 @@ Contrast is the most measurable accessibility dimension in visual design, but it
 
 For this lesson, the key thing to register is that respecting these system-level preferences is part of robustness. A design system that acknowledges reduced motion, high contrast mode, and increased text size is a design system that has been built with the understanding that users are heterogeneous, not identical. The visual designer's role is to make sure the design handles those states gracefully rather than breaking or looking unintentional when they are active.
 
+```css
+.card {
+  transition: transform 0.2s ease;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .card {
+    transition: none;
+  }
+}
+```
+*Respecting a system preference the user already set, rather than assuming everyone wants the same motion.*
+
 ---
 
 ## The workflow (copy this)

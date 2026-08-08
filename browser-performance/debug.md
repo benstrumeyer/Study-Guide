@@ -99,9 +99,9 @@ Root-causing is a cost, and staff judgment is knowing when to stop paying it and
 
 - [Tools — the staff engineer's instrument panel](./tools.md) — the instruments these techniques read from.
 - [The concepts ladder](./high-level-lesson.md) — the ten rungs the failure modes map back to (this guide's ladder lives in `high-level-lesson.md`; there is no separate `concepts.md`).
-- [L04 — Long-task scheduler](./L04-long-task-scheduler.md) — the yielding toolkit for input-delay bugs.
-- [L06 — Flame-chart profiler](./L06-flame-chart-profiler.md) — cornering forced synchronous layout.
-- [L08 — RUM, INP percentiles & memory leaks](./L08-rum-inp-memory-leak.md) — field-vs-lab, p75, and the three-snapshot leak hunt.
+- [L04 — Long-task scheduler](./lessons/L04-long-task-scheduler.md) — the yielding toolkit for input-delay bugs.
+- [L06 — Flame-chart profiler](./lessons/L06-flame-chart-profiler.md) — cornering forced synchronous layout.
+- [L08 — RUM, INP percentiles & memory leaks](./lessons/L08-rum-inp-memory-leak.md) — field-vs-lab, p75, and the three-snapshot leak hunt.
 - [Browser rendering pipeline](../browser-rendering-pipeline/_index.md) — the stages a performance bug stalls in.
 - [React — from components to architecture](../react/_index.md) — when the jank is render storms and hydration, not the raw pipeline.
 - [Event loop and schedulers](../event-loop-and-schedulers/_index.md) — the task/microtask model behind long tasks and yielding.

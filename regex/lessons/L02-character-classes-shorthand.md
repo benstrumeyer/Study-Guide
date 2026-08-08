@@ -91,6 +91,14 @@ Each shorthand has a negated counterpart formed by capitalizing the letter:
 
 You can mix shorthands and literal characters inside a class: `[\w-]` matches any word character or a hyphen. `[\d.]` matches a digit or a literal period. When a shorthand appears inside a class it expands to its full set and is combined with the other listed characters via union.
 
+```python
+import re
+
+# Extract a hex color code like "#1a2b3c" — precision over the bare dot
+m = re.search(r'#[0-9a-fA-F]{6}\b', "background: #1a2b3c;")
+m.group()  # => "#1a2b3c"
+```
+
 ### Context changes meaning: metacharacters inside a class
 
 One of the most disorienting moments for a regex beginner is discovering that `.` inside a character class is not a metacharacter — it is just a literal period.

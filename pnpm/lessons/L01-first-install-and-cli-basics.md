@@ -90,6 +90,27 @@ When you run `pnpm install` in a project directory, pnpm:
 
 The first install for any given dependency is full-speed network. Every subsequent install — for this project or any other on your machine — reuses the store and skips the download entirely. That is the mechanism behind pnpm's reputation for speed.
 
+```mermaid
+sequenceDiagram
+    participant Dev
+    participant pnpm
+    participant Lockfile as pnpm-lock.yaml
+    participant Store as Global Store
+    participant Registry as npm Registry
+    participant NM as node_modules
+
+    Dev->>pnpm: pnpm install
+    pnpm->>Lockfile: read resolved graph
+    pnpm->>Store: check for cached files
+    Store-->>pnpm: hit or miss
+    pnpm->>Registry: fetch missing packages
+    Registry-->>Store: populate store
+    pnpm->>NM: hard-link files from store
+    pnpm->>NM: create symlinks for declared deps
+    pnpm-->>Dev: print summary, added, reused, time
+```
+*The six steps of `pnpm install`, in order — only the store-miss path touches the network.*
+
 ---
 
 ## The workflow (copy this)

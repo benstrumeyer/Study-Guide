@@ -84,6 +84,18 @@ When you need to make a change that violates any of these rules, you need a vers
 
 **Event schema versioning** follows the same logic. An event emitted to a queue or stream may be consumed by services you do not directly control or by offline jobs that run on delay. The coexistence window for events can be longer than for synchronous API calls: a message that was valid when it was produced must still be processable when it is consumed, even if producer behavior has changed in the interim. This argues for embedding a schema version in every event, so consumers can dispatch on version rather than guessing what format they are receiving.
 
+```json
+{
+  "eventType": "order.created",
+  "schemaVersion": 2,
+  "orderId": "ord_88213",
+  "preferredLocale": "en-US",
+  "emittedAt": "2026-06-16T10:04:12Z"
+}
+```
+
+A consumer that only understands `schemaVersion: 1` events (which lacked `preferredLocale`) can branch on the version field rather than crashing on an unfamiliar shape — the same tolerant-reading discipline as an API response, applied to a queue.
+
 ### Backward and forward compatibility: the direction matters
 
 Two terms that are often conflated:

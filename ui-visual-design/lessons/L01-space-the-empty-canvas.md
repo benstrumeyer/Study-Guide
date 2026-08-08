@@ -60,6 +60,15 @@ Why does confusing them matter? Because when you add space by adjusting margin o
 
 For now, a simple rule: if the space is inside a box and cushions the content within it, that's padding. If the space is between two boxes and separates them from each other, that's margin. You'll build more nuance in later rungs; this distinction is enough to work with.
 
+```css
+.card {
+  padding: 20px;        /* space inside the card, cushioning its content */
+  margin-bottom: 32px;  /* space outside the card, separating it from the next one */
+  border-radius: 8px;
+}
+```
+*The same box, two different jobs: padding belongs to the card itself, margin belongs to its relationship with its neighbor.*
+
 ### Proximity: the free grouper
 
 Before you ever draw a line, add a border, or put a box around something, space alone creates groups. This is one of the core observations of Gestalt psychology — the human visual system reads things that are close together as belonging together, and things that are far apart as separate. You use this constantly in reading: a heading followed by a body paragraph at close range reads as "this heading introduces this text." The same heading with a large gap above the next heading reads as "this is its own section."

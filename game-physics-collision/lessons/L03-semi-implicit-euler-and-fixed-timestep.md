@@ -100,6 +100,18 @@ each frame:
 
 Walk through it slowly. Suppose FIXED_DT is 16.67 ms (60 Hz physics). Your game is running at 144 fps, so frames are about 6.9 ms apart. The accumulator collects real time. After the first frame: accumulator = 6.9 ms — not enough for a physics tick, so no tick runs. After the second frame: accumulator = 13.8 ms — still not enough. After the third frame: accumulator = 20.7 ms — enough! One tick runs (consuming 16.67 ms), leaving 4.0 ms in the accumulator. And so on. Physics ticks happen roughly every 2-3 render frames.
 
+```mermaid
+flowchart TD
+    A["Frame renders,<br/>frame_time measured"] --> B["accumulator += frame_time<br/>(clamped to MAX_FRAME_TIME)"]
+    B --> C{"accumulator >= FIXED_DT?"}
+    C -->|Yes| D["previous = current<br/>current = physics_tick(current, FIXED_DT)"]
+    D --> E["accumulator -= FIXED_DT"]
+    E --> C
+    C -->|No| F["alpha = accumulator / FIXED_DT"]
+    F --> G["render_state = lerp(previous, current, alpha)"]
+```
+*The accumulator drains real time in fixed-size ticks, then interpolates the leftover fraction for rendering.*
+
 Now the slow case. Game drops to 20 fps: frames are 50 ms apart. After one frame: accumulator = 50 ms. The while loop runs three times (consuming 16.67 * 3 = 50.0 ms), leaving nearly zero. Physics runs three ticks in one render frame. That's fine — it just means the CPU is doing a bit more physics work that frame.
 
 ### The Spiral of Death (and How to Stop It)

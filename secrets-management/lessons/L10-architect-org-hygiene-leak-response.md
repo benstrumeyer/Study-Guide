@@ -76,6 +76,23 @@ In practice, the temptation to investigate first is strong. The developer who re
 
 The practical resolution is a runbook that separates the phases clearly. In the first phase — call it the acute phase — the single allowed activity is containment: identify the credential, revoke it, issue a rotation, verify the rotation is live. This phase should be executable in under fifteen minutes for any credential your organization holds. If it takes longer, that is a finding: your rotation procedures are too slow or too manual. In the second phase — the investigation phase — you determine how the credential left your control, what it was used for while it was potentially compromised, and what systemic changes prevent recurrence.
 
+```mermaid
+flowchart TD
+    A[Leak alert fires] --> B{"Confirmed live credential?"}
+    B -->|No, false positive| C[Close alert, document reason]
+    B -->|Yes| D[Revoke credential]
+    D --> E[Issue rotation, verify replacement live]
+    E --> F[Notify security team and owner]
+    F --> G[Pull audit log, assess blast radius]
+    G --> H{"Evidence of exploitation?"}
+    H -->|Yes| I[Escalate to incident commander]
+    H -->|No| J[Continue root cause analysis]
+    I --> J
+    J --> K[Document and remediate]
+```
+
+*Containment (revoke, rotate) happens before investigation at every branch — the order is the control, not the diagram.*
+
 A complete response runbook covers:
 
 1. **Triage**: Is this a confirmed leak or a detection hit that needs verification? Verification should take no more than five minutes. A credential found in a public commit is confirmed. A high-entropy string in an internal repository may need a human to confirm it is a live credential versus a test value.
@@ -135,6 +152,17 @@ A well-run secret management system is largely self-documenting for compliance p
 The gap between "we have an audit log" and "we can demonstrate compliance" is smaller than most organizations expect if the system was built correctly, and larger than most expect if it was built with audit as an afterthought. Audit should be a byproduct of good secret management, not an additional control layer you add before a review.
 
 Where regulators or auditors ask for evidence, the secret manager's own logs are usually sufficient: access logs showing least-privilege access, rotation logs showing credentials are rotated within policy, inventory showing no credentials exist outside the managed system. The work to produce that evidence during an audit is mostly the work of exporting and formatting data that already exists, not the work of going out and collecting it.
+
+```json
+{
+  "timestamp": "2026-03-14T02:17:41Z",
+  "identity": "arn:aws:iam::123456789012:role/payments-api-prod",
+  "action": "GetSecretValue",
+  "resource": "prod/db/credentials",
+  "sourceIp": "10.4.12.9",
+  "result": "Allowed"
+}
+```
 
 The caution here is in the word "usually." Compliance requirements vary by industry, jurisdiction, and certification type. Verify against the specific standard you are targeting — PCI-DSS, SOC 2, ISO 27001, HIPAA, FedRAMP — and against its current revision, not a summary you read somewhere. Standards change. Interpretations vary. The evidence format that satisfied one auditor may not satisfy another. This is exactly the kind of area where remembered behavior can diverge from current reality.
 

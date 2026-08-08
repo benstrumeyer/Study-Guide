@@ -82,6 +82,22 @@ A backplane is most efficient when each node subscribes only to the channels rel
 
 This per-node subscription model keeps backplane traffic O(active rooms on this node), not O(all rooms in the system). At millions of subscriptions, this distinction is the difference between a functioning backplane and one that melts under the weight of irrelevant traffic.
 
+```mermaid
+sequenceDiagram
+    participant ClientA
+    participant NodeA
+    participant Redis
+    participant NodeB
+    participant ClientB
+    ClientA->>NodeA: publish message, room game:42
+    NodeA->>Redis: PUBLISH room:game:42
+    Redis-->>NodeA: pmessage room:game:42
+    Redis-->>NodeB: pmessage room:game:42
+    NodeA->>ClientA: deliver to local subscribers
+    NodeB->>ClientB: deliver to local subscribers
+```
+*The publishing node gets its own message back from Redis just like every other subscribed node — there is no special-casing of the origin.*
+
 ### Reconnection: exponential backoff with jitter
 
 When a node dies or a network partition severs connections, every affected client attempts to reconnect. Without coordination, all of them hammer the cluster at the same moment — the thundering herd.

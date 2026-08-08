@@ -89,6 +89,14 @@ The solution is a **delay-before-spinner**: a brief timeout before you show any 
 
 This pattern feels like doing nothing, but it's actively suppressing a flash that would otherwise degrade the experience. The threshold for this delay is in the same range as the instant-feeling band — you want to catch fast responses and hide the spinner from them, while still showing the spinner in time to be useful for medium waits.
 
+```js
+const timer = setTimeout(() => showSpinner(), 250);  // delay-before-spinner
+fetchFeed()
+  .then(data => { clearTimeout(timer); hideSpinner(); render(data); })
+  .catch(err  => { clearTimeout(timer); hideSpinner(); showError(err); });
+```
+*The timer is cancelled the instant a response arrives — fast responses never see a spinner, slow ones get one right on time.*
+
 ### Skeleton screens in depth: why they work, and when they don't
 
 A skeleton screen is a layout placeholder — the bones of your UI without the flesh. A news feed skeleton might show a row of: avatar circle, two lines of text at different widths, an image rectangle. The shapes roughly match what will arrive.

@@ -33,6 +33,19 @@ HNSW builds a multi-layer graph over your vectors. The top layers are sparse and
 
 The graph structure means you only evaluate a logarithmic number of nodes, not all N. HNSW is the default choice for most production RAG systems because it delivers excellent recall at low latency, supports incremental insertion of new vectors without a full rebuild, and fits entirely in memory for fast random access.
 
+```mermaid
+flowchart TD
+    A["Query vector arrives"] --> B["Enter at top layer<br/>(sparse, long-range links)"]
+    B --> C{"Closer neighbor<br/>found in this layer?"}
+    C -->|Yes| B
+    C -->|No| D{"At bottom layer?"}
+    D -->|No| E["Descend to next denser layer"]
+    E --> C
+    D -->|Yes| F["Beam search with ef<br/>candidates in bottom layer"]
+    F --> G["Return top-K nearest neighbors"]
+```
+*HNSW query traversal: greedy routing through sparse upper layers, then a wider beam search once the walk reaches the dense bottom layer.*
+
 **Build-time knobs:**
 
 - **M** — the maximum number of bidirectional edges each node maintains in the graph. A higher M (say 32 or 48 instead of the typical default of 16) increases graph connectivity, which raises recall and makes the index more robust, but also increases memory usage (roughly proportional to M) and slows index construction. For high-dimensional embeddings (1024+ dims) or when you need high recall (> 0.95), lean toward larger M. For lower-dimensional embeddings or memory-constrained deployments, a smaller M is fine.

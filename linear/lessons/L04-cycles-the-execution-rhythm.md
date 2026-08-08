@@ -29,6 +29,20 @@ Linear's **cycles** are deliberately the second kind, and the naming is almost a
 
 A **cycle** is a team's repeating planning period. You set a **start day** and a **duration** once, and cycles recur every N weeks automatically — you never hand-create "Cycle 12." **Two weeks** is the most common and Linear's own recommended length: short enough that you don't lose sight of other priorities, long enough to build something substantial. Cycles belong to a team, and in nested structures can be inherited by sub-teams.
 
+```json
+{
+  "id": "cycle-42",
+  "number": 42,
+  "team": "ENG",
+  "startsAt": "2026-08-10",
+  "endsAt": "2026-08-24",
+  "scopeHistory": [18, 20, 20, 22],
+  "completedIssueCountHistory": [2, 5, 9, 14]
+}
+```
+
+*`scopeHistory` climbing mid-cycle is the honest signal that work got added after planning; `completedIssueCountHistory` is what the completion percentage is built from.*
+
 ### The defining difference: cycles don't end in a release
 
 This is the concept to actually absorb. **A cycle does not end in a release.** It's a container for focus and a source of rhythm, not a promise to ship on a date. Nothing is deployed because the calendar rolled over; work ships when it's done, independent of the cycle boundary. This reframing removes the pathological pressure to stuff a cycle full and declare victory, which is the exact dynamic that makes sprint-based teams either pad estimates or cut corners near the boundary.

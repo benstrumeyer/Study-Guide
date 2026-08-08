@@ -94,6 +94,18 @@ function requireAuth(req, res, next) {
 
 Notice the explicit `return` after sending the response. Without it, the function continues executing. If the next line calls `next()`, you have a double-invocation: the response is already sent, and now Express tries to hand control to the next middleware, which will likely try to send another response. Node will throw a "headers already sent" error. The `return` is not optional.
 
+```mermaid
+flowchart TD
+    A["Request arrives"] --> B["requireAuth middleware"]
+    B --> C{"Authorization header present?"}
+    C -->|"No"| D["res.status(401).json(...)<br/>then return — next() never called"]
+    C -->|"Yes"| E["next()"]
+    E --> F["Route handler runs"]
+    D --> G["Pipeline stops here"]
+    F --> H["Response sent"]
+```
+*Short-circuiting ends the pipeline by sending a response instead of calling `next()`.*
+
 ---
 
 ## The workflow (copy this)

@@ -94,6 +94,16 @@ If both answers are yes, your fast path is the kill-switch. Stage it, confirm it
 
 If the answer to either question is no, identify which behavior is ungated and plan a code rollback as the actual undo path for that behavior. The flag can still limit blast radius during the rollout; it just is not sufficient as the complete undo.
 
+```mermaid
+flowchart TD
+    A["Is all risky new<br/>behavior gated by a flag?"] -->|no| D["Fast path: code rollback<br/>(minutes, removes ungated code)"]
+    A -->|yes| B["Does flipping the flag<br/>fully revert all side effects?"]
+    B -->|no| D
+    B -->|yes| C["Fast path: kill-switch flag<br/>(seconds, no deploy)"]
+```
+
+*Both questions must be "yes" before you can trust a flag flip as the complete undo.*
+
 ### When flag-flip rollback does not work
 
 This is the point that trips up teams who have correctly understood flags but have not yet thought through the full execution path of their code.
@@ -147,7 +157,16 @@ The common pattern here: any action that crosses a system boundary is effectivel
 
 **Design around the irreversibility.** The techniques here are idempotency, the outbox pattern, and deferral.
 
-- **Idempotency** means the action can be triggered multiple times safely — the second trigger does nothing if the first already succeeded. Build idempotency into your external calls so that even if a rollback creates a retry scenario, you don't duplicate effects.
+- **Idempotency** means the action can be triggered multiple times safely — the second trigger does nothing if the first already succeeded. Build idempotency into your external calls so that even if a rollback creates a retry scenario, you don't duplicate effects. In practice this is usually a header carrying a caller-generated key that the receiving system deduplicates on:
+
+```
+POST /v1/charges
+Idempotency-Key: order_48213_capture
+
+{"amount": 4200, "currency": "usd", "customer": "cus_9F2k"}
+```
+
+  A retried request with the same key returns the original result instead of charging twice — which is exactly what you need if a rollback races with an in-flight retry.
 - **The outbox pattern** means instead of calling the external system directly, your code writes a record to an outbox table in the same database transaction as the triggering business event. A separate process reads the outbox and makes the external call. During rollout, you can control whether the outbox processor is running, giving you a way to hold the external calls until you are confident the release is good.
 - **Deferral** means you delay the irreversible action by a short window (5 minutes, 30 minutes) specifically to allow for abort. "The email will not be sent until the release has baked for 30 minutes" is a legitimate design decision for high-stakes notifications.
 

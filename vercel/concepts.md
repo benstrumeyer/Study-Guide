@@ -35,6 +35,18 @@ When you open a pull request or push to any branch that isn't the production bra
 
 After a build runs, the output resolves into two categories. **Static files** (HTML, CSS, JS, images, fonts) land in globally replicated CDN storage and are served with zero compute cost on every subsequent request. **Vercel Functions** package route handlers, API routes, and server-rendered pages as on-demand serverless compute — invoked only when a matching request arrives. Under the hood, the **Build Output API** (the `.vercel/output/` directory spec) is the contract between any framework and the Vercel platform: static files go into `static/`, function bundles go into `functions/`, and routing config maps incoming URLs to one or the other. SSG routes become static files; SSR and API routes become functions — and the framework's build step makes that determination automatically.
 
+```
+.vercel/output/
+  config.json            # routing table: which paths hit static/, which hit functions/
+  static/
+    about.html
+  functions/
+    api/
+      hello.func/
+        .vc-config.json  # { "runtime": "nodejs20.x" }
+        index.js
+```
+
 **Handle:** Build an app with both a statically generated page and a server-rendered/API route, then inspect the build output and correctly predict which routes are served as files and which spin up a function.
 
 ---
@@ -54,6 +66,13 @@ After a build runs, the output resolves into two categories. **Static files** (H
 **Cluster: Vercel's global Edge Network as the front door: layered caching, Cache-Control semantics, and the `x-vercel-cache` header.**
 
 Every request hits Vercel's Edge Network first. Static assets deployed via the Build Output API are automatically distributed to CDN nodes globally and served as cache HITs with no origin round-trip. Function responses can be cached too — by returning appropriate `Cache-Control` (or `CDN-Cache-Control`) headers from the function. The `x-vercel-cache` response header tells you exactly what happened: **HIT** means the edge served a cached copy; **MISS** means the request reached the origin (typically the first request to a region, or after eviction); **STALE** means the edge served a stale copy while fetching a fresh one from origin in the background (`stale-while-revalidate`). A regional cache exists per PoP; durable origin storage sits behind it. Caching static assets is automatic and free; caching function responses requires you to explicitly set headers. `CDN-Cache-Control` lets you control CDN caching independently of browser caching, and `stale-if-error` is supported for resilience during origin failures. Check current docs for eviction rules and cache-control header precedence.
+
+```
+HTTP/2 200
+cache-control: public, max-age=0, must-revalidate
+x-vercel-cache: HIT
+age: 42
+```
 
 **Handle:** Read the cache-status response headers on your own routes, deliberately produce a HIT and a MISS, and explain in one paragraph what gets cached where and why a given route did or didn't cache.
 

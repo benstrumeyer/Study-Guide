@@ -60,6 +60,20 @@ Rollback for Flagged cutover: flip the flag back. Reads return to the old shape 
 
 Rollback for Contract: there is none, or rather the rollback becomes a new expand step. This is why contraction should never be rushed.
 
+```mermaid
+flowchart TD
+    A[Expand<br/>add new shape] --> B[Dual-write<br/>write both shapes]
+    B --> C[Backfill<br/>batched, throttled]
+    C --> D[Shadow read<br/>compare, log mismatches]
+    D --> E{"Mismatch rate<br/>zero and holding?"}
+    E -- no --> D
+    E -- yes --> F[Flagged cutover<br/>reads move to new shape]
+    F --> G{"Stable under<br/>real traffic?"}
+    G -- no, flip flag back --> F
+    G -- yes, hold a full cycle --> H[Contract<br/>drop old shape]
+```
+*Every arrow forward is additive; every step through Flagged cutover has a cheap way back to baseline — only Contract does not.*
+
 ### Why the old path stays authoritative until the new path is proven
 
 The asymmetry is intentional. The old path has weeks or months of production validation behind it. The new path has your unit tests and your backfill script. The moment you make the new path authoritative, any latent bug becomes a production incident. Keeping the old path authoritative until shadow reads pass means a bug in the new path costs you a log entry, not a customer-facing error.

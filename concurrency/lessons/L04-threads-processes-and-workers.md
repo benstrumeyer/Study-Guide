@@ -55,6 +55,16 @@ The practical upshot is that you get the concurrency benefit — work runs on an
 
 Workers are a particularly good fit for JavaScript environments, where the single-threaded event loop is the foundation of the concurrency model. Rather than adding raw threads with shared memory (which would break every existing assumption about single-threaded JS), the worker abstraction lets you offload CPU work while keeping the shared-state footgun safely locked away.
 
+```javascript
+const { Worker } = require('worker_threads');
+
+const worker = new Worker('./sortWorker.js');
+worker.postMessage({ data: largeArray });   // copied, not shared
+worker.on('message', (sortedArray) => {
+  console.log('sorted on another thread:', sortedArray.length);
+});
+```
+
 Some runtimes also offer **shared array buffers** as an opt-in escape hatch — a deliberately shared region of memory accessible from multiple workers. When you use one, you are explicitly stepping back toward the thread model and picking up its associated responsibilities. Most of the time, you don't need this.
 
 ### Context switching — what it costs and why 10 000 OS threads is a bad idea
@@ -81,6 +91,16 @@ This sounds catastrophic, but the GIL is not a complete barrier to concurrency:
 - **CPU-bound work, however, does not benefit from threading.** If you spin up four threads to crunch numbers, they time-share the single lock and end up slower than one thread would be, because you added locking overhead without adding parallelism.
 
 The standard Python answer for CPU parallelism is to **spawn multiple processes** (e.g., via `multiprocessing`). Each process has its own GIL, its own interpreter, and its own Python bytecode execution lane. You pay the process-isolation cost (serialization across boundaries), but you get genuine multi-core CPU parallelism.
+
+```python
+from multiprocessing import Pool
+
+def resize_image(path):
+    ...  # CPU-bound work; each call runs in its own process, its own GIL
+
+with Pool(processes=8) as pool:
+    pool.map(resize_image, image_paths)   # true multi-core parallelism
+```
 
 Not every language has a GIL — this is a runtime-specific detail. Java, Go, Rust, C, and C++ have no GIL; threads in those languages do achieve CPU parallelism. But understanding the GIL matters because Python is extremely common in data-science and scripting contexts where the temptation to "just use more threads for that computation" runs directly into this wall.
 

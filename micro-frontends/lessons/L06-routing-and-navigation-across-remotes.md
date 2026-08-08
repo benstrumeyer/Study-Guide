@@ -82,6 +82,20 @@ Step 4 is where many implementations go wrong. The shell loads the remote and mo
 
 The fix is equally structural: the mount contract must include the current path, and the remote must consume it on first render rather than defaulting to its own root. This is one of the practical reasons the shell-remote contract from Rung 5 matters so much — without it, you end up with ad-hoc path passing and inconsistent behavior across remotes.
 
+```mermaid
+sequenceDiagram
+    participant Browser
+    participant Shell
+    participant Catalog as Catalog Remote
+    Browser->>Shell: GET /catalog/kitchen/appliances/blenders/12345
+    Shell->>Shell: match top-level route table
+    Shell->>Catalog: load remote bundle
+    Shell->>Catalog: mount container, full path, basePath
+    Catalog->>Catalog: internal router matches sub-route
+    Catalog-->>Browser: renders blender product page
+```
+*A cold deep link only resolves correctly if the shell passes the full path to the remote at mount time, not just the prefix.*
+
 ### Cross-remote navigation without coupling
 
 Suppose the checkout remote needs to send the user to `/account/order-history` after a successful purchase. `/account/*` is owned by the identity remote, which is a completely separate team and deployment. How does checkout navigate there?

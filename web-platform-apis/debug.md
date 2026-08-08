@@ -76,5 +76,5 @@ A staff engineer knows that root-cause and stabilization are different jobs, and
 
 - [tools.md](./tools.md) — the instrument panel these debugging moves rely on
 - [high-level-lesson.md](./high-level-lesson.md) — the concepts overview and 10-part arc (this domain's index; there is no separate `concepts.md`)
-- [Lesson L04 — Service Worker Shell](./L04-service-worker-shell.md), [L06 — Page Lifecycle + BroadcastChannel](./L06-page-lifecycle-broadcast.md), [L10 — WebRTC P2P Data Channel](./L10-webrtc-p2p-datachannel.md) — the lessons behind the hardest bugs above
+- [Lesson L04 — Service Worker Shell](./lessons/L04-service-worker-shell.md), [L06 — Page Lifecycle + BroadcastChannel](./lessons/L06-page-lifecycle-broadcast.md), [L10 — WebRTC P2P Data Channel](./lessons/L10-webrtc-p2p-datachannel.md) — the lessons behind the hardest bugs above
 - Sibling guides: [web-workers](../web-workers/_index.md), [websockets](../websockets/_index.md), [webrtc](../webrtc/_index.md), [browser-rendering-pipeline](../browser-rendering-pipeline/_index.md), [web-performance](../web-performance/_index.md)

@@ -93,6 +93,22 @@ The KMS key policy is where you actually enforce "the database has zero access t
 
 The `EncryptionContext` condition is doing real work here: even a role that legitimately has `kms:Decrypt` on this key elsewhere cannot use it to decrypt a *different* field's DEK unless the encryption context matches, which stops a compromised-but-legitimate caller from using its own valid grant outside its intended scope — the same "structural, not just documented" property as a database column grant.
 
+```mermaid
+sequenceDiagram
+    participant App as Tax Form Service
+    participant KMS
+    participant DB as Postgres
+
+    App->>KMS: decrypt request, encryption context field=customers.ssn
+    KMS-->>App: plaintext DEK, held in memory only
+    App->>DB: SELECT ssn_encrypted FROM customers WHERE id = :id
+    DB-->>App: ciphertext bytes
+    App->>App: pgp_sym_decrypt(ciphertext, DEK)
+    Note over App: DEK never persisted and never sent to the DB,<br/>discarded once this request completes
+```
+
+*Envelope encryption means the database and any caller with only DB credentials never see plaintext or the key — decrypting requires a separate, auditable round trip to the KMS.*
+
 **Step 4 — Apply least-privilege roles at the data-access layer, scoped to the actual caller, not to "the app."**
 Most systems have exactly one database credential, shared by every service, with broad `SELECT`/`INSERT`/`UPDATE` on every table — the data-layer equivalent of L01's single point of trust. Instead, scope roles to what each caller actually needs: a reporting service gets a read-only role on the columns it aggregates (not `ssn`, not `payment_token`); a support tool gets a role that can read `email` and `display_name` but not `ssn`; the one service that legitimately needs to decrypt `ssn` (say, a tax-form generator) gets its own narrowly-scoped role and its own KMS grant, distinct from every other service's.
 

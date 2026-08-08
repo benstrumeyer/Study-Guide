@@ -37,6 +37,28 @@ React's Suspense mechanism is built on a protocol: any library can signal "I'm n
 
 Because the component only finishes mounting after data is present, TypeScript can narrow `data` to `T` with no union of `undefined`. This is the mechanical reason the type guarantee holds — the component literally cannot execute past the hook call when data is absent.
 
+```mermaid
+sequenceDiagram
+  participant Component
+  participant Hook as useSuspenseQuery
+  participant Cache as Query Cache
+  participant Boundary as Suspense Boundary
+
+  Component->>Hook: render, call hook
+  Hook->>Cache: check cache for key
+  Cache-->>Hook: entry missing or stale
+  Hook->>Boundary: throw Promise
+  Boundary-->>Component: render fallback
+  Hook->>Cache: fetch resolves, cache populated
+  Boundary->>Component: retry render
+  Component->>Hook: render, call hook again
+  Hook->>Cache: check cache for key
+  Cache-->>Hook: fresh data present
+  Hook-->>Component: return data, never undefined
+```
+
+*`useSuspenseQuery` throws a Promise on the first pass; React catches it at the boundary and retries the subtree once the fetch settles.*
+
 ### Error boundaries
 
 Errors follow the same throw-and-catch protocol. When a query's `queryFn` rejects, `useSuspenseQuery` **throws the error** instead of throwing a Promise. React catches it at the nearest `<ErrorBoundary>` and renders that boundary's fallback UI. This is why `useSuspenseQuery` has no `enabled` option: the contract is "either you have data, or you have an error, or you are loading — pick the boundary type that handles each."

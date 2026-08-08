@@ -36,6 +36,20 @@ They all implement the same loop described below; only the instrumentation mecha
 6. If the process crashed, hung past a timeout, or a sanitizer (ASan/UBSan/MSan) fired: save the input as a crash, stop this iteration.
 7. Otherwise: discard the mutated input (or keep it briefly for further micro-mutation) and loop.
 
+```mermaid
+flowchart TD
+    A["Pop input from queue<br/>(seed corpus initially)"] --> B["Mutate it<br/>(bit flips, splicing, dictionary tokens)"]
+    B --> C["Run target function,<br/>coverage tracking reset"]
+    C --> D{"Crashed, hung,<br/>or sanitizer fired?"}
+    D -->|"Yes"| E["Save as crash artifact, stop iteration"]
+    D -->|"No"| F{"New coverage edges fired?"}
+    F -->|"Yes"| G["Add input to corpus,<br/>union coverage into global map"]
+    F -->|"No"| H["Discard mutated input"]
+    G --> A
+    H --> A
+```
+*The coverage-guided fuzzing driver loop: mutate, run, and keep only inputs that discover new coverage or crash.*
+
 This runs at tens of thousands to millions of executions per second for small pure functions, because libFuzzer runs *in-process* — it forks or persists the same process and just calls your target function directly in a loop, rather than spawning a new OS process per input (that's the AFL-classic model, much slower).
 
 **The corpus.** A directory of raw byte files, each one a minimized input that was, at some point, coverage-interesting. The corpus is the fuzzer's institutional memory. A well-seeded corpus (a handful of valid, representative example inputs — a real JPEG header, a real JSON document, a real protobuf blob) collapses the search space enormously versus starting from empty/random bytes, because the mutator is working from something already structurally close to valid, rather than trying to randomly assemble validity from nothing.

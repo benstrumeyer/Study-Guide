@@ -42,6 +42,22 @@ A distributed trace follows a single request as it moves across service boundari
 
 Without traces, distributed systems are nearly impossible to debug. A request fails after 4,000 milliseconds — but which of the six services it touched added that latency? A metric tells you the p99 is elevated. A log line on each service tells you what each service did. But only a trace — with its parent-child span structure and shared trace ID — shows you that the authentication service called an external identity provider, that call took 3,800 milliseconds, and that is where all the time went.
 
+```json
+{
+  "trace_id": "abc123",
+  "span_id": "9f2e1a",
+  "parent_span_id": "7c0b44",
+  "service": "payments",
+  "operation": "chargeCard",
+  "start_time": "2026-08-07T14:23:01.100Z",
+  "duration_ms": 3800,
+  "status": "error",
+  "attributes": { "tenant_id": "acme-42", "currency": "EUR" }
+}
+```
+
+*One span in the waterfall — the shared `trace_id` is what lets you pull every service's spans and log lines for this one request.*
+
 ### Events and the unifying picture
 
 All three signal types are specializations of the same underlying concept: an event. Something happened; here is a record of it. Metrics are events that were immediately aggregated and their individual identity discarded. Logs are events kept as individual records, typically full-fidelity. Traces are events that additionally carry relationship metadata linking them to a shared root.
@@ -59,6 +75,22 @@ Your error rate metric spikes at 14:23. You know something went wrong; you know 
 You query your trace store for traces that completed during that window with an error status. You find an exemplar — a single trace that represents the failing behavior. It has a trace ID.
 
 You take that trace ID and search your structured logs. Every log line emitted during the processing of that request was stamped with the same trace ID. You pull them all, in timestamp order, and you have a complete narrative: every service that touched the request, every decision made, every error thrown, in sequence. The trace gives you the map; the logs give you the text.
+
+```mermaid
+sequenceDiagram
+    participant OnCall as On-call engineer
+    participant Metrics
+    participant Traces as Trace store
+    participant Logs as Log store
+
+    Metrics-->>OnCall: error rate spike at 14:23
+    OnCall->>Traces: query traces in window,<br/>status = error
+    Traces-->>OnCall: exemplar trace, trace_id abc123
+    OnCall->>Logs: query log lines where<br/>trace_id = abc123
+    Logs-->>OnCall: ordered narrative across services
+```
+
+*The trace ID is the thread that stitches an anonymous metric spike to a specific, readable narrative of one failing request.*
 
 Without the trace ID connecting them, the logs from service A and the logs from service B for the same user request are just two anonymous entries in two separate log streams. You might suspect they are related, but you cannot prove it. The correlation ID is the thread that stitches the story together.
 

@@ -38,6 +38,28 @@ That handles a single hop. The harder problem is a **chain** of hops, and this i
 | **Independent per-hop timeouts** | Each service picks its own timeout for its own downstream call, with no knowledge of how much time the overall request has left. | Timeouts compound. A chain of five hops each willing to wait 5s can legitimately take 25s, even though every individual hop "worked as configured." The caller has usually already given up long before hop five even starts. |
 | **Propagated deadline** | The caller computes one absolute deadline for the whole request (e.g., "now + 2.5s") and passes it — not a fresh timeout — to every downstream hop. Each hop computes its own remaining budget as `deadline − now()` and uses that as its ceiling. | The deadline only shrinks as it travels. By the time it reaches hop five, hop five *knows* it only has, say, 80ms left, and can decide whether that's even enough time to bother trying — see the fail-fast step below. |
 
+```mermaid
+sequenceDiagram
+    participant Client
+    participant Gateway
+    participant Checkout
+    participant Payment
+    participant Processor
+
+    Client->>Gateway: request, client SLA 2500ms
+    Note over Gateway: mint deadline = now + 2350ms
+    Gateway->>Checkout: forward request, deadline attached
+    Note over Checkout: remaining ~2350ms, ceiling 1500ms for Payment
+    Checkout->>Payment: charge, timeout = min(1500, remaining), same deadline forwarded
+    Note over Payment: remaining ~1500ms, ceiling 1300ms for Processor
+    Payment->>Processor: charge, timeout = min(1300, remaining), same deadline forwarded
+    Processor-->>Payment: response
+    Payment-->>Checkout: response
+    Checkout-->>Gateway: response
+    Gateway-->>Client: response
+```
+*The same deadline travels hop to hop and only shrinks — each hop computes its own remaining budget instead of minting a fresh timeout.*
+
 The distinction matters because independent timeouts don't just risk *exceeding* the client's patience — they also produce **wasted work**. If the client already timed out at 2.5s, but hop three doesn't find out until it finishes its own 5-second call at the 6-second mark, hops four and five are about to do real work — CPU, I/O, maybe a non-idempotent write — on behalf of a response nobody will ever read. Under load, that wasted work is exactly the kind of self-inflicted amplification that turns a single slow dependency into a full outage: the more the top-level timeout is exceeded, the more downstream capacity gets consumed producing answers for callers who are gone, which slows down the *next* wave of legitimate requests, which produces more timeouts. A propagated deadline lets every hop check, cheaply, "is there still a point in doing this?" before spending resources on the answer.
 
 A propagated deadline also has to survive real infrastructure realities:

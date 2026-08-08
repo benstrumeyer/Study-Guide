@@ -80,6 +80,17 @@ This temptation is exactly what produces the silent slip. Each week you wait, th
 
 The rule is: flag it when you see it. You do not need to have a solution ready. You need to show the data, state what you know, and present the options honestly.
 
+```mermaid
+flowchart TD
+    T["Track actuals weekly"] --> D{"Leading indicator found?<br/>(stalled task, scope growth, re-plan)"}
+    D -- No --> T
+    D -- Yes --> R["Re-forecast now"]
+    R --> A["Assemble revised range, cause, options"]
+    A --> F["Raise flag with stakeholder promptly"]
+    F --> C["Stakeholder chooses an option"]
+```
+*The only failure mode is skipping the loop back to the flag — waiting narrows every option that remains.*
+
 ### How to flag a slip well
 
 Flagging a slip poorly is almost as bad as not flagging it. A poor flag sounds like this: "We're going to be late." Full stop. No cause, no revised forecast, no options.

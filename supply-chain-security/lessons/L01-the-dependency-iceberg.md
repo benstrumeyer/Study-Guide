@@ -38,6 +38,17 @@ A few forces compound to inflate the tree:
 
 **Diamond dependencies.** When two of your direct dependencies both depend on the same transitive package, the resolver must reconcile them. In some ecosystems this means two copies of the package at different versions are installed. In others the resolver picks one version to satisfy both. Either way, packages enter your tree because of relationships between your dependencies, not because of any relationship you have with them.
 
+```mermaid
+flowchart TD
+    App["Your App"] --> A["Package A"]
+    App --> B["Package B"]
+    A --> U1["shared-util@1.2.0"]
+    B --> U2["shared-util@2.0.0"]
+    U1 -.->|"resolver reconciles"| R["Installed: one shared copy<br/>or two side-by-side, depending<br/>on the ecosystem's resolution strategy"]
+    U2 -.->|"resolver reconciles"| R
+```
+*A diamond dependency: two packages you chose each pull in the same utility at a different version, and neither relationship is one you negotiated directly.*
+
 ### The three-way trust you extend on every install
 
 Every time you install a package you are implicitly placing trust in three distinct things. Understanding them separately matters because they fail in different ways.
@@ -55,6 +66,20 @@ These three trust assumptions compound. If any one of them fails, the others do 
 Code in your dependency tree runs at two distinct moments, and conflating them is one of the most common mistakes beginners make.
 
 **Install-time execution.** Most package ecosystems support **lifecycle scripts**: hooks that run automatically during the install process. In npm these are called `postinstall`, `preinstall`, and related hooks. A package can declare a script that executes shell commands the moment you run `npm install` — before you have reviewed any code, before you have deployed anything, before any user has interacted with your application. This means that installing a malicious package compromises the machine performing the install immediately, not later. Your CI server is installing packages as part of every build. Your developer's laptop is installing packages on every `npm install`. Both are targets.
+
+A package's manifest can declare this directly:
+
+```json
+{
+  "name": "some-transitive-dep",
+  "version": "2.3.1",
+  "scripts": {
+    "postinstall": "node ./scripts/setup.js"
+  }
+}
+```
+
+That `postinstall` line runs the instant this package resolves into your tree — you never called it, and it runs before a single line of your own application code does.
 
 **Run-time execution.** The rest of the transitive tree ships to wherever your application runs — a production server, a browser, a mobile device. Code in the transitive tree that does not run during install still executes whenever the application executes. A hostile package that passes safely through install can still exfiltrate data, manipulate outputs, or open a backdoor at the moment a user triggers the functionality that calls it.
 

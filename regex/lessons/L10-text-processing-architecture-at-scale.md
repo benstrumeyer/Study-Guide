@@ -90,6 +90,21 @@ The workflow is:
 
 That seventh step is the difference between a log miner and a log swallower. If the pattern is wrong, or if the log format changed without notice, a silent discard hides the problem. A report of "10,000,000 lines processed, 9,847,302 matched, 152,698 unmatched" tells you immediately that something is off, and the unmatched bucket shows you what.
 
+```mermaid
+flowchart TD
+    A["Open file as a streaming handle"] --> B["Read next line"]
+    B --> C["Strip trailing line endings"]
+    C --> D{"Compiled anchored pattern<br/>matches the whole line?"}
+    D -->|Hit| E["Extract named groups →<br/>emit structured record"]
+    D -->|Miss| F["Route to unmatched bucket<br/>(never silently discard)"]
+    E --> G{"More lines?"}
+    F --> G
+    G -->|Yes| B
+    G -->|No| H["Report: total / matched / unmatched"]
+```
+
+*Memory stays flat at "one line" regardless of file size — the loop is the architecture, not the pattern.*
+
 ### Layer five: migration and refactor scripts
 
 Migration and refactor scripts are the most powerful use of regex in a codebase — and the most dangerous. A streaming log miner produces derived output; if the pattern is wrong, the output is wrong but the source is unchanged. A bulk find-and-replace modifies the source. If the pattern is wrong, the source is corrupted, and if you did not have version control or a backup, the corruption is permanent.

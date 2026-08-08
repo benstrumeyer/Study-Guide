@@ -22,6 +22,21 @@ Here is the thing that makes caching tricky: each layer runs on its own clock. T
 
 HTTP caching has two distinct mechanisms that work in sequence. The first is **freshness**: a cache decides, using timing information embedded in the response headers, whether its stored copy is still good enough to use without asking the origin at all. If freshness says yes, the copy ships to the client immediately — no network call to the origin, no round trip, just a direct read from local storage. The second is **validation**: when freshness expires, the cache asks the origin "has this changed?" using a conditional request that includes a fingerprint of the version it already has. The origin either confirms "nope, still the same" (with a tiny 304 Not Modified response) or sends a fresh copy. Freshness skips the network. Validation skips the body. Both are wins over a full unconditional fetch; they're just wins of different magnitudes.
 
+```mermaid
+flowchart TD
+    A["Cache receives request for URL"] --> B{"Cached response exists?"}
+    B -- No --> C["Forward to origin, store response"]
+    B -- Yes --> D{"Still within max-age?"}
+    D -- Yes --> E["Serve from cache, no network call"]
+    D -- No --> F{"Cache-Control: no-cache?"}
+    F -- Yes --> G["Send conditional request<br/>If-None-Match or If-Modified-Since"]
+    G --> H{"Origin returns 304?"}
+    H -- Yes --> I["Serve cached body, update freshness"]
+    H -- No --> J["Store new response, serve it"]
+    F -- No --> G
+```
+*Freshness answers "can I skip the network entirely"; validation is the fallback that still saves the body transfer.*
+
 ### Freshness: the Cache-Control header
 
 `Cache-Control` is the primary mechanism for controlling freshness, and it works through a set of named directives that can appear on both responses (from the server) and requests (from the client). You will encounter these on responses most often.

@@ -50,6 +50,28 @@ A **fixed-ratio schedule** delivers a reward after a fixed number of actions. Ev
 
 A **variable-ratio schedule** delivers a reward after an unpredictable number of actions, but with a known average rate. A loot drop has a 10% chance per kill. The chest might open on the first try or the twentieth. Variable schedules are dramatically more powerful at sustaining behavior than fixed schedules, for a reason that is genuinely important to understand: the unpredictability itself creates anticipatory excitement. The near-miss (you almost got it!) is processed by the brain similarly to an actual win. Slot machines, loot boxes, gacha systems, and random loot drops all run on variable-ratio schedules. This is not accidental.
 
+Here is the same distinction shaped as the config a live game might actually run:
+
+```json
+{
+  "killReward": {
+    "type": "fixed-ratio",
+    "everyNKills": 10,
+    "drop": "health-potion"
+  },
+  "lootDrop": {
+    "type": "variable-ratio",
+    "chancePerKill": 0.10,
+    "table": [
+      { "item": "common-scrap", "weight": 70 },
+      { "item": "rare-gem", "weight": 25 },
+      { "item": "legendary-core", "weight": 5 }
+    ]
+  }
+}
+```
+*Fixed-ratio and variable-ratio rewards as data — one is predictable, one is a weighted roll.*
+
 The **pull of variable rewards** is real enough to warrant ethical consideration. Players will persist through long dry streaks because each new attempt feels like it might be the one. This is effective at driving engagement, but it can also edge into compulsive behavior — especially when real money is attached. The distinction between "exciting randomness" and "exploitative compulsion loop" is not always clean; we will come back to this.
 
 ### Intrinsic vs. Extrinsic Motivation

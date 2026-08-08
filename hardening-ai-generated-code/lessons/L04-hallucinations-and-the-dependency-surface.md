@@ -34,6 +34,18 @@ The more dangerous shape: the model doesn't misuse a real package, it invents on
 
 Attackers read the same research you do. They have enumerated the package names models commonly hallucinate and pre-registered malicious packages under those exact names on public registries — a technique with its own name now, "slopsquatting," a cousin of old-school typosquatting except the typo is made by the AI instead of a tired human's fingers. The payload is whatever the attacker wants: credential exfiltration, a reverse shell, a supply-chain implant that rides along in your build for months before anyone notices. An engineer who copies the model's `npm install` suggestion straight into a terminal has just asked a stranger's package to run arbitrary code inside their build, with zero verification in between.
 
+```json
+// package.json — generated diff
+{
+  "dependencies": {
+    "axios": "^1.6.0",
+    "fast-json-validate": "^2.1.0"
+  }
+}
+```
+
+*`fast-json-validate` reads like a real package name by naming convention alone — it is exactly the shape of name a registry lookup would need to confirm or reject before this diff is merged.*
+
 ### The absolute rule this rung exists to install
 
 Never install a dependency the model suggested without independently confirming it is the real, intended, actively maintained package first. Not "it showed up in the completion, so it must be fine." Confirm it exists on the registry you think it's on, confirm the name matches what you actually intended (not a near-miss), confirm it has a real maintenance history, a real repository, real download numbers, before it ever touches your lockfile. This is not paranoia calibrated to a rare event — it is calibrated to a documented, actively exploited attack class with your name on the target list the moment you paste code without checking.

@@ -104,6 +104,16 @@ Each clause is doing specific work.
 
 When all three clauses are filled with concrete, solution-free language, the job story becomes a test that any proposed feature can be evaluated against. Does this feature make it easier to accomplish the motivation in the given situation, in pursuit of the stated outcome? If yes, it is relevant. If no, you need to justify why you are building it.
 
+```json
+{
+  "trigger": "A provider calls in sick less than 2 hours before a shift",
+  "motivation": "find and notify a qualified replacement fast",
+  "outcome": "keep the schedule covered without a gap in care",
+  "sourceInterviews": ["P2", "P4", "P7"]
+}
+```
+*A job story recorded as data — the three clauses map directly onto fields a team can track and cite.*
+
 ### JTBD keeps you honest about objective versus requested feature
 
 This connects directly to rungs two and three. When a user says "I need a better search," they are giving you a feature request. The job-story discipline asks: what is the triggering situation that makes search relevant to them? What are they trying to accomplish? What outcome matters?

@@ -46,6 +46,27 @@ Each Sentinel:
 
 **Failover window:** From the moment the primary goes silent to the moment a new primary is accepting writes is typically tens of seconds with default configuration. During that window, **no writes succeed** — the old primary is dead and the new one is not yet promoted. Any writes the old primary had received but not yet replicated to the chosen replica are **permanently lost**. This is the data loss window L06 and L08 hinted at.
 
+```mermaid
+sequenceDiagram
+    participant P as Primary
+    participant S1 as Sentinel 1
+    participant S2 as Sentinel 2
+    participant R as Replica
+
+    S1->>P: PING
+    P--xS1: no response
+    S1->>S1: mark primary SDOWN
+    S1->>S2: gossip, primary unreachable
+    S2->>P: PING
+    P--xS2: no response
+    S2->>S2: mark primary SDOWN
+    Note over S1,S2: quorum reached, primary is ODOWN
+    S1->>R: REPLICAOF NO ONE
+    R-->>S1: OK, promoted to primary
+    S1->>S2: publish new primary address
+```
+*Sentinels gossip to reach quorum on the primary's failure before one of them elects and promotes a replacement.*
+
 **Split-brain:** If a network partition isolates the primary from Sentinels but it can still reach some clients, it continues accepting writes for itself. Those writes will be lost when the partition heals and it is demoted. The `min-replicas-to-write` and `min-replicas-max-lag` directives on the primary mitigate this: if fewer than N replicas are caught up within the lag threshold, the primary stops accepting writes. This trades availability for safety.
 
 ### Redis Cluster: hash slots and sharding

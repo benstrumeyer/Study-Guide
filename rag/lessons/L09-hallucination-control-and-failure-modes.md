@@ -48,6 +48,18 @@ Answer relevance asks: "Does the answer actually address the question?" A pure a
 
 A useful diagnostic heuristic: if faithfulness is low and answer relevance is reasonable, suspect Class 2 (grounding failure). If both are low, suspect Class 1 (retrieval miss pulling in off-topic chunks). If both are high but you have domain knowledge that the answer is factually wrong, suspect Class 3 (source quality).
 
+```mermaid
+flowchart TD
+    A["Faithfulness score"] --> B{"Faithfulness low?"}
+    B -->|No| C{"Faithfulness and relevance both high,<br/>but answer factually wrong?"}
+    C -->|Yes| D["Class 3: source quality failure"]
+    C -->|No| E["No failure detected"]
+    B -->|Yes| F{"Answer relevance reasonable?"}
+    F -->|Yes| G["Class 2: grounding failure"]
+    F -->|No| H["Class 1: retrieval miss"]
+```
+*The diagnostic heuristic as a decision tree: faithfulness and answer relevance together route a failing case to one of the three detectable classes.*
+
 ---
 
 ## The Workflow (copy this)

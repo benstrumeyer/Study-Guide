@@ -84,6 +84,17 @@ Each `yield` is a *suspension point*. The generator's local variables and execut
 
 This is the key difference from a regular function: a regular function runs to completion and returns once. A generator function can return many values, one at a time, pausing between each.
 
+```mermaid
+stateDiagram-v2
+    [*] --> Created: call generator function
+    Created --> Running: next() called
+    Running --> Suspended: yield reached
+    Suspended --> Running: next() called again
+    Running --> Exhausted: function returns
+    Exhausted --> [*]
+```
+*A generator is a state machine: each `next()` call resumes it until the next `yield` or until it exhausts.*
+
 ### `yield from`
 
 When one generator needs to delegate to another iterable, `yield from` saves you the manual loop:

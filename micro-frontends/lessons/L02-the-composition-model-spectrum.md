@@ -96,6 +96,20 @@ If the remote team changes their export signature and the host still has the old
 
 **Shared dependency negotiation** is a subtle operational cost that deserves its own paragraph. Both the host and the remote likely depend on React (or Vue, or another framework). Loading two copies of React is expensive and often broken — React's context API, for instance, requires a single instance. Module Federation's shared-dependency mechanism allows the host and remotes to negotiate a single shared instance at runtime, but the negotiation has rules: version ranges must be compatible, singletons must be declared, and a mismatch surfaces as a silent second-copy load or a loud runtime error. This is not hard to manage, but it requires explicit configuration and ongoing governance as versions drift.
 
+```js
+// host webpack.config.js
+new ModuleFederationPlugin({
+  name: 'shell',
+  remotes: { catalog: 'catalog@https://cdn.example.com/catalog/remoteEntry.js' },
+  shared: {
+    react: { singleton: true, requiredVersion: '^18.0.0', strictVersion: true },
+    'react-dom': { singleton: true, requiredVersion: '^18.0.0' },
+  },
+})
+```
+
+`singleton: true` tells the runtime to load exactly one copy across host and remotes; `strictVersion: true` makes a mismatch fail loudly instead of silently loading a second copy.
+
 **Seam location:** browser, at runtime, via network fetch  
 **Independent deploy:** yes — first model where this is genuinely true  
 **Shared-dependency cost:** requires version negotiation; misconfiguration causes bundle duplication or runtime errors  
@@ -108,7 +122,20 @@ The iframe is the oldest and most isolated form of browser composition. The host
 
 The isolation is genuinely extreme. An iframe crash does not take down the host page. A style from the host cannot bleed into the iframe. A remote team can use any framework, any version, any global they like, with zero coordination.
 
-The integration ergonomics are correspondingly terrible. Communication between the host and the iframe goes through `postMessage`, which is stringly-typed, asynchronous, and requires both sides to agree on a message protocol. Sizing the iframe to fit its content is famously difficult (the iframe does not know its own rendered height without JavaScript measurement). Deep links inside the iframe do not update the host page's URL bar unless you build explicit history synchronization. Accessibility tooling, focus management, and keyboard navigation all require deliberate extra work to cross the frame boundary. Mobile browsers have historically had scroll and viewport bugs inside iframes.
+The integration ergonomics are correspondingly terrible. Communication between the host and the iframe goes through `postMessage`, which is stringly-typed, asynchronous, and requires both sides to agree on a message protocol.
+
+```js
+// host page
+iframe.contentWindow.postMessage({ type: 'mfe:navigate', path: '/checkout' }, 'https://remote.example.com')
+
+// inside the iframe
+window.addEventListener('message', (event) => {
+  if (event.origin !== 'https://shell.example.com') return
+  if (event.data.type === 'mfe:navigate') router.push(event.data.path)
+})
+```
+
+Both sides must check `event.origin` — an unchecked listener accepts messages from any page on the internet. Sizing the iframe to fit its content is famously difficult (the iframe does not know its own rendered height without JavaScript measurement). Deep links inside the iframe do not update the host page's URL bar unless you build explicit history synchronization. Accessibility tooling, focus management, and keyboard navigation all require deliberate extra work to cross the frame boundary. Mobile browsers have historically had scroll and viewport bugs inside iframes.
 
 None of these are insurmountable, but they each cost engineering time. Iframes are the right call when you genuinely need hard isolation — a third-party widget, a legacy application that cannot be refactored, an embedded tool from a vendor — but they are a poor default for first-party micro-frontend composition.
 

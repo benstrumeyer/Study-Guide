@@ -90,6 +90,27 @@ A pre-built GitHub Action available on the Marketplace (`treosh/lighthouse-ci-ac
 
 For teams that want full control over the lifecycle (different Node versions, custom server startup, GitLab/Jenkins/CircleCI), Path A with `@lhci/cli` directly is the more portable choice.
 
+```mermaid
+sequenceDiagram
+    participant Dev
+    participant GH as GitHub Actions
+    participant LHCI as lhci autorun
+    participant Chrome as Headless Chrome
+    participant Store as Upload target
+    participant PR as GitHub PR
+
+    Dev->>GH: push commit to PR branch
+    GH->>GH: npm ci and npm run build
+    GH->>LHCI: run lhci autorun
+    LHCI->>Chrome: launch and audit URL, 3 to 5 times
+    Chrome-->>LHCI: Lighthouse result JSON per run
+    LHCI->>LHCI: pick median run, evaluate assertions
+    LHCI->>Store: upload report JSON
+    Store-->>LHCI: report URL
+    LHCI->>PR: post status check per category
+```
+*The LHCI pipeline as a sequence: one push triggers collect, assert, and upload before GitHub sees a status.*
+
 ### Reports as pipeline artifacts
 
 Whether you use temporary-public-storage or a self-hosted server, you should also upload the `.lighthouseci/` directory as a CI artifact. This gives you the raw HTML and JSON reports directly in the pipeline run, independent of the upload target. The HTML reports are human-readable and browsable without any server. In GitHub Actions, this is a one-liner with the `upload-artifact` action.

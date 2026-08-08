@@ -78,11 +78,57 @@ async def bounded_fetch(url):
         return await fetch(url)
 ```
 
+```mermaid
+sequenceDiagram
+    participant Main
+    participant TG as TaskGroup
+    participant T1 as fetch_one(url1)
+    participant T2 as fetch_one(url2)
+    participant T3 as fetch_one(url3)
+    participant Sem as Semaphore(2)
+
+    Main->>TG: create tasks T1, T2, T3
+    TG->>T1: start
+    TG->>T2: start
+    T1->>Sem: acquire, ok
+    T2->>Sem: acquire, ok
+    TG->>T3: start
+    T3->>Sem: acquire, blocks
+    T1-->>Sem: release on completion
+    Sem-->>T3: acquire, ok
+    T3-->>TG: complete
+    T2-->>TG: complete
+    TG-->>Main: all tasks done
+```
+*A semaphore of size 2 lets two fetches run at once; the third waits its turn without blocking the event loop.*
+
 ### Async Context Managers and Async Iterators
 
 `async with` calls `__aenter__` and `__aexit__`, which are coroutines. This lets a context manager do async I/O during setup and teardown — for example, acquiring a database connection, or opening an HTTP session.
 
 `async for` calls `__anext__`, which is a coroutine. This lets you iterate over a stream of data that arrives asynchronously — for example, lines from a socket, or paginated API results.
+
+```python
+class AsyncDBConnection:
+    async def __aenter__(self):
+        self._conn = await connect_to_db()
+        return self._conn
+
+    async def __aexit__(self, exc_type, exc_val, exc_tb):
+        await self._conn.close()
+
+async def paginated_results(client, query):
+    page = await client.fetch_page(query, offset=0)
+    while page.items:
+        for item in page.items:
+            yield item
+        page = await client.fetch_page(query, offset=page.next_offset)
+
+# usage
+async with AsyncDBConnection() as conn:
+    async for row in paginated_results(conn, "SELECT * FROM users"):
+        process(row)
+```
 
 ### Not Blocking the Loop
 

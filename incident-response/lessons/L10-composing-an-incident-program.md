@@ -58,6 +58,20 @@ Let us walk the chain in order, because the goal of this lesson is to make the s
 
 **Metric improvement feeds the executive defense.** When you can show an executive a chart where time-to-detect has fallen by a third over the past year, and repeat incidents of the last major failure class are zero over the same period, you have made the program's cost-benefit case more compellingly than any argument. The trend is the proof.
 
+```mermaid
+flowchart LR
+    Det["Detection"] --> Tri["Triage loop"]
+    Tri --> Sev["Severity declaration"]
+    Sev --> ICF["IC activation +<br/>comms cadence"]
+    ICF --> TL["Timeline"]
+    TL --> PM["Postmortem"]
+    PM --> AI["Action items"]
+    AI --> Met["Metric improvement"]
+    Met --> Exec["Executive defense"]
+    Exec -.->|"funds continued investment"| Det
+```
+*Each stage's output is the next stage's input — a program is coherent only when every link in this chain actually holds, not just the ones that get demoed.*
+
 ### Master move one: scope and thresholds
 
 Not every incident warrants a full postmortem. This is not a concession to laziness — it is a structural decision that protects the quality of the practice.

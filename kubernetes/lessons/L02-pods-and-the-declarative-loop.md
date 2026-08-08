@@ -214,6 +214,19 @@ When you run `kubectl get pod`, the STATUS column shows the Pod's phase. You wil
 
 There is also **Unknown** — the node's status cannot be determined, usually because the node lost contact with the control plane. You will see this during node failures.
 
+```mermaid
+stateDiagram-v2
+    [*] --> Pending
+    Pending --> Running: scheduled, image pulled, container starts
+    Running --> Succeeded: all containers exit 0
+    Running --> Failed: a container exits non-zero
+    Running --> Unknown: node loses contact with control plane
+    Succeeded --> [*]
+    Failed --> [*]
+```
+
+*A Pod occupies exactly one phase at a time; Succeeded and Failed are terminal for that Pod object.*
+
 The phase is a high-level summary. The detailed picture — per-container statuses, restart counts, conditions — lives in the full object output (`kubectl get pod my-app -o yaml`) and is covered thoroughly in rung 9. For now, aim to understand what Pending/Running/Succeeded/Failed mean and how to transition a Pod through them with your workflow below.
 
 ---

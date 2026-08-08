@@ -128,6 +128,22 @@ The check-then-act race deserves its own section because it is the source of mos
 2. Both perform the "is this message already processed?" check.
 3. Both find "no" and both proceed to the side effect.
 
+```mermaid
+sequenceDiagram
+    participant C1 as Consumer 1
+    participant C2 as Consumer 2
+    participant DB as Dedup Table
+
+    C1->>DB: SELECT message_id (not found)
+    C2->>DB: SELECT message_id (not found)
+    C1->>C1: perform side effect
+    C2->>C2: perform side effect
+    C1->>DB: INSERT message_id (succeeds)
+    C2->>DB: INSERT message_id (constraint violation)
+    Note over C2: Second insert fails,<br/>but the side effect already ran twice
+```
+*Without a single atomic check-and-write, two concurrent consumers both pass the check before either records success.*
+
 The transaction-plus-unique-constraint approach described above closes this race for database-backed side effects. The transaction means that only one of the two concurrent writes will succeed; the other will see the constraint violation and back off. But this only works if both consumers are using the same transactional boundary — typically the same database.
 
 For distributed systems where consumers run in different processes or different data centers, the dedup mechanism must itself be distributed and consistent. A Redis `SET NX` (set-if-not-exists) with an appropriate TTL is a common choice for lightweight dedup, accepting that Redis's persistence guarantees are softer than a relational database's. For stronger guarantees you use the relational database with the unique constraint and accept the cost of a round-trip per message.

@@ -78,6 +78,24 @@ That first response is just the HTML document. The browser parses it and discove
 
 The browser parses the HTML into a tree structure (the DOM), parses the CSS into another tree (the CSSOM), merges them into a render tree, calculates where every element sits on screen (layout), determines what color each pixel should be (paint), and sends layers to the GPU to be composited into the final image you see. This process is entirely local — the network is done. But it can still be slow if, for example, a script blocks parsing or a web font hasn't loaded yet.
 
+```mermaid
+sequenceDiagram
+    participant Browser
+    participant Resolver as DNS Resolver
+    participant Server as example.com
+    Browser->>Resolver: Resolve example.com
+    Resolver-->>Browser: 93.184.216.34, TTL 300
+    Browser->>Server: SYN
+    Server-->>Browser: SYN-ACK
+    Browser->>Server: ACK
+    Browser->>Server: ClientHello
+    Server-->>Browser: ServerHello, certificate
+    Browser->>Server: GET /articles/intro
+    Server-->>Browser: 200 OK, HTML body
+    Note over Browser: Parse, layout, paint, composite
+```
+*DNS, the TCP handshake, and the TLS handshake all complete before the first HTTP byte moves; rendering happens entirely after the network is done.*
+
 ---
 
 ### Why we reason in layers

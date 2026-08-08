@@ -41,6 +41,18 @@ There's a catch: your gRPC server doesn't speak gRPC-Web natively. It speaks rea
 
 This works well but adds an operational piece: you have a proxy to deploy, configure, and keep running. For teams already running Envoy as a service mesh or API gateway, this is low-friction. For a small team that just wants to call a gRPC service from a web frontend, it's a meaningful infrastructure cost.
 
+```mermaid
+sequenceDiagram
+    participant Browser
+    participant Envoy as Envoy proxy
+    participant Backend as gRPC backend
+    Browser->>Envoy: gRPC-Web request, trailers encoded in body
+    Envoy->>Backend: native gRPC request over HTTP/2
+    Backend-->>Envoy: gRPC response with real HTTP/2 trailers
+    Envoy-->>Browser: gRPC-Web response, trailers re-encoded into body
+```
+*The browser never speaks real gRPC — Envoy translates in both directions so neither side has to change.*
+
 **Connect** is a newer protocol (developed by the team behind Buf) that takes a different architectural stance. Instead of a translation proxy, Connect is a server-side protocol library that speaks multiple wire formats from a single server implementation. A Connect server can accept:
 
 - Native gRPC (for service-to-service calls from other backend languages)

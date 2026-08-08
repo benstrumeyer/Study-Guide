@@ -53,6 +53,20 @@ When you read a trace, scan down the list until you find the first frame that li
 
 Some traces also have a "caused by" or "inner exception" block — a second trace attached below the first. This is critical and frequently ignored. The outer exception is often a generic wrapper (something like RuntimeError: failed to handle request). The inner exception, the one that triggered the outer one, is where the actual diagnostic information lives. Always read to the end of the trace. Never stop after the first exception block.
 
+```javascript
+try {
+  await db.query(sql);
+} catch (dbErr) {
+  throw new Error("failed to load user profile", { cause: dbErr });
+}
+// Later, unhandled:
+// Error: failed to load user profile
+//     at loadProfile (profile.js:12)
+// Caused by: ConnectionRefusedError: connect ECONNREFUSED 127.0.0.1:5432
+```
+
+*The outer error names where the code gave up; `err.cause` (or a "caused by" block) usually names why.*
+
 ### The key insight: surfaced-here is not caused-here
 
 This is the conceptual shift that separates beginners from people who can actually debug.

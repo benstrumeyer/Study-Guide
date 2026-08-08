@@ -61,7 +61,32 @@ node_modules/
       _metadata.json        ← cache manifest with hashes
 ```
 
-`_metadata.json` is the brain of the cache. It records what was bundled, from which versions, and under what config. Vite checks this file on every startup against a hash derived from:
+`_metadata.json` is the brain of the cache. It records what was bundled, from which versions, and under what config. A trimmed real-world shape looks like this:
+
+```json
+{
+  "hash": "8f2a91c3",
+  "configHash": "3d7e0b1a",
+  "lockfileHash": "9c4f2e88",
+  "browserHash": "a1b2c3d4",
+  "optimized": {
+    "react": {
+      "src": "../../react/index.js",
+      "file": "react.js",
+      "fileHash": "e5f6a7b8",
+      "needsInterop": true
+    },
+    "lodash-es": {
+      "src": "../../lodash-es/lodash.js",
+      "file": "lodash-es.js",
+      "fileHash": "c9d0e1f2",
+      "needsInterop": false
+    }
+  }
+}
+```
+
+`needsInterop: true` marks a dependency that shipped as CommonJS and required the ESM adapter wrap; `false` means it was already valid ESM. Vite checks this file on every startup against a hash derived from:
 
 - Your package manager lockfile (`package-lock.json`, `yarn.lock`, `pnpm-lock.yaml`, `bun.lock`)
 - Any patches in your patches folder

@@ -25,6 +25,15 @@ The mental model for this lesson is **late binding**. Your pipeline does not con
 
 Jenkins ships with a built-in credentials subsystem provided by the **Credentials Plugin** (almost always pre-installed). All stored credentials live in an encrypted file inside `JENKINS_HOME/credentials.xml`. The master encryption key is stored separately in `JENKINS_HOME/secrets/master.key`. If you ever back up a Jenkins instance, these two artifacts must travel together — the XML alone is useless without the key.
 
+```xml
+<com.cloudbees.plugins.credentials.impl.StringCredentialsImpl>
+  <id>my-api-token</id>
+  <description>API token for deployment service (dev)</description>
+  <secret>{AQAAABAAAA...encrypted-with-master.key...}</secret>
+</com.cloudbees.plugins.credentials.impl.StringCredentialsImpl>
+```
+*A secret-text credential as it sits in `credentials.xml` — the `<secret>` value is unreadable without `secrets/master.key`.*
+
 ### Credential types
 
 Jenkins supports several credential types out of the box. Which type you choose determines how Jenkins presents the secret to your pipeline:
@@ -90,6 +99,18 @@ The resolution order when a pipeline looks up a credential ID is:
 3. The global credentials store
 
 A credential in an inner folder *shadows* a global credential with the same ID. Teams use this to override a global default (say, a shared read-only registry token) with a team-specific write token, without touching anyone else's configuration.
+
+```mermaid
+flowchart TD
+    A["Pipeline references credential ID"] --> B{"Found in job's<br/>enclosing folder?"}
+    B -->|Yes| C["Use folder-scoped credential"]
+    B -->|No| D{"Found in an<br/>ancestor folder?"}
+    D -->|Yes| E["Use ancestor folder credential"]
+    D -->|No| F{"Found in global store?"}
+    F -->|Yes| G["Use global credential"]
+    F -->|No| H["Build fails: no credentials found for id"]
+```
+*Innermost scope wins — a folder credential shadows a global one with the same ID before the lookup ever reaches it.*
 
 ---
 

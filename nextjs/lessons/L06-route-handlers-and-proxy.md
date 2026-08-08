@@ -143,6 +143,24 @@ export const config = {
 
 The two approaches compose: you can use the broad negative-lookahead for most cases, or enumerate the protected paths precisely.
 
+```mermaid
+sequenceDiagram
+    participant Browser
+    participant Proxy as proxy.ts
+    participant Page as (dashboard)/layout.tsx
+
+    Browser->>Proxy: GET /settings
+    Proxy->>Proxy: matcher hit, read session cookie
+    alt cookie missing
+        Proxy-->>Browser: redirect to /login
+    else cookie present
+        Proxy->>Page: NextResponse.next(), forward request
+        Page->>Page: real check, getSession() against auth store
+        Page-->>Browser: render settings HTML
+    end
+```
+*The proxy checks for a cookie's presence; the layout is the layer that actually verifies identity.*
+
 ---
 
 ## The Workflow (Copy This)

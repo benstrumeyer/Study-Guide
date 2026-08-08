@@ -167,6 +167,16 @@ export function UserProfile({ userId }) {
 }
 ```
 
+```mermaid
+stateDiagram-v2
+  [*] --> Loading
+  Loading --> Success: fetch resolves ok
+  Loading --> Error: fetch resolves not-ok or rejects
+  Success --> [*]
+  Error --> [*]
+```
+*The component is in exactly one of these states at a time — the test's job is to observe each transition, not just the final one.*
+
 ### The test file
 
 ```jsx

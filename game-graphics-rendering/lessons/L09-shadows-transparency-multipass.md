@@ -228,6 +228,21 @@ Tone mapping + gamma + final composite
   → writes: Swapchain_BackBuffer (final output to screen)
 ```
 
+```mermaid
+flowchart TD
+    Shadow["Shadow map pass<br/>writes ShadowDepth"] --> Lighting
+    Geometry["Geometry pass<br/>writes GBuffer Albedo, Normal, Material, Depth"] --> SSAO
+    Geometry --> Lighting
+    SSAO["SSAO pass<br/>writes SSAO_Target"] --> Lighting
+    Lighting["Lighting pass<br/>writes HDR_Color"] --> Transparent
+    Transparent["Transparent pass<br/>blends onto HDR_Color"] --> Bloom
+    Transparent --> TAA
+    Bloom["Bloom bright-pass + blur<br/>writes Bloom_Result"] --> Tonemap
+    TAA["TAA resolve<br/>writes TAA_Output"] --> Tonemap
+    Tonemap["Tone map + composite"] --> Swapchain["Swapchain back buffer"]
+```
+*The same pipeline as a dependency graph: each pass is a node, each arrow a render target flowing from producer to consumer.*
+
 Every arrow is "the output of this becomes the input of that." The frame is a directed graph of render passes, and each node in that graph has a clearly defined purpose and format.
 
 ---

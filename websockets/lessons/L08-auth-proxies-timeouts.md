@@ -118,6 +118,22 @@ The HTTP Upgrade mechanism works like this: the client sends a regular HTTP/1.1 
 
 Proxies that don't understand this mechanism will strip the `Upgrade` header (it's a hop-by-hop header, meaning each proxy is supposed to consume it rather than forward it). Most older or misconfigured proxies do exactly that — they silently swallow the upgrade request and forward a regular HTTP GET to the backend. The backend responds with something unexpected; the proxy returns a confused HTTP response to the client; the client gets an error. Nothing in the error tells you "the proxy ate your Upgrade header."
 
+```mermaid
+sequenceDiagram
+    participant Browser
+    participant Proxy
+    participant Server
+    Browser->>Proxy: GET /ws?token=ticket-abc<br/>Upgrade: websocket
+    Proxy->>Server: forward with Upgrade + Connection headers
+    Server->>Server: validate token, check Origin header
+    Server-->>Proxy: 101 Switching Protocols
+    Proxy-->>Browser: 101 Switching Protocols
+    Note over Browser,Server: connection now WebSocket-framed
+    Browser->>Server: token_refresh message near expiry
+    Server-->>Browser: token_refresh_ok
+```
+*The proxy only needs to forward two headers correctly — everything after the 101 is opaque to it.*
+
 Every proxy in your chain must be explicitly told to forward the Upgrade. In nginx, the canonical configuration is:
 
 ```nginx

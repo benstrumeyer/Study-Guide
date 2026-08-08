@@ -68,6 +68,21 @@ A basic 8-point linear scale looks like this:
 
 The 4px entry is a "half-step" included for tight micro-spacing (the gap between an icon and its label, the space between a radio button and its text). Everything else is a strict multiple of 8.
 
+```css
+:root {
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 16px;
+  --space-4: 24px;
+  --space-5: 32px;
+  --space-6: 48px;
+}
+
+.card { padding: var(--space-3); }         /* not 14px */
+.card + .card { margin-top: var(--space-4); } /* not 22px */
+```
+*The scale isn't documentation — it's what components actually reach for instead of a freehand number.*
+
 A 4-point grid is the same idea with a base of 4px instead of 8px. This gives you twice the density of values and is common in dense information interfaces where 8px steps feel coarse. For most consumer-facing products, 8-point is the right starting point.
 
 ### Linear vs modular scales

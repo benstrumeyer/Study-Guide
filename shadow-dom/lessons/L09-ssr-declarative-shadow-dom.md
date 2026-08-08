@@ -45,6 +45,25 @@ it immediately:
 
 This happens synchronously during parsing, before layout, before paint, before any script. The `<my-card>` element has a fully-formed shadow root from the moment the parser closes its tag.
 
+```mermaid
+sequenceDiagram
+  participant Parser as HTML parser
+  participant DOM as DOM tree
+  participant JS as script (deferred)
+  participant CE as customElements registry
+
+  Parser->>DOM: encounters template shadowrootmode=open
+  Parser->>DOM: creates shadow root, moves template children in
+  Parser->>DOM: removes template element
+  Note over DOM: shadow tree is styled and painted before any JS runs
+  JS->>CE: customElements.define executes
+  CE->>DOM: finds existing user-card elements, upgrades them
+  DOM->>DOM: constructor sees this.shadowRoot already set, skips attachShadow
+  DOM->>DOM: connectedCallback fires, behavior attaches
+```
+
+*The parser builds and paints the shadow tree before JavaScript runs; hydration only attaches behavior, it never rebuilds the tree.*
+
 ### Why `innerHTML` ignores declarative roots
 
 This trips up nearly everyone. If you set `element.innerHTML = '<template shadowrootmode="open">...</template>'`, nothing special happens — you just get an inert `<template>` element sitting in the DOM. The parser hook only fires during the main HTML parsing pipeline (including `document.write`, the streaming parser, and `DOMParser.parseFromString`). Dynamically injected markup goes through a different, non-streaming insertion path that deliberately skips the hook to avoid accidental security escalation. The same applies to `insertAdjacentHTML`.

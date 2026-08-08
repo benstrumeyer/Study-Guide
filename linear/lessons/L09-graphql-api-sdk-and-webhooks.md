@@ -46,6 +46,21 @@ API work has a small, repeatable shape. Start with the **`viewer`** query to est
 
 You can address an issue in a mutation by either its UUID or its human **identifier** (`ENG-123`), which is convenient when you're scripting against issues you can see in the UI.
 
+```graphql
+mutation {
+  issueCreate(input: {
+    teamId: "9f1e2c9a-4b7e-4d3a-8e2f-1a2b3c4d5e6f"
+    title: "Add retry to the payments webhook"
+    stateId: "state-in-progress"
+  }) {
+    success
+    issue { identifier title state { name type } }
+  }
+}
+```
+
+*Omit `stateId` entirely and the issue lands in the team's first Backlog state — or Triage, if that team has it enabled.*
+
 ### Server-side filtering and pagination (the discipline that avoids rate limits)
 
 The difference between a robust integration and one that gets throttled is doing work **server-side**. Filter *in the GraphQL query* rather than fetching everything and filtering in code — the API supports rich filter arguments, and pushing the predicate to the server means you transfer only what you need. **Paginate** properly with cursors (order by most-recently-updated and page forward), which is also how you implement "poll for recent changes" correctly if you must poll at all. And never poll each issue individually — there's essentially never a good reason to, and it's the fastest route to a rate limit. When you need near-real-time updates, the right answer is a webhook, not a polling loop.
@@ -60,6 +75,17 @@ To stay current, register a **webhook**. Linear pushes an HTTP(S) POST the momen
 
 - Creating and managing webhooks requires **admin** permissions (Settings → Administration → API, or via the API for OAuth apps).
 - Every payload is signed with **HMAC-SHA256**, delivered lowercase-hex in the **`Linear-Signature`** header, computed over the raw request body. You **must verify** it, and you must use a **timing-safe comparison** — ordinary `===` short-circuits on the first differing byte and leaks signature information through timing, a real vulnerability. Verify against the secret Linear gave you at webhook creation, stored in an env var.
+
+```typescript
+import { createHmac, timingSafeEqual } from "crypto";
+
+function verifyWebhook(rawBody: string, signature: string, secret: string) {
+  const expected = createHmac("sha256", secret).update(rawBody).digest("hex");
+  return timingSafeEqual(Buffer.from(expected), Buffer.from(signature));
+}
+```
+
+*`rawBody` must be the untouched request body — parsing it to JSON and re-serializing before hashing produces a mismatch.*
 
 Webhooks are how you trigger CI, sync to another system, or (next lesson) wake an agent, without hammering the API. A common robust pattern is: webhook → verify signature → enqueue to a durable work queue → process — so a burst of events never overwhelms you and nothing is lost on a crash.
 

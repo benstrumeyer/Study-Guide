@@ -52,6 +52,24 @@ All collected data lands in NRDB as typed events. The ones you will query most o
 
 New Relic measures these against the 75th percentile of your users, matching Google's methodology. The Browser Summary page shows a "Core Web Vitals" section with pass/needs improvement/poor ratings using those thresholds.
 
+A single `PageViewTiming` observation for one page load looks like this:
+
+```json
+{
+  "eventType": "PageViewTiming",
+  "appName": "storefront-web",
+  "pageUrl": "https://shop.example.com/checkout",
+  "timingName": "largestContentfulPaint",
+  "largestContentfulPaint": 4812,
+  "interactionToNextPaint": 340,
+  "cumulativeLayoutShift": 0.14,
+  "deviceType": "mobile",
+  "session": "5e8f...c1a2"
+}
+```
+
+*Each Core Web Vital arrives as its own timing observation on the same page-load row — no separate table per metric.*
+
 **Session Traces** (Pro tier and above) record a timeline of every network request, JS event, and error over a single page visit — like a flight data recorder for a tab. They are sampled (not every session is recorded) and capped per time window; check current docs for exact sampling limits.
 
 **Session Replay** (Pro + Session Replay tier) captures a DOM mutation stream that can be replayed like a video. It is privacy-aware by default: text content in input fields is masked, images can be excluded, and you can configure which elements to block. It is also sampled — typically a small percentage of sessions by default, with a configurable higher percentage for sessions that contain errors. As of mid-2025, a single "Access browser local storage" toggle in settings controls whether session traces and session replay data are collected at all; disabling it turns both off centrally.

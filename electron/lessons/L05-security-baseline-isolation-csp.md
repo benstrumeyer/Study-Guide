@@ -94,6 +94,18 @@ Every `ipcMain.handle('channel', async (event, ...args) => { ... })` must treat 
 
 The fix is simple: validate before you act. Check types, enforce a whitelist of allowed values, and never pass renderer-supplied strings directly to shell commands or filesystem paths without sanitization.
 
+```mermaid
+flowchart TD
+  A["ipcMain.handle receives filePath"] --> B{"typeof filePath === 'string'?"}
+  B -->|No| C[throw invalid argument error]
+  B -->|Yes| D["path.resolve against allowed directory"]
+  D --> E{"Resolved path starts with allowed dir + sep?"}
+  E -->|No| F[throw path traversal blocked error]
+  E -->|Yes| G[fs.promises.readFile and return]
+```
+
+*Every renderer-supplied path takes this gate before it ever reaches the filesystem.*
+
 ---
 
 ## The workflow (copy this)

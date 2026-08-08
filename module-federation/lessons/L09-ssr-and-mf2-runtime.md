@@ -63,6 +63,22 @@ Here is what an independent deploy of one remote actually looks like as a sequen
 
 Step 4 is where cache headers matter enormously. More on that in Pitfalls.
 
+```mermaid
+sequenceDiagram
+    participant CI as Remote CI
+    participant CDN
+    participant Registry as Manifest/config registry
+    participant Host
+
+    CI->>CDN: upload new hashed chunks (content-addressed, safe anytime)
+    CI->>CDN: overwrite remoteEntry.js at fixed URL (atomic hand-off)
+    CI->>Registry: update current version identifier
+    Host->>Registry: fetch remote URL on next page load
+    Registry-->>Host: URL for the now-current remoteEntry
+    Host->>CDN: fetch remoteEntry.js, then referenced chunks
+```
+*No host rebuild, no coordination meeting — the atomic entry overwrite is the moment consumers switch versions.*
+
 ### Single-remote rollback
 
 The rollback story is symmetric with the deploy story, and this is the whole point of keeping previous artifacts around.

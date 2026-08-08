@@ -175,6 +175,25 @@ resource "aws_cloudfront_distribution" "edge" {
 >
 > In short: this layer proves the request is encrypted, isn't an obviously-known attack pattern, and isn't part of an obvious flood. It proves nothing about *who* is asking or *whether they're allowed to ask for this*.
 
+```mermaid
+sequenceDiagram
+    participant Client
+    participant CDN as CDN/Edge
+    participant WAF
+    participant Origin as Origin (ALB)
+    participant API as API Boundary
+
+    Client->>CDN: HTTPS request, TLS terminates here
+    CDN->>WAF: forward request
+    WAF->>WAF: pattern match against rule set
+    WAF->>Origin: forward, origin locked to CDN-only traffic
+    Origin->>API: forward to first internal service
+    API->>API: re-check authn, authz, schema, L04
+    Note over API: clearing the perimeter proved encryption<br/>and no known-bad pattern, nothing about who is asking
+```
+
+*A request that clears TLS, the WAF, and the CDN still arrives at the API boundary with zero authorization applied.*
+
 ## Pitfalls
 
 | Failure mode | What it looks like | Why it happens |

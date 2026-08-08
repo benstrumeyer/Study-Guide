@@ -122,6 +122,18 @@ When you run `pnpm install` without `--frozen-lockfile` (normal developer workfl
 
 Re-resolution does not necessarily change everything. pnpm will try to keep existing pins intact and only update the parts of the graph that the change requires. If you bump `express` from `^4.18.0` to `^4.19.0`, pnpm re-resolves the `express` subtree. Packages that `express` shares with other packages at versions that still satisfy their ranges are left alone.
 
+```mermaid
+flowchart TD
+    A["pnpm install runs"] --> B{"--frozen-lockfile<br/>flag set?"}
+    B -->|Yes| C{"Lockfile matches<br/>package.json?"}
+    C -->|Yes| D["Install exactly<br/>what the lockfile says"]
+    C -->|No| E["Fail immediately<br/>no re-resolution"]
+    B -->|No| F{"package.json changed<br/>or lockfile missing?"}
+    F -->|Yes| G["Re-resolve affected<br/>subtree, rewrite lockfile"]
+    F -->|No| D
+```
+*The same command, `pnpm install`, takes a very different path depending on the flag and whether the lockfile is still valid.*
+
 This conservative re-resolution is important to understand when reading lockfile diffs: a seemingly small change to `package.json` can cascade into many lockfile changes if shared transitive dependencies get pulled to new versions.
 
 ---

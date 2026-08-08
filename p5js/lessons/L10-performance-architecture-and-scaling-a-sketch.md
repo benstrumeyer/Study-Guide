@@ -79,6 +79,16 @@ p.draw = () => {
 };
 ```
 
+```mermaid
+stateDiagram-v2
+    [*] --> Menu
+    Menu --> Playing: click or SPACE
+    Playing --> Paused: press P
+    Paused --> Playing: press P
+    Playing --> Menu: press M
+```
+*The SceneManager keeps exactly one scene active; a transition calls exit() on the old scene and enter() on the new one.*
+
 ### When p5 is the bottleneck
 
 p5 is a teaching-friendly wrapper around the Canvas 2D API (and optionally WebGL). Its abstractions have cost. If you profile and find most time is spent inside p5 internals — not your code — it may be time to:
@@ -267,6 +277,13 @@ const CONFIG = {
 ```
 
 **Step 15: Build a minimal in-sketch slider panel** or use a library like `lil-gui` (formerly `dat.GUI`). For a pure-p5 approach, a slider is just a few lines that read `mouseX` against a rectangle — but lil-gui gives you a professional panel in under 10 lines and lives outside the canvas DOM, so it never interferes with canvas events. Check the current lil-gui docs for the exact API; the pattern is stable but version details shift.
+
+```js
+const gui = new lil.GUI();
+gui.add(CONFIG, 'particleCount', 0, 1000, 10);
+gui.add(CONFIG, 'speed', 0.1, 5);
+gui.addColor(CONFIG, 'trailColor');
+```
 
 ### Phase 7 — Document the before/after
 

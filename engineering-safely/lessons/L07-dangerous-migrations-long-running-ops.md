@@ -46,6 +46,18 @@ The answer is to decompose the migration into a sequence of small steps, each of
 
 The crucial property: at every step, the code that is currently deployed and the schema that is currently in the database are *mutually compatible*. Step 1 code runs fine against Step 2 schema. Step 2 code runs fine against Step 1 schema. You can deploy the new code, realize something is wrong, roll back the deploy, and the database is still in a shape the old code understands. The house always has a bathroom.
 
+```mermaid
+stateDiagram-v2
+    [*] --> Expand
+    Expand --> Backfill: new shape added,<br/>old code still compatible
+    Backfill --> SwitchReaders: new shape fully populated
+    SwitchReaders --> SwitchWriters: reads verified correct
+    SwitchWriters --> Contract: old shape confirmed unused
+    Contract --> [*]
+```
+
+*Each arrow is a deploy the old code would still survive — the only step with no way back is the last one.*
+
 ### Backward-compatibility as the throughline
 
 The entire expand/contract structure rests on a single discipline: **at no point do you require the code and the schema to change in the same instant.**
@@ -69,6 +81,37 @@ The alternative: update a few thousand rows at a time, commit after each batch, 
 Choosing a batch size is qualitative and depends on your database's typical row size, the table's index structure, and how much you can afford to slow other writers. Starting conservatively and increasing if performance headroom allows is safer than starting large and scaling back under pressure.
 
 **Write-both during backfill.** If the backfill takes long enough that new rows are constantly arriving, you need the application to write to both the old and new shapes while the backfill runs. Otherwise the backfill finishes but any row created after the backfill started is missing from the new shape. The dual-write period lasts until the switch phase completes and the old write path is removed.
+
+The checkpoint that makes this resumable is just a row a batch loop reads and updates on every commit:
+
+```sql
+CREATE TABLE migration_checkpoints (
+  job_name   TEXT PRIMARY KEY,
+  last_id    BIGINT NOT NULL DEFAULT 0,
+  kill_flag  BOOLEAN NOT NULL DEFAULT false
+);
+```
+
+```python
+while True:
+    checkpoint = get_checkpoint("email_normalize")
+    if checkpoint.kill_flag:
+        break
+    batch = db.query(
+        "SELECT id, email FROM users WHERE id > %s ORDER BY id LIMIT 5000",
+        [checkpoint.last_id],
+    )
+    if not batch:
+        break
+    for row in batch:
+        db.execute(
+            "UPDATE users SET email_normalized = %s WHERE id = %s",
+            [normalize(row.email), row.id],
+        )
+    db.commit()
+    update_checkpoint("email_normalize", last_id=batch[-1].id)
+    time.sleep(0.05)
+```
 
 ### Non-blocking modes
 

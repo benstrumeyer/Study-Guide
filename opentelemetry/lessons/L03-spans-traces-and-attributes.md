@@ -68,6 +68,22 @@ Some attributes are set when the span starts, because you know them upfront — 
 
 Consider what happens with and without attributes. Without: "This `GET` handler took 340ms." With: "This `GET /users/:id` handler took 340ms, returned HTTP 200, queried the `users` table, received 1 row." The second version lets you filter across thousands of traces to find all slow `GET /users/:id` calls, or all calls that returned HTTP 500, or all calls that hit a specific database instance. Attributes are what make traces queryable, not just viewable.
 
+```json
+{
+  "name": "GET /users/:id",
+  "kind": "SERVER",
+  "status": { "code": "OK" },
+  "attributes": {
+    "http.request.method": "GET",
+    "http.route": "/users/:id",
+    "http.response.status_code": 200,
+    "db.system": "postgresql",
+    "db.name": "users"
+  }
+}
+```
+*The same span, before and after attributes turn it from a bar with a duration into a filterable record.*
+
 ### The trace: a tree of spans sharing one ID
 
 A trace is not a single thing — it is a relationship. Specifically, it is the set of all spans that share the same `trace_id`.

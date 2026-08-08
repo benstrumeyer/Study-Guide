@@ -65,6 +65,15 @@ MagicDNS assigns every device a stable DNS name derived from its hostname and yo
 
 The tailnet policy file is the single source of truth for network access. By default, all inter-device traffic is denied; you write rules to permit it. Devices can be tagged (e.g., `tag:web`, `tag:db`), and tags are owned by specific users or groups defined in the policy, preventing unauthorized self-tagging. *ACLs* (the original syntax) express `{src, dst, ports}` rules and will continue to work indefinitely, but Tailscale has frozen new feature development for ACLs. *Grants* are Tailscale's current recommended syntax — they can do everything ACLs do and also express application-layer permissions (beyond just network allow/deny); grants receive ongoing feature additions. You can migrate gradually: ACLs and Grants coexist in the same policy file. Always include `tests` blocks in the policy file to assert that specific paths are allowed or denied — these run on every policy push.
 
+```json
+{
+  "tagOwners": { "tag:web": ["autogroup:admin"] },
+  "grants": [
+    { "src": ["tag:web"], "dst": ["tag:db"], "ip": ["tcp:5432"] }
+  ]
+}
+```
+
 **Handle:** Write a policy file defining `tag:web` and `tag:db`, using Grants to allow the web tier to reach the db tier on exactly one port and nothing else, with an ACL test block proving a disallowed path is denied. Verify the policy saves cleanly in the admin console.
 
 ---
@@ -94,6 +103,11 @@ When two nodes both sit behind NAT, neither can receive inbound connections with
 **Cluster:** Tailscale Serve publishing a local service privately within the tailnet with automatic HTTPS; Tailscale Funnel exposing a service to the public internet through Tailscale's edge; the PROXY protocol for preserving client source IP; Tailscale SSH where the control plane authorizes and authenticates SSH via tailnet identity; check mode and session recording; security tradeoffs of each.
 
 *Tailscale Serve* runs a local reverse proxy that makes a service available to your tailnet over HTTPS, with a certificate automatically provisioned via Let's Encrypt against your `.ts.net` name — no cert management required, and the service is invisible to the public internet. *Tailscale Funnel* extends Serve by punching a hole through Tailscale's edge so the public internet can reach your service at your `.ts.net` URL; it requires HTTPS and MagicDNS to be enabled, and it carries real privacy/security implications since the service is publicly addressable. When you need to preserve the connecting client's original IP (e.g., for logging), enable the PROXY protocol on the Serve/Funnel listener. *Tailscale SSH* replaces traditional SSH key distribution: the control plane authenticates the connecting user's tailnet identity and enforces policy rules (e.g., only `tag:developer` may SSH to `tag:prod`), so you can remove `~/.ssh/authorized_keys` entirely. Check mode requires a second human approval for sensitive sessions; session recording streams SSH sessions to a storage target for audit. The tradeoff: Tailscale SSH centralizes trust in the control plane, so its compromise matters more here than for the data plane.
+
+```bash
+tailscale serve --bg 3000    # tailnet-only HTTPS proxy to localhost:3000
+tailscale funnel --bg 3000   # same, but reachable from the public internet
+```
 
 **Handle:** Use Serve to expose an internal web app over HTTPS to your tailnet, then evaluate whether Funnel is appropriate to make it public (state the threat model). Separately, configure Tailscale SSH so access is governed by a grants/ACL rule keyed on identity or tags — not distributed SSH keys.
 

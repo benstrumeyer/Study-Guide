@@ -51,6 +51,20 @@ A flat hammer isn't wrong to run — it has a real, narrow use (finding a single
 
 3. **Pick the test type that matches the real-world trigger.** Ask: is this a pre-release gate against a known target (→ load test)? Is this "we genuinely don't know our ceiling" (→ stress test)? Is this "something feels like it degrades over hours" (→ soak test)? Is this "a specific date/event will cause a sudden jump" (→ spike test)? Don't default to load test out of habit — the trigger tells you the type.
 
+```mermaid
+flowchart TD
+    A["What triggered this test request?"] --> B{"Pre-release gate against<br/>a known target?"}
+    B -->|Yes| C["Load test"]
+    B -->|No| D{"Ceiling genuinely unknown?"}
+    D -->|Yes| E["Stress test"]
+    D -->|No| F{"Vague sense of<br/>slowness over hours?"}
+    F -->|Yes| G["Soak test"]
+    F -->|No| H{"Sudden, predictable<br/>traffic burst?"}
+    H -->|Yes| I["Spike test"]
+```
+
+*The trigger, not tool familiarity, picks the test type.*
+
 4. **Define the traffic shape before the tool config.** What's the endpoint mix (weighted by real analytics if you have them)? What's realistic think time between actions? What's the payload/data distribution (don't hit the same cached product ID a million times if real traffic hits 40,000 distinct SKUs)? This step happens on paper or in a spreadsheet, not in k6 syntax, so it survives a tool swap.
 
 5. **Choose the tool for the job, not out of habit** (full treatment in L03) — but at minimum confirm it supports open-model / arrival-rate load generation if you need to avoid coordinated omission (L04), and that it can express your traffic mix without contortions.

@@ -51,6 +51,19 @@ The property being violated is integrity — the guarantee that "data and behavi
 
 Tampered data is particularly insidious because it often looks completely legitimate to the receiving system. If the signature check is missing, the database blindly trusts the modified price. The concrete threat phrasing should specify what data gets modified, at what point in the flow, and what the downstream consequence is.
 
+```json
+// Decoded JWT payload — the signature covers this, but an attacker
+// who obtains the signing key (or exploits an "alg: none" bypass)
+// can rewrite it before the signature is ever checked.
+{
+  "sub": "u_8841",
+  "role": "customer",
+  "iat": 1754586000,
+  "exp": 1754589600
+}
+```
+*Rewriting the `role` claim before verification is exactly the integrity violation the T category names.*
+
 **R — Repudiation / Non-repudiation**
 
 Repudiation means denying that you performed an action, with no reliable way for the system to prove otherwise. An attacker repudiates when they make a financial transaction and then claim they never initiated it, when they delete records and the audit log was also deletable, when they perform an action under someone else's credentials so the trace points to the victim, or when weak logging means the system cannot reconstruct what happened.
@@ -111,6 +124,37 @@ Not every STRIDE category applies equally to every element type. Understanding t
 
 Understanding these natural fits does not mean you ignore the less-natural categories. It means you spend proportionally more time where the exposure is richest, and when a category yields no finding for a given element, you can note that explicitly rather than feeling like you missed something.
 
+```mermaid
+flowchart TD
+    EE["External entity<br/>(user, third-party API)"]
+    DF["Data flow<br/>(the arrow)"]
+    DS["Data store<br/>(database, cache, queue)"]
+    PR["Process<br/>(service, function, job)"]
+
+    EE --> S[Spoofing]
+    EE --> T[Tampering]
+    EE --> R[Repudiation]
+    EE --> EoP[Elevation of Privilege]
+
+    DF --> S
+    DF --> T
+    DF --> I[Information Disclosure]
+    DF --> D[Denial of Service]
+
+    DS --> T
+    DS --> R
+    DS --> I
+    DS --> D
+
+    PR --> S
+    PR --> T
+    PR --> R
+    PR --> I
+    PR --> D
+    PR --> EoP
+```
+*Which STRIDE categories attach most naturally to which DFD element type — processes take all six; the others take a subset.*
+
 ---
 
 ### STRIDE as a creativity aid, not a completeness checklist
@@ -145,6 +189,16 @@ This is not a threat. It is an anxiety. You cannot rank it. You cannot decide wh
 **Concrete threat:** "An attacker who can intercept traffic between the mobile client and the API gateway can modify the `quantity` field in a checkout request because the gateway does not re-derive price from the catalog — it accepts the client-provided total — resulting in completing a purchase at an attacker-chosen price."
 
 This is a threat. You know the element (the checkout flow), the attacker action (intercept and modify a field), and the consequence (arbitrary price manipulation). You can immediately decide: does the API re-validate price server-side? If not, fix it. If so, the threat does not apply. The concrete phrasing already implies the control.
+
+```json
+// Client-supplied checkout request — the gateway trusts "total"
+// from the client instead of recomputing it from items + catalog price
+{
+  "items": [{ "sku": "SKU-1001", "qty": 2 }],
+  "total": 4000
+}
+```
+*The vulnerability is structural: nothing here is validated against the catalog before the charge is placed.*
 
 The formula for concrete threat phrasing is roughly: **"[actor] can [action] the [element] by [mechanism] because [missing or broken control], resulting in [consequence]."** Not every word needs to be that explicit, but that frame prevents the vague-worry failure mode.
 

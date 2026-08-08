@@ -52,6 +52,18 @@ When a greedy quantifier fires, the engine performs the following sequence in or
 
 The critical insight is step 1: the engine commits to maximum greedily, sight unseen. It has no lookahead at this stage. The backtracking in steps 4-5 is the correction mechanism, but it only fires after the initial overreach.
 
+```mermaid
+flowchart TD
+    A["Match the atom as many times as possible<br/>(commit to position P)"] --> B{"Does the rest of the<br/>pattern match from P?"}
+    B -->|Yes| C["Match succeeds"]
+    B -->|No| D{"Any repetitions left<br/>to give back?"}
+    D -->|Yes| E["Backtrack one repetition<br/>(retreat from P)"]
+    E --> B
+    D -->|No| F["Match fails at this<br/>starting position"]
+```
+
+*The greedy engine's backtrack loop: commit to the maximum first, retreat one repetition at a time only when the rest of the pattern demands it.*
+
 This is cheap when the input is short and the pattern is simple. It becomes expensive when quantifiers can nest or overlap — that cost is the subject of Rung 8. For now, understand the shape: commit forward, retreat under pressure.
 
 ### The lazy contract: grab min, expand under pressure

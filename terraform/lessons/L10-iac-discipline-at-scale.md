@@ -32,6 +32,18 @@ It also means that work-in-progress infrastructure changes get the same collabor
 
 The pipeline typically looks like this: an engineer branches from main, makes changes to Terraform configuration, opens a pull request. CI runs automatically on that PR. The PR merges when it passes CI and receives required approvals. The merge triggers an automated apply. Nobody runs `terraform apply` by hand against any shared environment.
 
+```mermaid
+flowchart TD
+    A[Engineer opens PR] --> B["CI runs terraform plan<br/>(read-only credentials)"]
+    B --> C[Plan output posted to PR]
+    C --> D{"Reviewer reads code diff<br/>AND plan output"}
+    D -->|Policy checks pass<br/>and approved| E[Merge to main]
+    D -->|Violation or rejection| A
+    E --> F["CI applies the saved plan<br/>(scoped service account)"]
+    F --> G[State updated in remote backend]
+```
+*Merge triggers the apply — no laptop ever touches shared state directly.*
+
 ### The plan output is the artifact reviewers approve
 
 Here is the most commonly missed piece of IaC discipline: reviewing the code diff is not sufficient. You must review the plan output.
@@ -139,6 +151,32 @@ Write down every handoff. Write down who is responsible at each step. Write down
 The plan should run automatically when a PR is opened or updated. It should use credentials that have read access to the relevant cloud resources (so the refresh works and the plan is accurate) but do not necessarily have write access (since this is plan-only). The plan output should be captured and made available to reviewers — as a PR comment, as a CI artifact, as a link in the PR description.
 
 If your CI system can't run plan on every PR for cost or security reasons, you need to solve that problem, not skip the plan. The plan is the artifact. There is no substitute.
+
+The shape of the pipeline, stripped to its essentials:
+
+```yaml
+# .github/workflows/terraform.yml
+on:
+  pull_request:
+    paths: ["infra/**"]
+  push:
+    branches: [main]
+
+jobs:
+  plan:
+    if: github.event_name == 'pull_request'
+    steps:
+      - run: terraform init
+      - run: terraform plan -out=tfplan
+      - run: terraform show -no-color tfplan > plan.txt
+      # post plan.txt as a PR comment here
+
+  apply:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    steps:
+      - run: terraform init
+      - run: terraform apply -auto-approve tfplan
+```
 
 **Step 3 — Gate apply on merge with controlled credentials.**
 

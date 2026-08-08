@@ -96,6 +96,19 @@ You can set addressing modes independently for U and V. A trim texture might til
 
 This is where "texture" expands into "material." A **material** in a game engine is not a single texture — it's a bundle of multiple texture maps plus numerical parameters, all consumed together by a shader to produce a final pixel color. Think of a material as a recipe: these are the ingredients (maps), this is the oven setting (shader), and the dish is the lit pixel.
 
+```json
+{
+  "shader": "pbr_metallic_roughness",
+  "albedoMap": "textures/crate_albedo.png",
+  "normalMap": "textures/crate_normal.png",
+  "roughnessMap": "textures/crate_roughness.png",
+  "metallic": 0.0,
+  "roughnessScale": 1.0,
+  "emissiveColor": [0.0, 0.0, 0.0],
+  "tiling": [2.0, 2.0]
+}
+```
+
 Here are the main map types you'll encounter in a PBR (Physically Based Rendering) material workflow, which is the current industry standard:
 
 #### Albedo / Base Color Map

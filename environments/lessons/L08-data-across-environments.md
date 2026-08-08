@@ -77,6 +77,18 @@ These are three distinct techniques — use the right one for the job:
 
 The most powerful combo for staging: **subset + mask**. Pull 5–10% of prod rows, mask PII columns in the extract pipeline, load into staging. You get realistic data shapes, foreign key integrity, edge-case rows, and index behavior — without any real user data.
 
+A masking rule declared at the column level, using `postgresql_anonymizer`, looks like this:
+
+```sql
+SECURITY LABEL FOR anon ON COLUMN users.email
+  IS 'MASKED WITH FUNCTION anon.fake_email()';
+
+SECURITY LABEL FOR anon ON COLUMN users.phone
+  IS 'MASKED WITH FUNCTION anon.fake_phone()';
+```
+
+The column stays the same type and shape — joins and indexes still work — but every row a lower environment sees is fabricated.
+
 ### Schema migrations and prod-shaped data
 
 This is the critical payoff. When you run a migration against staging that has only 200 rows, you will not see:

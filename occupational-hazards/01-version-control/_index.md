@@ -27,6 +27,15 @@
 - **`git add -A` / `git add .`** — Stage explicitly by path or use `git add -p`; broad adds sweep in debug artifacts, secrets, and editor swap files that slip past an incomplete `.gitignore`.
 - **Commit messages that state the _what_, not the _why_** — Format: `<type>: <what changed>` on line 1, then a blank line, then _why_ the change was necessary; the diff already shows what changed — the message's job is to explain the reasoning.
 
+```text
+fix: dedupe idempotency check on retry path
+
+The gateway retries webhook delivery within a 30s window and we were
+charging twice. Keys off the gateway's event ID instead of our own
+retry counter, which reset on every attempt.
+```
+*What changed on line 1, why it mattered in the body — the diff already covers the mechanics.*
+
 ---
 
 ### Repo hygiene

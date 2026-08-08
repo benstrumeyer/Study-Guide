@@ -66,6 +66,22 @@ Two columns matter more than the "default": the **"Depends"** rows and the **sem
 4. **For every semantic change, assume Breaking until proven otherwise, and document it separately from the shape diff** — because no tool will catch it and the changelog is the only artifact that will.
 5. **Run the same diff through an automated schema-diff tool** and record where it agrees/disagrees with your manual call. Disagreement in the "tool says safe, I say breaking" direction is your semantic blind spot. Disagreement in the "tool says breaking, I say safe" direction usually means the tool is conservative by design (e.g., flags *any* enum addition as breaking regardless of consumer exhaustiveness) — useful to know, but not a reason to override it silently.
 
+```mermaid
+flowchart TD
+  A["Diff to a schema"] --> B{"Shape, behavior,<br/>or semantic change?"}
+  B -->|Shape| C{"Lookup in taxonomy table"}
+  C -->|"Safe / Breaking"| D["Classify directly"]
+  C -->|Depends| E["Grep real consumer code<br/>to resolve it"]
+  B -->|Behavior| F{"Status code, or<br/>side effect/idempotency?"}
+  F -->|Status code| C
+  F -->|Side effect| G["Assume Breaking,<br/>document separately"]
+  B -->|Semantic| G
+  D --> H["Run schema-diff tool,<br/>compare verdicts"]
+  E --> H
+  G --> H
+```
+*Classifying one diff: shape/behavior land in the taxonomy table, semantic changes are assumed breaking until proven otherwise.*
+
 ## Produce the artifact
 
 The artifact is two parts: a **classification worksheet** run against 8-10 real historical PRs to a shared API/schema, and the **same diffs run through a schema-diff tool** for comparison.

@@ -129,6 +129,21 @@ If the frame time barely changes, the CPU was already finishing faster than the 
 
 You can run both experiments in sequence to triangulate. Together they give you a confident answer.
 
+```mermaid
+flowchart TD
+    A["Record baseline frame time"] --> B["Lower render resolution ~50%"]
+    B --> C{"Frame time change?"}
+    C -->|"Drop 30%+"| D["GPU-bound"]
+    C -->|"Change under 10%"| E["Restore resolution,<br/>reduce CPU object count ~50%"]
+    C -->|"Modest 10-30% drop"| E
+    E --> F{"Frame time change?"}
+    F -->|"Drop 30%+"| G["CPU-bound"]
+    F -->|"Change under 10%"| H["Confirms GPU-bound"]
+    F -->|"Both experiments moved the needle"| I["Near parity, open the profiler"]
+```
+
+*The bisection test is a two-step elimination, not a single measurement — each experiment isolates one side of the pipeline.*
+
 ### A Note on the GPU Bound Variants: Fill-Rate vs Vertex-Bound
 
 Once you have confirmed you are GPU-bound, there is a finer question: is the GPU struggling with fragment work (pixel shading, texture sampling) or with vertex work (processing geometry)? This is for later rungs when you have a profiler open. For now, knowing "GPU-bound" is enough to start making progress.

@@ -62,6 +62,17 @@ The practical consequence: if your networked game relies on both clients simulat
 1. **Force SSE2 / disable x87.** On MSVC: `/arch:SSE2`. On GCC: `-msse2 -mfpmath=sse`. This eliminates extended-precision registers.
 2. **Disable fast-math.** `/fp:precise` on MSVC, no `-ffast-math` on GCC/Clang. Prevents reordering and FMA fusion that breaks associativity.
 3. **Fixed-point arithmetic.** Use integers scaled by a power of two (e.g., 1 unit = 65536 internal units). Integer arithmetic is perfectly reproducible across all platforms. The cost: you must manage overflow, you lose the dynamic range of floats, and every operation requires careful scale tracking. Fixed-point is standard in competitive fighting games (Street Fighter, Marvel vs. Capcom), competitive RTS games (Starcraft), and any game that must guarantee byte-identical replays.
+
+```cpp
+// Q16.16 fixed-point: 1 world unit = 65536 internal units
+struct Fixed32 {
+    int64_t raw;  // scaled integer — bit-identical on every platform
+
+    static Fixed32 fromFloat(float v) { return { (int64_t)(v * 65536.0f) }; }
+    Fixed32 operator+(Fixed32 o) const { return { raw + o.raw }; }
+    Fixed32 operator*(Fixed32 o) const { return { (raw * o.raw) >> 16 }; }
+};
+```
 4. **Softfloat libraries.** Implement IEEE 754 in software so the bit pattern is identical everywhere. Very slow; used when absolute bit-identity matters more than performance.
 5. **Deterministic math libraries.** Some studios maintain a deterministic math library: `det_sin`, `det_sqrt`, etc., implemented as lookup tables or carefully bounded polynomial approximations that are identical on any platform.
 
@@ -82,6 +93,21 @@ Requirements for a deterministic solver:
 Determinism is not academically interesting. It is the foundation of two dominant networking architectures.
 
 **Lockstep:** Every peer simulates every frame. At each tick, each peer sends only its *inputs* (not its state). Every peer applies the same inputs in the same order and arrives at the same state — because the simulation is deterministic. No state is transmitted after initialization. Bandwidth is proportional to input size, not world size. This is what Age of Empires, Starcraft, and most RTS games use. The catch: if any peer diverges (floating-point difference, a bug, a de-synced random number generator), the games fork silently. Most lockstep implementations include a periodic hash of critical state and disconnect clients whose hash differs.
+
+```mermaid
+sequenceDiagram
+    participant PeerA
+    participant PeerB
+    PeerA->>PeerB: tick N input (move, jump)
+    PeerB->>PeerA: tick N input (move, jump)
+    Note over PeerA,PeerB: both peers wait for all inputs before advancing
+    PeerA->>PeerA: simulate tick N deterministically
+    PeerB->>PeerB: simulate tick N deterministically
+    PeerA->>PeerB: tick N state hash
+    PeerB->>PeerA: tick N state hash
+    Note over PeerA,PeerB: hash mismatch triggers disconnect (desync)
+```
+*Only inputs cross the wire — the hash exchange is what catches a silent divergence before it compounds.*
 
 **Rollback (GGPO-style):** Each peer predicts what remote inputs will be (typically: "same as last frame"). It simulates ahead with those predictions. When real remote inputs arrive, it compares them to the prediction. If they differ, it rolls back the simulation to the last confirmed state, replays with the real inputs, and fast-forwards to the present. This requires saving the full simulation state at every tick (or at least frequently enough to bound rollback depth, typically 8–10 frames). It also requires the simulation to be deterministic so that rollback + replay produces the same result as if the correct inputs had been used originally. Rollback gives better perceived latency for fighting games (Street Fighter V, Guilty Gear Strive) and any peer-to-peer game where input delay is noticeable.
 

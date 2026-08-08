@@ -70,6 +70,19 @@ The ops lead (sometimes called the tech lead) is the person who actually does th
 
 The ops lead works under the IC's coordination — meaning they communicate what they are about to do before doing it, get a nod from the IC (explicit or implicit, depending on urgency), execute the change, and then report back what happened. This creates a single thread of awareness about what is changing in the system at any given moment.
 
+```mermaid
+sequenceDiagram
+    participant Ops as Ops lead
+    participant IC as Incident Commander
+
+    Ops->>IC: proposing rollback of deploy abc123
+    IC->>Ops: go ahead
+    Ops->>Ops: executes rollback
+    Ops->>IC: rollback complete, error rate dropping
+    IC->>IC: updates live state
+```
+*Every change is visible to the coordinating layer before it happens, which is what prevents two responders from colliding on the same lever.*
+
 On large incidents there may be multiple technical specialists working under the ops lead or in parallel tracks coordinated by the IC. The principle is the same: changes are visible to the coordinating layer before they happen.
 
 ### The comms lead: owning the outside world
@@ -91,6 +104,18 @@ The scribe fights this by writing everything down as it happens. Every timestamp
 This record becomes priceless about ninety minutes after the incident is over, when you are trying to reconstruct what actually happened for the postmortem. Without the scribe's log, you will argue about the order of events, miss the gap between "we noticed this" and "we acted on it," and lose the context for decisions that seemed obvious at the time but will be mysterious later.
 
 Scribing is cognitively lighter than the IC or ops lead roles, which makes it a good entry point for someone new to structured incident response. But it requires discipline: write everything, even things that seem obvious, even things that seem embarrassing. The scribe's log is a factual record, not a curated narrative.
+
+Naming the roles out loud is often literally a pinned message in the war room:
+
+```json
+{
+  "incident_id": "INC-4821",
+  "ic": "alex@example.com",
+  "ops_lead": "priya@example.com",
+  "comms_lead": "alex@example.com",
+  "scribe": "jordan@example.com"
+}
+```
 
 ### Role scaling: one person, many hats
 

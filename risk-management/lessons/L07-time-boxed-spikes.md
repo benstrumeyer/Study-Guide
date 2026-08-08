@@ -90,6 +90,17 @@ And crucially: you have not actually answered the question. You have built a thi
 
 A spike that stretches into the real implementation has failed. It has produced expensive work under a misleading name, usually on code that is not production-quality, in a process that bypassed the review and planning that would have caught the problems.
 
+```mermaid
+stateDiagram-v2
+  [*] --> Open: crisp question + time box written
+  Open --> Running: investigator begins
+  Running --> Closed: time box expires
+  Closed --> GoodNews: evidence supports the plan
+  Closed --> BadNews: new risk added to register
+  Closed --> Inconclusive: follow-up action defined
+```
+*A spike is in exactly one state — Running does not become Closed until the time box expires, whether or not the answer is ready.*
+
 The sacred time box rule is: when the time box expires, the spike closes. If the answer is not yet available, that itself is information — "we needed more than three days to answer this question, which suggests the unknown is deeper than we thought." That's a signal to re-plan. If the code is in good shape and the team wants to keep it, that conversation happens in the open, with the plan in front of stakeholders, not by default because nobody stopped.
 
 ### Strategic sequencing: spend spikes where they hurt most

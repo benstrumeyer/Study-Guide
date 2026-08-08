@@ -56,6 +56,15 @@ One of the editor's most practical superpowers is **Play Mode** (Unity), **Play 
 
 Regardless of engine, every spatial entity has a **Transform**: three numbers for position (X, Y, Z), three for rotation (Euler angles or quaternion under the hood), and three for scale. This is universal across all three engines, down to the same panel layout in the inspector. The difference is the coordinate conventions: Unity uses a **left-handed** coordinate system where Y is up and Z points away from you. Unreal uses a **left-handed** system where Z is up and X points forward. Godot (since version 4) uses a **right-handed** system where Y is up. These differences matter when you read numbers off the transform — a "forward" move in Unity increments Z, in Unreal it increments X, in Godot it also increments -Z (because the camera's forward is -Z in a right-handed system). Do not memorize this right now; just know the mismatch exists so that when numbers feel wrong, you know where to look.
 
+```json
+// Conceptual shape of a Transform, as it appears in an Inspector/Details panel
+{
+  "position": { "x": 0.0, "y": 1.0, "z": -5.0 },
+  "rotation": { "x": 20.0, "y": 0.0, "z": 0.0 },
+  "scale":    { "x": 1.0, "y": 1.0, "z": 1.0 }
+}
+```
+
 ### The Cross-Engine Naming Map
 
 Internalize this table. Once you own it, switching editors is just vocabulary.

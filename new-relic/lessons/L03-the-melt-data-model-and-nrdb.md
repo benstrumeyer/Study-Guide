@@ -170,6 +170,24 @@ ORDER BY timestamp ASC
 
 The distributed tracing UI reconstructs the waterfall view by loading all `Span` records with the same `trace.id` and building a tree from `parent.id` relationships. Under the hood it is just a NRQL query. You can replicate the same query yourself in the data explorer.
 
+A raw `Span` row — the same attributed-record shape as every other MELT type, just with tree-building fields on it:
+
+```json
+{
+  "eventType": "Span",
+  "trace.id": "4bf92f3577b34da6a3ce929d0e0e4736",
+  "id": "00f067aa0ba902b7",
+  "parent.id": "a1b2c3d4e5f60718",
+  "name": "Datastore/statement/MySQL/orders/select",
+  "duration.ms": 4501,
+  "entity.name": "order-service",
+  "error": false,
+  "db.system": "mysql"
+}
+```
+
+*One span, one row — `parent.id` is the only field that turns a flat table into a tree.*
+
 ---
 
 ### Why the Metric type is special

@@ -59,6 +59,18 @@ The result is an array of `Intersection` objects, each containing:
 
 The array is sorted by `distance` ascending, so `intersections[0]` is always the nearest hit.
 
+```js
+// intersections[0] after raycaster.intersectObjects(pickableObjects, false)
+{
+  object: Mesh,                              // the box that was hit
+  distance: 6.42,
+  point: Vector3 { x: 1.2, y: 0.6, z: 3.1 },
+  face: { a: 0, b: 1, c: 2, normal: Vector3 { x: 0, y: 0, z: 1 } },
+  faceIndex: 4,
+  uv: Vector2 { x: 0.5, y: 0.5 },
+}
+```
+
 ### The event loop and when to cast
 
 `mousemove` fires continuously while the pointer moves — potentially hundreds of times per second on a high-DPI display with a fast mouse. Firing a full scene raycast inside the raw DOM handler is wasteful. The standard pattern is:

@@ -44,6 +44,16 @@ A prompt you type once, use once, and forget is a wasted opportunity. If the con
 
 This is the same instinct that produces a linter config instead of a comment in a PR review, or a shared test fixture instead of a copy-pasted setup block. Context engineering done well looks exactly like that: versioned, reviewed, shared, and boring in the best sense.
 
+```markdown
+## Handler conventions (load this file before generating a handler)
+- Return the existing `Result<T, E>` type — never throw
+- No new HTTP client dependencies — use `lib/http.ts`
+- All handlers must be idempotent under retry
+- See `handlers/createOrder.ts` for the canonical shape
+```
+
+*A committed file like this is loaded automatically for every future session — the constraint gets stated once and applies to every generation after it, not just this one.*
+
 ### When output is wrong, the first question is about the input, not the code
 
 The reflex when generated code is wrong is to fix the code. The staff-level reflex is to first ask: what was missing from the spec or the context that made this the model's best guess? Sometimes the answer really is "nothing was missing, this needed judgment" — and then you fix the code and move on, because that class of error was never going to be prevented at the input layer. But often the honest answer is "I never told it about the existing retry wrapper" or "I didn't say idempotence was required" — and in that case, fixing only the code fixes this one instance while leaving the input defective for the next ten generations that hit the same gap.

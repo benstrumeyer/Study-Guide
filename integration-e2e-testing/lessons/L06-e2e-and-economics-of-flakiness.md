@@ -48,6 +48,15 @@ The naive fix, and the one you will find most often in legacy suites, is a **fix
 
 The correct fix is to wait on an **observable condition** — a real, checkable signal that the system has reached the state you need before you assert. The signal might be that an element is present in the DOM with specific text. It might be that a status field in a database row has changed to a particular value. It might be that an HTTP response with a specific status code has been received. It might be that a log entry has appeared. The signal should be something the system itself produces when it has done the work you're waiting for, not a guess about how long that work takes.
 
+```typescript
+// Naive: guesses how long the request will take
+await page.waitForTimeout(2000);
+expect(await page.textContent(".banner")).toBe("Order placed");
+
+// Resilient: waits on the actual signal the system produces
+await expect(page.getByText("Order placed")).toBeVisible();
+```
+
 Most modern browser automation tools expose waiting semantics as a first-class feature. Rather than sleeping, you express "wait until this locator is visible" or "wait until this network request completes" or "wait until this element contains this text." The framework then polls that condition with a timeout — if the condition is met in time, execution proceeds; if it is not met within the timeout, the test fails with a clear message. This is categorically more reliable than sleeping because it responds to the actual system state rather than a guess about timing.
 
 The same principle applies outside the browser. An API-level E2E test should not sleep after triggering an async operation; it should poll the status endpoint or subscribe to the event that signals completion.

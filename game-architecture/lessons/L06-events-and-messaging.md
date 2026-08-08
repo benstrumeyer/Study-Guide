@@ -199,6 +199,20 @@ EventBus.subscribe(EventType.PLAYER_DAMAGED, health_bar.on_damage)
 
 This is the most decoupled form of event handling. The tradeoff is discoverability: when you see `EventBus.publish(PLAYER_DAMAGED, ...)` in the code, it is not immediately obvious who will handle it. You must search the codebase for subscriptions. This makes event buses powerful and slightly opaque — a point we will return to in Pitfalls.
 
+```mermaid
+sequenceDiagram
+    participant Combat as CombatManager
+    participant Bus as EventBus
+    participant Health as HealthBar
+    participant Sound as SoundManager
+    participant Achieve as AchievementTracker
+    Combat->>Bus: publish player_damaged, health 40, damage 10
+    Bus->>Health: on_player_damaged
+    Bus->>Sound: on_player_damaged
+    Bus->>Achieve: on_player_damaged
+```
+*One publish call, three independent reactions — CombatManager never holds a reference to Health, Sound, or Achieve.*
+
 ### Immediate vs. Deferred Events
 
 One detail that bites developers: are events processed *immediately* when published, or *queued* and processed at a defined point?

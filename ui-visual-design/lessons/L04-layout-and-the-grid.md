@@ -36,6 +36,19 @@ Twelve is the most common desktop column count because it divides evenly into ha
 
 When you define these three numbers, you have defined a grid. Everything else follows from them.
 
+```css
+.layout {
+  display: grid;
+  grid-template-columns: repeat(12, 1fr);
+  gap: 24px;              /* the gutter — a spacing-scale value */
+  padding-inline: 48px;   /* the outer layout margin */
+}
+
+.sidebar   { grid-column: span 3; }
+.main      { grid-column: span 8; }
+```
+*Three numbers — column count, gutter, margin — expressed directly as the grid's CSS.*
+
 ### Elements snap to column edges and to each other
 
 Once you have a grid, the rule is simple: every meaningful element in your layout starts and ends on a column edge. A card's left edge sits on column 1's left edge. Its right edge sits on column 4's right edge. The text inside the card respects the card's own padding (a spacing-scale value), so the text doesn't slam against the card edge — but the card itself is disciplined to the grid.
@@ -75,6 +88,16 @@ This is **breakpoint thinking**: you define two or three screen-width thresholds
 The distinction between **fluid** and **fixed** layouts sits inside breakpoints. A fixed layout has an explicit maximum content width: above a certain viewport width, the content area stops growing and the margins absorb the extra space. A fluid layout lets the content columns keep stretching. Fixed is safer for reading-heavy content (a very long line length is exhausting); fluid is better for dashboards and data where you want to use every inch. In practice, most production interfaces are fluid up to a fixed maximum — they grow with the viewport until the maximum content width is reached, then hold.
 
 The grid does not solve responsive layout by itself, but it gives you a vocabulary for talking about it. "This card spans four columns" is a complete layout specification across every breakpoint once you know the column counts at each breakpoint.
+
+```mermaid
+flowchart TD
+    A["Viewport width"] --> B{"Desktop breakpoint?"}
+    B -->|Yes| C["12 columns<br/>sidebar 3 cols beside 9-col main"]
+    B -->|No| D{"Tablet breakpoint?"}
+    D -->|Yes| E["8 columns<br/>sidebar collapses below main"]
+    D -->|No| F["4 columns<br/>single-column stack, no sidebar"]
+```
+*Column count changes at each breakpoint; the gutter and the rule that everything snaps to a column edge hold constant.*
 
 ---
 

@@ -89,6 +89,23 @@ Plain typed-array reads and writes are *not* atomic. On a modern CPU, a 64-bit w
 
 `Atomics.wait`/`notify` are modeled directly on Linux futexes ("fast user-space mutexes"). The idiom: producer writes data, then calls `notify`; consumer calls `wait`, wakes up, reads data. This is the coordination primitive that makes shared-memory producer/consumer pipelines tractable without spinning.
 
+```mermaid
+sequenceDiagram
+    participant Main as Main thread
+    participant Worker as Worker
+
+    Note over Worker: Atomics.wait(flags, 1, 0) — blocks while flags[1] === 0
+    Main->>Main: Atomics.store(flags, 2, payload)
+    Main->>Main: Atomics.store(flags, 1, 1)
+    Main->>Worker: Atomics.notify(flags, 1, 1)
+    Note over Worker: wakes, Atomics.load(flags, 2) reads payload
+    Worker->>Worker: Atomics.store(flags, 3, answer)
+    Worker->>Worker: Atomics.store(flags, 1, 2)
+    Worker->>Main: Atomics.notify(flags, 1, 1)
+```
+
+*The data write always precedes the flag write on each side — the flag acts as a publish barrier, so notify never wakes a reader onto a stale payload.*
+
 ### The JavaScript memory model and ordering
 
 JavaScript's memory model, specified in ECMAScript, is a *sequentially consistent for data-race-free (SC-DRF)* model. The guarantee: if your program has no data races (every shared access is guarded by `Atomics` operations), the execution appears sequentially consistent — you can reason about it as if all threads execute in some global interleaving order. The moment you introduce even one unsynchronized access, all bets are off and the spec gives no guarantees about what any thread observes.

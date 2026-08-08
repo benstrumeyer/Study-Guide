@@ -71,6 +71,23 @@ Every time a new Pod is created — by a Deployment, by the HPA, manually — th
 
 The key insight is that the scheduler only knows about *requests*, not about actual runtime CPU usage. A node with 4 CPU of allocatable capacity but 3.9 CPU already reserved by other Pods' requests will fail the filter for any Pod requesting more than 0.1 CPU, even if those Pods are all idle at the moment. This is intentional: the scheduler is making a reservation-based guarantee, not a best-effort guess.
 
+```mermaid
+flowchart TD
+    A["New Pod needs a node"] --> B{"Enough allocatable<br/>CPU/memory?"}
+    B -- No --> C["Eliminate node"]
+    B -- Yes --> D{"Pod tolerates<br/>the node's taints?"}
+    D -- No --> C
+    D -- Yes --> E{"Node satisfies required<br/>affinity rules?"}
+    E -- No --> C
+    E -- Yes --> F["Node is feasible"]
+    F --> G["Score feasible nodes<br/>(spread, utilization, image cache)"]
+    G --> H["Highest-scoring node wins"]
+    C --> I{"Any feasible<br/>nodes left?"}
+    I -- No --> J["Pod stays Pending"]
+```
+
+*The scheduler eliminates infeasible nodes in the filter phase, then ranks survivors in the score phase — a Pending Pod means every node was eliminated.*
+
 ### Taints and tolerations
 
 A **taint** is a label-like annotation applied to a node that says: "repel Pods that don't specifically ask for this." Common uses are GPU nodes (you don't want every random Pod landing on an expensive GPU machine), nodes dedicated to a specific team, or nodes that are being prepared for maintenance.

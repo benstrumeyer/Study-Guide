@@ -28,6 +28,20 @@ The Collector is distributed as two flavors: the **Core distribution** (the mini
 
 Configuration is a single YAML file that declares three top-level sections — `receivers`, `processors`, `exporters` — and then a `service` section that wires them into named pipelines. A pipeline is just a list: "for the traces signal, receive from these receivers, pass through these processors in order, then hand to these exporters." Traces, metrics, and logs each get their own pipeline, but they share the same pool of declared components. You can run multiple pipelines, fan out to multiple exporters, and chain different processor sets for different signals.
 
+```yaml
+receivers:
+  otlp: { protocols: { grpc: {} } }
+processors:
+  batch: { timeout: 5s, send_batch_size: 512 }
+exporters:
+  otlp/tempo:
+    endpoint: tempo.internal:4317
+service:
+  pipelines:
+    traces: { receivers: [otlp], processors: [batch], exporters: [otlp/tempo] }
+```
+*The three top-level sections declared once, then wired into a named pipeline in `service`.*
+
 ### Receivers: the inbound docks
 
 A receiver defines how telemetry enters the Collector. The most important is the **OTLP receiver**, which listens for OTel's own native protocol over gRPC or HTTP/protobuf. Every modern OTel SDK can speak OTLP, so if you control the application stack and are starting fresh, configuring every service to send OTLP to the local Collector is the clean path.
@@ -85,6 +99,18 @@ The agent's limitation is that it is stateless and isolated. It sees only the sp
 The gateway's operational cost is real. It is a stateful, centralized component. If it goes down, telemetry backs up in the agents' queues (or is dropped). It must be scaled and monitored. Its memory footprint can be substantial if it is buffering full traces for tail sampling. You do not introduce a gateway because it is architecturally elegant; you introduce it because there is a specific problem — tail sampling, centralized policy, volume consolidation — that the agent-only pattern cannot solve.
 
 **The combined topology.** In a typical production system the two patterns compose: every service ships OTLP to its local agent; the agent does cheap stateless work and forwards via OTLP to a gateway cluster; the gateway does the expensive stateful work and fans out to backends. This is the recommended topology for any system where tail sampling or org-wide policy enforcement matters. The agent keeps the application fast and decoupled. The gateway keeps the backends clean and controlled.
+
+```mermaid
+flowchart TD
+    App["Application SDK"] -->|"OTLP, localhost"| Agent["Agent Collector<br/>(sidecar / per-host)"]
+    Agent -->|"memory_limiter, filter,<br/>resource, batch"| Agent
+    Agent -->|"OTLP, trace-ID sharded"| Gateway["Gateway Collector cluster"]
+    Gateway -->|"memory_limiter, tail_sampling,<br/>attributes redaction, batch"| Gateway
+    Gateway --> Tempo["Traces backend"]
+    Gateway --> Mimir["Metrics backend"]
+    Gateway --> Loki["Logs backend"]
+```
+*Stateless work stays cheap at the agent; stateful work — tail sampling, redaction — is centralized at the gateway where the full trace is visible.*
 
 ### Placing each responsibility
 

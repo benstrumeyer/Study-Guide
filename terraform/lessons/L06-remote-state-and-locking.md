@@ -52,6 +52,22 @@ The lock is held for the duration of the operation. When the operation completes
 
 What does not release the lock cleanly: a hard crash, a process kill, a network partition that severs the connection mid-operation, a CI runner that is forcibly terminated while an apply is running. In those cases, the lock record remains in the backend even though no operation is actually running. This is a stuck lock.
 
+```mermaid
+sequenceDiagram
+    participant OpA as Apply (Engineer A)
+    participant Backend as Remote Backend
+    participant OpB as Plan (Engineer B)
+
+    OpA->>Backend: request lock
+    Backend-->>OpA: lock acquired
+    OpB->>Backend: request lock
+    Backend-->>OpB: lock held by Engineer A, blocked
+    OpA->>Backend: apply completes, release lock
+    Backend-->>OpB: lock acquired
+    OpB->>Backend: read state, proceed
+```
+*A second operation is blocked at the lock, not left free to race the first.*
+
 ### Stuck locks and force-unlock
 
 A stuck lock looks exactly like a live lock from the outside. Terraform cannot tell the difference. It sees a lock record and blocks. If you try to run `terraform plan` or `terraform apply` and the state is locked, you will see an error message that includes the lock ID, the lock holder identity, and the timestamp when the lock was taken.

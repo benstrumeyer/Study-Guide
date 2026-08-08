@@ -248,6 +248,25 @@ Fulfillment service listens for [PaymentSucceeded] → queues shipment → publi
 
 This is elegant for the happy path. But consider: if payment fails, the Order service needs to know to mark the order as failed. Who tells it? The Payment service publishes `PaymentFailed`. The Order service must also subscribe to that. Now the Notification service needs to listen for `PaymentFailed` to send a "sorry, your payment failed" email. The logic is scattered across all services.
 
+```mermaid
+sequenceDiagram
+    participant Order as Order Service
+    participant Bus as Event Bus
+    participant Payment as Payment Service
+    participant Notify as Notification Service
+    participant Fulfill as Fulfillment Service
+
+    Order->>Bus: publish OrderPlaced
+    Bus->>Payment: OrderPlaced
+    Payment->>Bus: publish PaymentSucceeded
+    Bus->>Notify: PaymentSucceeded
+    Bus->>Fulfill: PaymentSucceeded
+    Notify->>Notify: send confirmation email
+    Fulfill->>Fulfill: queue shipment
+```
+
+*Choreography: no service knows the whole flow, each just reacts to the event it cares about.*
+
 **Orchestration option (saga coordinator):**
 
 ```
@@ -261,6 +280,26 @@ Saga Coordinator receives [OrderPlaced], starts orchestrating:
   4. Receives [ShipmentQueued] → updates order status to "confirmed"
   If [PaymentFailed]: → sends [Command: SendPaymentFailedEmail] → updates order status to "failed"
 ```
+
+```mermaid
+sequenceDiagram
+    participant Order as Order Service
+    participant Saga as Saga Coordinator
+    participant Payment as Payment Service
+    participant Notify as Notification Service
+    participant Fulfill as Fulfillment Service
+
+    Order->>Saga: OrderPlaced
+    Saga->>Payment: ChargeCard command
+    Payment-->>Saga: PaymentSucceeded
+    Saga->>Notify: SendConfirmationEmail command
+    Notify-->>Saga: EmailSent
+    Saga->>Fulfill: QueueShipment command
+    Fulfill-->>Saga: ShipmentQueued
+    Saga->>Order: update status to confirmed
+```
+
+*Orchestration: one coordinator knows the whole sequence and can trigger compensation if any step fails.*
 
 For this particular flow, orchestration is the better choice. The order fulfillment process has a clear sequence, has failure handling that requires compensation (if payment fails, nothing else should happen), and the business cares deeply about the consistency of the outcome. The orchestrator gives you visibility and control.
 

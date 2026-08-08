@@ -35,6 +35,18 @@ Raw telemetry — spans, metrics, log lines — is not itself an "entity." New R
 
 Entities are not permanent — they are synthesised from live telemetry and expire if no data arrives for a period (check current docs for the exact expiry window; it has historically been around 8 hours of silence). This is intentional: entities track living services, not ghosts.
 
+```mermaid
+stateDiagram-v2
+    [*] --> NoEntity
+    NoEntity --> Synthesized: telemetry with service.name<br/>or appName arrives
+    Synthesized --> Live: golden signals updating
+    Live --> Live: new telemetry keeps arriving
+    Live --> Expired: no data for roughly 8h of silence
+    Expired --> Synthesized: telemetry resumes, new GUID may be minted
+```
+
+*An entity exists only while telemetry keeps arriving — it is synthesized, not declared.*
+
 ### What an entity knows about itself
 
 Every service entity carries:

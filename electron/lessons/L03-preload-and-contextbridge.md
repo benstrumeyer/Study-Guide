@@ -56,6 +56,22 @@ The preload runs after the renderer process is created but before the page's HTM
 
 This timing is important: the preload is the *constructor* of the API surface. It runs once, installs what it installs, and then the renderer takes over.
 
+```mermaid
+sequenceDiagram
+  participant Main as Main process
+  participant OS as Electron runtime
+  participant Preload as Preload script
+  participant Page as Renderer page
+
+  Main->>OS: new BrowserWindow with webPreferences.preload
+  OS->>Preload: spawn renderer process, run preload script
+  Preload->>Preload: contextBridge.exposeInMainWorld
+  OS->>Page: load page HTML and scripts
+  Page->>Page: DOMContentLoaded, window.api already present
+```
+
+*The preload always finishes installing `window.api` before the page's own script runs.*
+
 ### The old dangerous pattern: `nodeIntegration: true`
 
 Before `contextBridge` was introduced, the common pattern was to set `nodeIntegration: true` in `webPreferences`. This made `require`, `process`, and `__dirname` available directly in the renderer's JavaScript — the same as a Node.js script. It was convenient. It was also deeply unsafe.

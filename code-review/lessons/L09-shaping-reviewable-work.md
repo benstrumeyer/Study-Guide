@@ -38,6 +38,17 @@ The technique is to think about your end state first — what does the system lo
 
 **Schema before behavior.** Database migrations, new model fields, new interface definitions, and new configuration keys can almost always ship as their own PR with no behavioral change attached. The system before this PR does not use the new column; the system after this PR has the column but still doesn't use it. That is a valid, shippable state. The next PR adds the code that actually reads and writes the column.
 
+```sql
+-- Slice 1 (own PR): adds the column, nothing reads it yet
+ALTER TABLE users ADD COLUMN display_name TEXT;
+```
+```javascript
+// Slice 2 (next PR): the model starts reading and writing it
+class UserProfile {
+  get displayName() { return this.record.display_name; }
+}
+```
+
 **Add before remove.** When you're replacing one implementation with another — replacing a REST call with a queue-based pattern, say, or refactoring a module boundary — you can often add the new thing before removing the old thing. Both exist briefly. Then you switch traffic. Then you remove the old thing. Three PRs instead of one, each of which a reviewer can fully understand.
 
 **Scaffolding before behavior.** When a new subsystem requires a lot of infrastructure (new directories, new base classes, new routing, new middleware registration), you can often ship that infrastructure in a PR that has no behavior at all — it compiles, tests pass, nothing is different from the user's perspective. The next PR adds the first unit of behavior against that scaffolding, which is now small and focused because the reviewer already approved the structure.

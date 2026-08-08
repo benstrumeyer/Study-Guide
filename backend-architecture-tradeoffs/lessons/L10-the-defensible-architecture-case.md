@@ -62,6 +62,18 @@ The dependency graph of architectural decisions typically looks like:
 
 Decisions higher in this graph are harder to undo and constrain more. Decisions lower are more local. This is the sequencing order.
 
+```mermaid
+flowchart TD
+    A["Business constraints and criteria"] --> B["Core consistency model per data class"]
+    B --> C["Service boundary and coupling topology"]
+    C --> D["Data ownership and storage technology"]
+    D --> E["Deployment model and operational posture"]
+    E --> F["Build vs buy per capability"]
+    F --> G["API contracts and client protocols"]
+    G --> H["Observability, caching, and everything else"]
+```
+*Each node constrains the ones below it — reordering the sequence is how a locally-correct decision ends up fighting one made earlier.*
+
 ### The evolutionary architecture mindset
 
 An evolutionary architecture is one that can respond to change at the rate the business requires, without requiring a full rewrite. The mechanism is *fitness functions*: automated or semi-automated checks that verify the architecture's structural properties are still holding.
@@ -73,6 +85,16 @@ A fitness function is not a feature test. It tests architectural properties:
 - "The total deployed artifact size stays under X GB" (a CI gate)
 
 The implication for making the case: when you choose an architecture, you should be able to state the fitness functions that would tell you if it's drifting. If you can't, you don't understand what you're trying to preserve.
+
+```sql
+-- fitness function: no cross-tenant query is possible
+SELECT * FROM documents
+WHERE tenant_id = 'tenant_b' AND id IN (
+  SELECT id FROM documents WHERE tenant_id = 'tenant_a'
+);
+-- run in CI with tenant_a's auth token; expect zero rows every time
+```
+*A fitness function is a test over an architectural property, not a feature — this one fails the build the moment tenant isolation regresses.*
 
 ### The role of acknowledged debt
 

@@ -105,6 +105,24 @@ Only write an e2e test for failures that can only be caught at the full-system l
 
 "Justify the level" is the practice: when you write a test, be able to say why this level is the right one. "I'm writing this as an e2e test because only a full user journey reveals this failure" is a justification. "I'm writing this as an e2e test because e2e feels more realistic" is not.
 
+```javascript
+// Too high — a browser test standing in for arithmetic (one case, ~3 minutes)
+test('cart total reflects a 20% discount code', async () => {
+  await page.fill('#discount-code', 'SAVE20');
+  await page.click('#apply');
+  await expect(page.locator('#cart-total')).toHaveText('$80.00');
+});
+
+// Right level — the same rule, at unit speed, with every case that matters
+test.each([
+  [10000, 'SAVE20', 8000],
+  [10000, 'SAVE50', 5000],
+  [499, 'SAVE20', 399],
+])('applyDiscount(%i, %s) -> %i', (cents, code, expected) => {
+  expect(applyDiscount(cents, code)).toBe(expected);
+});
+```
+
 ---
 
 ## The workflow (copy this)

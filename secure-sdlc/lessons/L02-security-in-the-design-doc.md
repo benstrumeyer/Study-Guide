@@ -85,6 +85,19 @@ The checklist is a set of yes/no conditions. **Any single "yes" mandates a full 
 
 If none of these are true, the four-question answer stands on its own and the doc moves to normal review. If one or more is true, the doc gets a line: **"Trigger condition met: [which one]. Threat-model review scheduled with [security-champion/security-eng] before build approval."** The design doc doesn't get approved with an open trigger — that's the whole enforcement mechanism, and it costs nothing beyond a checkbox and a calendar invite.
 
+```mermaid
+flowchart TD
+    A["Author drafts Security<br/>Considerations section"] --> B["Walk the 7-item<br/>trigger checklist"]
+    B --> C{"Any box checked?"}
+    C -->|No| D["Four answers stand as<br/>the security review"]
+    C -->|Yes| E["Threat-model review required<br/>before design-doc approval"]
+    E --> F{"How many boxes,<br/>and how severe?"}
+    F -->|"One box, moderate risk"| G["20-30 min conversation<br/>with security champion"]
+    F -->|"Two+ boxes, or money/<br/>regulated data at new scale"| H["Formal STRIDE or<br/>attack-tree session"]
+    F -->|"Auth, cross-tenant,<br/>or payment logic"| I["Formal session plus<br/>follow-up design review"]
+```
+*Any single checked box routes the design doc into a heavier review before approval — the session format scales with severity, not just a yes/no.*
+
 ## The workflow
 
 1. **Author reaches the Security Considerations section while drafting** (not after the doc is "done"). It sits in the same document, same review pass, same approval gate as every other section — no separate process, no separate sign-off queue for low-risk features.

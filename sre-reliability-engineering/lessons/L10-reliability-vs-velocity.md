@@ -33,6 +33,18 @@ A workable error-budget policy has three states. The thresholds are illustrative
 
 The policy can carry refinements — an exemption process for genuine business-critical launches (with the exec explicitly choosing to spend into the red and owning that choice), a "the freeze is on the team that burned the budget" scoping rule, a hard cap on how long a freeze lasts before it escalates. But the three-state core is the thing. Everything else is detail.
 
+The three-state core, written down as the thing everyone actually signed off on:
+
+```yaml
+error_budget_policy:
+  slo_target: 0.999
+  window_days: 28
+  states:
+    healthy:   { remaining_pct: ">50",  action: "ship freely" }
+    low:       { remaining_pct: "<25",  action: "slow down, reliability jumps the queue" }
+    exhausted: { remaining_pct: "<=0",  action: "feature freeze until budget recovers" }
+```
+
 Note what the policy does to *your* role. Without it, slowing down is something you advocate for, and advocacy from the only engineer reads as either heroics or obstruction. With it, slowing down is something the *system* does, and you're just the person who reads the gauge out loud. You've moved from "the engineer who's nervous" to "the engineer who runs the instrument." That is the entire reason this discipline exists.
 
 ## The workflow (copy this)

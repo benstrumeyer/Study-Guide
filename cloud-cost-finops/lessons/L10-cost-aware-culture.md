@@ -113,6 +113,18 @@ The most durable cost culture intervention is designing good defaults: what happ
 
 **Tag enforcement**: required tags should be enforced at the IaC level — a Terraform `precondition` that fails if `var.team` is empty. Engineers who forget to tag are told immediately at plan time, not discovered during the monthly tag coverage audit.
 
+```hcl
+resource "aws_instance" "api_server" {
+  # ...
+  lifecycle {
+    precondition {
+      condition     = length(var.team) > 0
+      error_message = "The 'team' tag is required and cannot be empty."
+    }
+  }
+}
+```
+
 **Environment cleanup**: dev and staging environments should have automated shutdown schedules. A dev environment that is not used during off-hours should not run during off-hours. An environment scheduler (AWS Instance Scheduler, or a simple Lambda + EventBridge rule) that stops non-production compute at 7 PM and restarts it at 8 AM reduces non-production spend by 60–65%.
 
 **Storage defaults**: S3 buckets created without a lifecycle policy should trigger a compliance alert (or be blocked by a Service Control Policy in a strict organization). Data should have an intentional retention strategy, not an "accumulate forever" default.

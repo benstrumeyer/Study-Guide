@@ -33,6 +33,16 @@ The distinction matters because it dictates representation. Recoverable conditio
 
 *Graceful degradation* means a higher level deciding to continue with reduced function rather than failing entirely — showing cached data when the live fetch fails, hiding a non-critical widget when its service is down. Degradation is a *deliberate, high-level* decision about user experience, not a default applied everywhere by swallowing errors. The art is choosing the right altitude: fail fast at the low levels where you can't make a good UX decision, and degrade at the high levels where you can.
 
+```mermaid
+flowchart TD
+    A["Failure occurs"] --> B{"Recoverable by caller?"}
+    B -->|"No, impossible state"| C["Fail loudly<br/>(assert/throw, let it crash)"]
+    B -->|"Yes"| D{"Can this level make<br/>a good UX decision?"}
+    D -->|"No, too low-level"| E["Fail fast at the boundary<br/>(reject invalid input immediately)"]
+    D -->|"Yes, high-level caller"| F["Degrade gracefully<br/>(cached data, hide widget)"]
+```
+*Where to handle a failure: recoverability decides fail-fast versus degrade, and altitude decides who gets to make that call.*
+
 ### Trust boundaries: validate at the edge, trust within
 
 A **trust boundary** is the line where untrusted data becomes trusted. Outside the boundary — user input, network responses, file contents, anything from another system — you assume nothing and validate everything. Inside the boundary, you've already validated, so you can write code that *assumes* validity and doesn't re-check at every level. This is what keeps validation from metastasizing into defensive checks scattered through every function.

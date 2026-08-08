@@ -112,6 +112,21 @@ RFC 6455 Section 7 defines a bidirectional close handshake. The exchange works l
 
 The reason for the bidirectional design: it ensures that both sides have finished sending. If the server just closed TCP after sending its close frame, any in-flight messages from the client would be lost. The handshake gives both sides a chance to say "I'm done."
 
+```mermaid
+sequenceDiagram
+    participant Server
+    participant Client
+    loop every 30s
+        Server->>Client: ping (0x9)
+        Client-->>Server: pong (0xA)
+    end
+    Note over Server,Client: pong missed -> ws.terminate()
+    Server->>Client: close frame, code 1000
+    Client-->>Server: close frame, code 1000
+    Note over Server,Client: TCP connection torn down
+```
+*Ping/pong is the recurring liveness loop; close is the one-time bidirectional goodbye that follows it.*
+
 In code with the `ws` library, a clean close looks like:
 
 ```js

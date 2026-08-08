@@ -33,6 +33,27 @@ Here's the concrete failure this produces. A gateway authenticates a user, resol
 
 This is `no-single-point-of-trust` in its purest form: the moment exactly one layer's check is load-bearing for the entire system's authorization, that layer *is* the system's actual security boundary, whether or not anyone designed it to be. `boundary-enforcement-at-every-hop` means the same three checks — **who is this** (authn), **are they allowed to do this specific thing** (authz), **is the payload well-formed** (schema) — are repeated, independently, at every hop that receives a request, including hops that "shouldn't" need it because they're internal.
 
+```mermaid
+sequenceDiagram
+    participant Browser
+    participant Gateway
+    participant Orders as Orders Service
+    participant Billing as Billing Service
+
+    Browser->>Gateway: POST /orders/42/refund, user JWT
+    Gateway->>Orders: forward, user JWT attached
+    Orders->>Orders: authenticate, authorize ownership, validate schema
+    Orders-->>Gateway: 200 refund processed
+    Gateway-->>Browser: 200 refund processed
+
+    Billing->>Orders: direct call, service JWT attached
+    Orders->>Orders: authenticate, authorize scope, validate schema
+    Orders-->>Billing: 200 eligibility response
+    Note over Orders: same three checks run on both paths,<br/>regardless of which hop the request took to arrive
+```
+
+*Orders-service re-checks identity, authorization, and schema at its own boundary whether the caller came through the gateway or reached it directly.*
+
 ## The workflow
 
 1. **Map every entry point into the service.** Not just the route through the gateway — also service-mesh calls, queue consumers, cron/batch jobs, admin CLIs, and debug endpoints. If you can't list them, you can't secure them.

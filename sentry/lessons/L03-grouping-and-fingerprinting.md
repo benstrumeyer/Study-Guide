@@ -37,6 +37,22 @@ The algorithm inspects the event in this order, stopping at the first signal it 
 
 The key insight is step 4. Two errors that have the *same exception type and the same in-app stack frames* become the same issue, regardless of the exception message. Two errors that have the same message but *different frames* become different issues. This is why your code can throw `ValueError("invalid input")` from five different call sites and produce five separate issues — the stack traces differ.
 
+```mermaid
+flowchart TD
+    A["Event arrives at ingest"] --> B{"SDK set event.fingerprint?"}
+    B -- Yes --> Z["Use SDK fingerprint - stop"]
+    B -- No --> C{"Server-side fingerprint rule matches?"}
+    C -- Yes --> Y["Use rule's fingerprint - stop"]
+    C -- No --> D{"Chained exceptions present?"}
+    D -- Yes --> X["Hash each exception in the chain - stop"]
+    D -- No --> E{"Has a stack trace?"}
+    E -- Yes --> W["Hash significant frames + exception type - stop"]
+    E -- No --> F{"Template error or CSP report?"}
+    F -- Yes --> V["Group by template path/line, or report type + blocked URI - stop"]
+    F -- No --> G["Normalize message, hash variable-looking tokens"]
+```
+*First matching signal wins — SDK fingerprint beats server rule beats stack trace beats bare message.*
+
 ### Why grouping goes wrong
 
 **Under-grouping (too many issues):** A generic network timeout thrown from a dozen different places in your codebase creates a dozen issues that should all be one. The stack traces differ, so Sentry splits them. You end up with twelve low-event-count issues that are harder to prioritize than one high-count issue.

@@ -106,6 +106,18 @@ The flip side: async-first does not mean async-always. Some things are genuinely
 
 ---
 
+```mermaid
+flowchart TD
+    A["Message to send"] --> B{"Needs real-time<br/>back-and-forth?"}
+    B -->|Yes| C["Sync: call or huddle"]
+    B -->|No| D{"Must it survive past<br/>this conversation?"}
+    D -->|Yes| E["Durable async:<br/>doc, wiki, ticket"]
+    D -->|No| F{"Carries emotional<br/>weight?"}
+    F -->|Yes| G["Private channel:<br/>DM or 1:1"]
+    F -->|No| H["Async: chat or email"]
+```
+*Routing a message through the four properties — speed, durability, audience, register.*
+
 ## The workflow (copy this)
 
 Before you send a message or schedule a meeting, run through this sequence. It takes about fifteen seconds once it is internalized.

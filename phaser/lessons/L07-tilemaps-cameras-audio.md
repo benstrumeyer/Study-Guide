@@ -39,6 +39,23 @@ When you call `map.createLayer('Ground', tileset, 0, 0)` Phaser rasterizes the l
 
 Tiled supports placing named objects anywhere on the map — points, rectangles, and polygons with arbitrary custom properties. When you load the map JSON, these become accessible as plain JavaScript objects via `map.getObjectLayer('layerName').objects`. Each object has `x`, `y`, `width`, `height`, `name`, `type`, and a `properties` array. You convert them into sprites or other game objects yourself. This is how you place player spawn points, enemy waypoints, item pickups, and trigger zones in data rather than code.
 
+A single point object exported from Tiled, before you touch it, looks like this:
+
+```json
+{
+  "id": 7,
+  "name": "PlayerSpawn",
+  "type": "spawn",
+  "x": 128,
+  "y": 416,
+  "width": 0,
+  "height": 0,
+  "properties": [
+    { "name": "facing", "type": "string", "value": "right" }
+  ]
+}
+```
+
 ### Camera system
 
 Phaser maintains a `CameraManager` at `this.cameras`. The default camera, `this.cameras.main`, covers the full canvas. Key behaviors:
@@ -58,7 +75,17 @@ Multiple cameras (split-screen, minimaps) are added via `this.cameras.add(x, y, 
 - **`this.sound.add(key, config)`** — creates a sound object. Config can include `{ loop: true, volume: 0.5 }`.
 - **`sound.play()`** / **`sound.stop()`** / **`sound.pause()`** — self-explanatory.
 - **`this.sound.play(key, config)`** — fire-and-forget shorthand that creates and plays in one call. Good for one-shot effects.
-- **Audio sprites** (`this.load.audioSprite`) let you pack many short sounds into one file with a JSON timing manifest, reducing HTTP requests.
+- **Audio sprites** (`this.load.audioSprite`) let you pack many short sounds into one file with a JSON timing manifest, reducing HTTP requests. The manifest names each cue and gives its start/end offset in seconds within the shared file:
+
+```json
+{
+  "resources": ["assets/audio/sfx.ogg", "assets/audio/sfx.mp3"],
+  "spritemap": {
+    "jump": { "start": 0.0, "end": 0.6, "loop": false },
+    "coin": { "start": 0.8, "end": 1.1, "loop": false }
+  }
+}
+```
 
 **The browser unlock requirement** is the most important thing to understand. Modern browsers block audio autoplay until the user interacts with the page (a click, keypress, or touch). Phaser detects this state and queues any sound played before unlock. When the user first interacts, Phaser's `SoundManager` resumes the `AudioContext` and flushes the queue. For background music you typically want to explicitly wait for the first input rather than fire-and-forget, or listen for `this.sound.once('unlocked', ...)` to know the context is live. The simplest pattern is to start music in a `pointerdown` callback on your first scene, or to use Phaser's built-in unlock mechanism and accept that on some browsers the first bar of music may be skipped silently.
 

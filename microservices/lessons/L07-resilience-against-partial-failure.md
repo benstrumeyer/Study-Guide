@@ -64,6 +64,31 @@ A circuit breaker wraps calls to a dependency and watches the recent history of 
 
 **Half-open** is a recovery probe state. After the breaker has been open for a configured reset interval (say, 30 seconds), it allows a small number of requests through as a test. If those requests succeed, the breaker closes — normal operation resumes. If they fail, the breaker re-opens and resets the interval. This is the mechanism that lets the system heal automatically when the dependency recovers, without requiring a human to manually reset anything.
 
+```mermaid
+stateDiagram-v2
+    [*] --> Closed
+    Closed --> Open: failure rate crosses threshold
+    Open --> HalfOpen: reset interval elapses
+    HalfOpen --> Closed: probe requests succeed
+    HalfOpen --> Open: probe requests fail
+```
+*The probe in half-open is what lets the system heal without a human touching a reset button.*
+
+A retry policy and a circuit breaker are usually configured as two composed layers around the same call, not hand-rolled:
+
+```csharp
+var retry = Policy
+    .Handle<HttpRequestException>()
+    .WaitAndRetryAsync(3, attempt =>
+        TimeSpan.FromMilliseconds(100 * Math.Pow(2, attempt)) + Jitter());
+
+var breaker = Policy
+    .Handle<HttpRequestException>()
+    .CircuitBreakerAsync(
+        exceptionsAllowedBeforeBreaking: 10, // over a minimum volume window
+        durationOfBreak: TimeSpan.FromSeconds(30));
+```
+
 Calibrating the thresholds requires thought. If you trip on three consecutive failures, you will trip constantly on any system with even small error spikes, causing false positives that cascade into unnecessary failures across your service. If you require a 50% failure rate sustained over 100 requests, a low-traffic path may never accumulate enough requests to trip even when the dependency is clearly struggling. Real implementations commonly use a hybrid: minimum request volume (do not trip if you have only seen five requests) combined with a failure percentage over a rolling time window.
 
 Note that a circuit breaker does not eliminate the need for timeouts. In open state the breaker fails immediately without a network call, which is fast. But to know that a request failed (and thus update the failure counter), you need it to fail, and a hanging request only fails when its timeout fires. The timeout is what converts "infinitely slow" into "failure," which is what the breaker measures.

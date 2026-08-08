@@ -40,6 +40,19 @@ The critical habit is to read from the leaves upward, following the direction th
 
 An EXPLAIN output typically indents child nodes below their parents. The most-indented lines are the leaves. Start there.
 
+Here is what that indentation looks like in practice, from a `EXPLAIN (ANALYZE, BUFFERS)` on a two-table join:
+
+```
+Hash Join  (cost=1.09..847.32 rows=612 width=48) (actual time=0.18..9.41 rows=598 loops=1)
+  Hash Cond: (orders.customer_id = customers.id)
+  ->  Seq Scan on orders  (cost=0.00..820.00 rows=15000 width=24) (actual time=0.01..5.20 rows=15000 loops=1)
+  ->  Hash  (cost=1.05..1.05 rows=4 width=32) (actual time=0.06..0.06 rows=4 loops=1)
+        ->  Index Scan using customers_pkey on customers  (cost=0.00..1.05 rows=4 width=32) (actual time=0.02..0.04 rows=4 loops=1)
+              Index Cond: (region = 'NW')
+```
+
+Reading leaves inward: the `Index Scan` on `customers` runs first (estimated 4 rows, actual 4 — a good estimate), feeds the `Hash`, and the `Seq Scan` on `orders` (all 15,000 rows) streams past it to be probed. Estimated and actual rows are close at every node here, which is why this plan is not the one worth chasing — the diagnostic value shows up only when those two columns diverge.
+
 ### Scan nodes
 
 A scan node is how rows first enter the plan. It reads from a table or an index. There are several variants, and understanding the difference matters for diagnosis.

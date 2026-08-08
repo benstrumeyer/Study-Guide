@@ -13,9 +13,32 @@
 ### Reliability boundaries
 
 - **No idempotency key on POST/payment endpoints** — require callers to send a client-generated `Idempotency-Key` header and deduplicate on it server-side; return the cached response on replay instead of re-executing.
+
+```http
+POST /charges
+Idempotency-Key: 7c2f9e1a-8b3d-4c5f-9a1e-2d6b8f0c1234
+Content-Type: application/json
+
+{"amount": 4200, "currency": "usd"}
+```
+```json
+{ "id": "ch_1N8fXyz", "status": "succeeded", "replayed": true }
+```
+*A retry with the same key returns the cached result — the charge never runs twice.*
+
 - **No rate limiting** — apply per-client token-bucket or sliding-window limits at the gateway; return 429 with a `Retry-After` header so clients back off cleanly.
 - **No timeouts on outbound calls** — set explicit connect and read timeouts on every HTTP/DB/queue client (e.g., `timeout=5s`); never rely on the OS or library default, which is often infinite.
 - **No circuit breaker** — wrap calls to each external dep in a circuit breaker (half-open after a cooldown); fail fast with a cached/degraded response instead of queuing threads behind a dead service.
+
+```mermaid
+stateDiagram-v2
+    [*] --> Closed
+    Closed --> Open: failure threshold exceeded
+    Open --> HalfOpen: cooldown elapses
+    HalfOpen --> Closed: probe call succeeds
+    HalfOpen --> Open: probe call fails
+```
+*The breaker only trusts the dependency again after a probe call in the half-open state succeeds.*
 - **Synchronous hot-path calls to flaky deps** — move non-critical calls (analytics, notifications, enrichment) off the hot path into async workers/queues; keep your p99 decoupled from their uptime.
 - **No retry with backoff** — retry transient failures with exponential backoff and a hard max-attempts cap; log each retry attempt so you can tell retries from new requests in traces.
 - **Retry storms with no jitter** — add full jitter (`sleep = rand(0, base * 2^attempt)`) to every retry loop; synchronized retries after an outage re-spike the dep at the exact moment it recovers.

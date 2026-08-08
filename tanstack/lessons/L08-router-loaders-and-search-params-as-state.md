@@ -74,6 +74,30 @@ const { data } = useSuspenseQuery(productsQueryOptions(currentSearch))
 
 Because the loader already ensured the data is there, `useSuspenseQuery` resolves synchronously (from the cache) — no Suspense boundary is ever triggered on a warm cache.
 
+```mermaid
+sequenceDiagram
+  participant User
+  participant Router as TanStack Router
+  participant Loader
+  participant Cache as Query Cache
+  participant Server
+
+  User->>Router: navigate to /products?page=2
+  Router->>Loader: run loader with deps
+  Loader->>Cache: ensureQueryData(queryOptions)
+  alt cache fresh
+    Cache-->>Loader: cached data, no request
+  else cache empty or stale
+    Cache->>Server: fetch
+    Server-->>Cache: response, cache populated
+    Cache-->>Loader: data
+  end
+  Loader-->>Router: loader resolved
+  Router->>User: render route, component reads cache
+```
+
+*`ensureQueryData` makes the loader idempotent with respect to the cache — a warm cache means the round trip to the server never happens.*
+
 ### `validateSearch` and the Zod adapter
 
 TanStack Router's route definition accepts a `validateSearch` option. When provided, the router parses the raw query string and runs it through your validator before making it available anywhere (loaders, components, links). Invalid or missing params are either rejected or coerced to defaults.

@@ -59,6 +59,17 @@ The value of `k=60` is chosen to dampen the effect of top ranks relative to lowe
 
 Elasticsearch ships a native `rrf` retriever, OpenSearch supports RRF in its hybrid pipeline, Weaviate uses it as the default fusion for hybrid queries, and Qdrant, Pinecone, and most production vector stores either natively support it or make it easy to implement client-side.
 
+```mermaid
+flowchart TD
+    Q["User query"] --> D["Dense retrieval: top-N by cosine similarity"]
+    Q --> B["BM25 retrieval: top-N by term score"]
+    D --> F["Reciprocal Rank Fusion (RRF)"]
+    B --> F
+    F --> C["Cross-encoder reranks fused candidates"]
+    C --> K["Top-K forwarded to prompt"]
+```
+*Two retrievers run in parallel, RRF fuses their ranked lists on rank alone, then the cross-encoder re-scores the fused candidates for a precise final ranking.*
+
 ### The cross-encoder reranker
 
 After hybrid retrieval you have N candidates (typically 20-100). Now you rerank them with a **cross-encoder**.

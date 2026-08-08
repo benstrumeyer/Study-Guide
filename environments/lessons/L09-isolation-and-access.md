@@ -93,6 +93,26 @@ Break-glass is the emergency escalation path for when someone genuinely needs pr
 
 AWS implementation sketch: use AWS SSM Session Manager with a time-limited assume-role into a prod-write IAM role, gated by an MFA step. The role has a `MaxSessionDuration` and CloudTrail logs every API call made during the session.
 
+```mermaid
+sequenceDiagram
+    participant Eng as Engineer
+    participant Ticket as Incident Ticket
+    participant IAM as AWS STS
+    participant Trail as CloudTrail
+    participant Page as PagerDuty
+
+    Eng->>Ticket: open ticket, record what and why
+    Eng->>IAM: assume-role break-glass, MFA token
+    IAM-->>Eng: temporary credentials, 1 hour TTL
+    IAM->>Trail: log assume-role event
+    Trail->>Page: alert on break-glass role usage
+    Page-->>Eng: notify on-call channel
+    Eng->>Ticket: comment, what ran and what changed
+    Note over IAM: role expires automatically after 1 hour
+```
+
+*Every step is logged before the engineer types a single prod command — the audit trail exists whether or not anything goes wrong.*
+
 GCP sketch: use `gcloud iam roles` with a time-bound `expireTime` via IAM Conditions, triggered by a Jira/Linear ticket approval flow.
 
 ---

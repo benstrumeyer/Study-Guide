@@ -65,6 +65,22 @@ A minimal pipeline looks like this:
 - The Figma-bound artifact is either pushed via a plugin or pulled by a team member who runs the sync step before any design review.
 - The code-bound artifact is published as part of the system's package.
 
+```mermaid
+sequenceDiagram
+    participant Source as Token source, JSON
+    participant Pipeline as Build pipeline
+    participant Figma
+    participant CSS as CSS custom properties
+
+    Source->>Pipeline: Token author edits value, opens PR
+    Pipeline->>Pipeline: Run token transformation
+    Pipeline->>Figma: Push updated variables
+    Pipeline->>CSS: Emit updated custom properties
+    Note over Figma,CSS: Both renderers update from one source, no manual mirroring
+```
+
+*One edit to the source propagates to both renderers through the pipeline, not through a human remembering two places to edit.*
+
 There are qualitative categories of tooling that support this pipeline — token-management tools, style-dictionary-style transformers, and Figma plugins that can import and export variable collections — but the right choice depends on your stack, your team's skills, and how frequently tokens change. What matters architecturally is that the pipeline exists and is automated enough that humans are not the sync mechanism.
 
 A critical practical point: Figma variables support modes natively. A variable collection can define "light" and "dark" modes, with different values for each. This maps directly to the semantic token layer — a token like `color-background-surface` has one value in light mode and another in dark. If your pipeline writes into Figma variables properly, your design team gets mode-switching in Figma for free, and it stays in sync with what the code produces at runtime.

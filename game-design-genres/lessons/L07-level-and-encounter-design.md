@@ -74,6 +74,12 @@ The standard pedagogical structure for introducing a new mechanic is sometimes c
 
 3. **Tested application**: The mechanic appears in a real challenge, possibly combined with a previous mechanic. Failure has meaningful consequences. The player has had enough practice to succeed, but must execute correctly.
 
+```mermaid
+flowchart LR
+    Safe["Safe introduction<br/>(zero stakes)"] --> Low["Low-stakes application<br/>(small penalty)"] --> Test["Tested application<br/>(real consequence)"]
+```
+*The three-beat pattern for introducing any new mechanic, from World 1-1 to the gravity gun.*
+
 This three-beat structure is so reliable that experienced players have internalized it. When they see a mechanic demonstrated safely, they know a test is coming. This is fine — anticipation is part of good pacing. The key is that the designer never tests a mechanic the player has not yet practiced.
 
 *Half-Life 2* does this with the gravity gun: the first room you enter after receiving it has a filing cabinet blocking a door. A physicist character (in a cinematic) moves it for you using the gravity gun — safe observation. Your first required use is picking up a box to cross a gap — low stakes. The first combat use is timed, with a specific target, in a constrained space — tested application. By the time you fight the police with the gravity gun, you are comfortable.

@@ -122,7 +122,20 @@ This is not a reason to avoid metrics. It is a reason to be humble about them an
 
 Once you understand Goodhart, the natural response is to design around it rather than abandon measurement altogether. Several principles help.
 
-**Pair metrics so gaming one shows up in another.** This is the most practical tool in the kit. If you measure ticket closures, also measure reopen rate. If you measure velocity, also measure escaped defects. If you measure test coverage, also watch production incident rates. The game becomes harder to play invisibly when moving one number in the wrong direction shows up in another number that someone is also watching. No single metric can be gamed without cost to its pair.
+**Pair metrics so gaming one shows up in another.** This is the most practical tool in the kit. If you measure ticket closures, also measure reopen rate. If you measure velocity, also measure escaped defects. If you measure test coverage, also watch production incident rates. The game becomes harder to play invisibly when moving one number in the wrong direction shows up in another number that someone is also watching. No single metric can be gamed without cost to its pair. In a monitoring config, the pairing is just a second field next to the first:
+
+```json
+{
+  "primary_metric": {
+    "name": "tickets_closed_per_week",
+    "attached_to": "weekly_bonus"
+  },
+  "paired_guardrail": {
+    "name": "reopen_rate_7d",
+    "alert_threshold": 0.15
+  }
+}
+```
 
 **Watch the behavior alongside the number.** Metrics are summaries. Summaries lose information. Keep some window into the underlying behavior — periodic sampling of actual support calls, occasional code review that looks at test quality not just coverage, periodic customer interviews alongside NPS scores. The number will mislead you before the behavior does, because the number is being optimized.
 

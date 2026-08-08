@@ -80,6 +80,18 @@ Because first-principles is expensive, you want a clear threshold for when to sp
 
 **Stakes high enough to justify the cost.** This is judgment. A side feature in an internal tool probably doesn't merit a full first-principles derivation even if the conventional solution is a little awkward. A core architectural decision that will shape a system for five years might merit it even if the conventional solution would mostly work. The question is: if the conventional solution is subtly wrong because it's importing irrelevant assumptions, how bad is the outcome, and how expensive is it to reverse?
 
+```mermaid
+flowchart TD
+    A["Solution reached by analogy"] --> B{"Analogy keeps needing contortions,<br/>problem is genuinely novel,<br/>or stakes justify the cost?"}
+    B -->|No| C["Use the analogy"]
+    B -->|Yes| D["List the constraints the analogy assumes"]
+    D --> E{"Fundamental or convention?"}
+    E -->|Fundamental| F["Keep as a real limit"]
+    E -->|Convention| G["Drop it and rebuild"]
+    G --> H["Sanity-check the rebuild against the fundamentals"]
+```
+*Analogy is the default; the three-part diagnostic is what earns the more expensive first-principles move.*
+
 The twin failures are both real:
 
 *Always-analogy* engineers import familiar solutions wholesale without checking whether the analogy actually fits. They end up with cliff houses. The solution works, sort of, but it fights the problem instead of expressing it.

@@ -55,6 +55,27 @@ The key execution order to commit to memory:
 
 Steps 1–3 are synchronous JavaScript. Steps 4–5 are asynchronous, driven by the browser's paint loop.
 
+```mermaid
+sequenceDiagram
+    participant Code as Your Code
+    participant Sel as D3 Selection
+    participant Browser as Browser rAF Loop
+
+    Code->>Sel: selection.data(newData)
+    Sel-->>Code: enter, update, exit sub-selections
+    Code->>Sel: .join() or manual enter/exit handling
+    Sel-->>Code: DOM nodes added/removed (synchronous)
+    Code->>Sel: .transition().attr(...)
+    Sel-->>Browser: tweens registered
+    loop every animation frame
+        Browser->>Browser: advance elapsed time, apply easing
+        Browser->>Sel: write interpolated value to DOM
+    end
+    Browser-->>Code: "end" event fires per element
+```
+
+*Data binds synchronously; the tweens it registers run asynchronously on the browser's frame loop until each element's transition ends.*
+
 ---
 
 ## The Workflow (copy this)

@@ -79,6 +79,19 @@ The client verifies the certificate chain, verifies the server's signature, veri
 **Application data**
 The very next flight can carry the HTTP request — no additional round trips. This one-RTT property (versus TLS 1.2's two RTTs) was a primary design goal of TLS 1.3.
 
+```mermaid
+sequenceDiagram
+    participant Client
+    participant Server
+    Client->>Server: ClientHello (versions, cipher suites, key share)
+    Server->>Client: ServerHello (chosen cipher, key share)
+    Server->>Client: Certificate + CertificateVerify
+    Server->>Client: Finished
+    Client->>Server: Finished
+    Client->>Server: Application data (e.g. HTTP request)
+```
+*TLS 1.3 reaches an encrypted, authenticated channel in one round trip — the server bundles ServerHello through Finished into a single flight.*
+
 ### Diffie-Hellman key exchange (the "how do you agree on a secret out loud?" trick)
 
 The math is beautiful but the intuition is enough: both sides agree on public parameters. Each generates a private random number. Each computes a "public share" from that private number and the public parameters, and sends it to the other. Each then combines the other's public share with its own private number. The result on both sides is the same value — and it cannot be derived from the public shares alone without solving a problem that is computationally infeasible.

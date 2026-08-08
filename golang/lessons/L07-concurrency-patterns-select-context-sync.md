@@ -77,6 +77,17 @@ The package provides four constructors:
 | `context.WithDeadline(parent, t)` | Same, but fires at an absolute time |
 | `context.WithValue(parent, key, val)` | Attaches a value; not for optional parameters — for request-scoped data only |
 
+```mermaid
+stateDiagram-v2
+    [*] --> Active: WithCancel / WithTimeout / WithDeadline
+    Active --> Cancelled: cancel() called
+    Active --> DeadlineExceeded: deadline or timeout elapses
+    Cancelled --> [*]
+    DeadlineExceeded --> [*]
+```
+
+*A context is in exactly one of these states; `Done()` closes on either transition, and `Err()` tells you which one fired.*
+
 **Contexts form a tree.** When a parent is cancelled, all its children are cancelled automatically. You never need to walk the tree yourself.
 
 **The golden rule:** always call the `CancelFunc` returned by `WithCancel`/`WithTimeout`/`WithDeadline`. Failing to do so leaks the context and all goroutines waiting on it until the parent is cancelled. The conventional idiom:

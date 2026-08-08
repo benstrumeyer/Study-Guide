@@ -69,6 +69,19 @@ Until mid-2025, New Relic's primary ingest-side filter was the **NRQL drop rule*
 
 Gateway rules are organized into three categories: **sample rate** (probabilistic keep/discard), **filter** (condition-based drop of entire records or attributes), and **transform** (rename, redact, add, or remove fields). You define them via a UI or YAML; no custom code required.
 
+A filter rule dropping load-balancer health-check logs before they leave your network looks roughly like:
+
+```yaml
+rules:
+  - name: drop-health-check-logs
+    type: filter
+    signal: logs
+    condition: "attributes['http.route'] = '/health' AND attributes['http.status_code'] = 200"
+    action: drop
+```
+
+*The rule never touches New Relic's ingest bill — the bytes are discarded before they leave the gateway.*
+
 The architectural implication: for any organization with meaningful ingest, Pipeline Control Gateway is worth evaluating. Agent-side filtering is the cheapest place to cut volume — data that never leaves your network costs nothing.
 
 ### The data governance mindset
@@ -104,6 +117,20 @@ For each service, answer: "Can head-based sampling preserve the traces I need to
 - **High-traffic services with rare, important errors**: head-based sampling will miss errors. Evaluate Infinite Tracing.
 - **High-traffic services where errors are common and easy to reproduce**: head-based sampling plus error sampling rules (keep all error traces, sample the rest at 1%) may be sufficient without Infinite Tracing.
 - **Services where latency outliers drive SLO burns**: Infinite Tracing with a latency threshold rule is the right call.
+
+```mermaid
+flowchart TD
+    A["Per service: peak req/min?"] --> B{"Under ~1,000 req/min?"}
+    B -- Yes --> C["Head-based sampling<br/>at a high rate (~100%)"]
+    B -- No --> D{"Are errors rare<br/>relative to traffic?"}
+    D -- Yes --> E["Evaluate Infinite Tracing<br/>(head-based will miss them)"]
+    D -- No errors are common<br/>and easy to reproduce --> F["Head-based + error-boost rule<br/>keep all errors sample the rest"]
+    E --> G{"Do latency outliers<br/>drive SLO burn?"}
+    G -- Yes --> H["Infinite Tracing with<br/>a latency threshold rule"]
+    G -- No --> F
+```
+
+*Traffic volume alone doesn't decide the strategy — it's volume combined with how much an undetected outlier would cost you.*
 
 > **Verify against current docs**: Infinite Tracing availability and pricing details — check [Introduction to Infinite Tracing](https://docs.newrelic.com/docs/distributed-tracing/infinite-tracing/introduction-infinite-tracing/) for current region availability and configuration requirements.
 

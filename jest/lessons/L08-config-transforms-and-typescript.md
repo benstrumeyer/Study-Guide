@@ -127,6 +127,15 @@ A preset is a shareable config object — essentially someone else's `jest.confi
 
 A preset reduces boilerplate but hides decisions. Know what a preset does before committing to it; if you can't explain each field it injects, you cannot debug it when it breaks.
 
+```json
+// jest.config.json — a preset spreads its own transform/testMatch/etc.
+// into this config before your own fields are applied
+{
+  "preset": "ts-jest",
+  "testEnvironment": "node"
+}
+```
+
 ---
 
 ## The Workflow (Copy This)

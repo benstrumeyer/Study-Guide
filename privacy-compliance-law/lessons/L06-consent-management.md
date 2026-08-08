@@ -249,7 +249,7 @@ Updating the consent text without re-prompting users and recording new consent m
 
 **Practice:** Review your current consent implementation. Does it store the consent text version? Does it record withdrawal events? Is withdrawal wired to downstream processing systems? Find the first gap and fix it.
 
-**See also:** [../authorization/_index.md](../authorization/_index.md) for how access control and consent interact at the API level.
+**See also:** [../authorization/_index.md](../../authorization/_index.md) for how access control and consent interact at the API level.
 
 **Bridge to L07 — Data Residency, Retention & Deletion:**
 Consent withdrawal stops future processing but does not necessarily require deletion of historical data. Retention and deletion have their own framework: storage limitation (GDPR Article 5(1)(e)), the right to erasure (Article 17), and the architectural challenge of complete deletion across all data stores. L07 addresses where data can live, how long, and how to delete it completely.

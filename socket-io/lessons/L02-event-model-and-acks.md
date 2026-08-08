@@ -155,6 +155,23 @@ try {
 
 Pick one convention and enforce it across your codebase. Mixing the two is the primary source of acknowledgement-related bugs.
 
+```mermaid
+sequenceDiagram
+    participant Client
+    participant Server
+    Client->>Server: emit "doWork", payload, ack callback
+    Client->>Client: start timeout timer, 5000ms
+    alt server acks before timeout
+        Server->>Server: run handler, call callback with result
+        Server-->>Client: ack packet carrying result
+        Client->>Client: resolve, clear timer
+    else timeout elapses first
+        Client->>Client: timer fires, reject with Error
+        Note right of Client: server may still be processing —<br/>outcome is unknown, not failure
+    end
+```
+*An ack callback confirms the handler ran and replied — a timeout means the outcome is unknown, not that it failed.*
+
 ---
 
 ## The workflow (copy this)

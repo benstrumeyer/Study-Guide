@@ -70,6 +70,20 @@ Quarantine is a holding cell, not a graveyard. A quarantined test:
 
 The death of a quarantine program is almost always ownership collapse. When tests are quarantined to a shared "flaky" bucket with no owner, no deadline, and no visibility, the bucket becomes a graveyard. Coverage quietly rots. Tests that were quarantined six months ago and have never been looked at since are not "quarantined" — they're deleted in practice, just without the honesty of actually deleting them. The team thinks they're covered. They're not.
 
+```mermaid
+stateDiagram-v2
+  [*] --> Suspected: fail-then-pass detected
+  Suspected --> Confirmed: reproduced in tight loop
+  Confirmed --> Quarantined: owner assigned
+  Quarantined --> Fixed: root cause removed
+  Quarantined --> Deleted: coverage redundant
+  Quarantined --> ProductBug: root cause is a real race
+  Fixed --> [*]: restored to main suite
+  Deleted --> [*]
+  ProductBug --> [*]: escalated to bug queue
+```
+*A quarantined test has exactly one of three legitimate exits — it never simply lingers.*
+
 Ownership needs teeth. In practice this means: the person who introduced a test owns it when it flakes, or the team owns tests in the files they own, or quarantine items appear in weekly team reviews with age visible. Pick any of these; they all work better than no ownership at all.
 
 **Pillar three: Responsible retries.** Retries are seductive because they're cheap and they work in the short term. A test flakes, CI retries it, it passes, the build stays green, nobody is blocked, life goes on. The problem is what's being optimized for: the build going green, not the signal being accurate.
@@ -81,6 +95,16 @@ Scenario A: The failure is from irreducible environmental noise that has nothing
 Scenario B: The failure is intermittent but code-related — it's a timing issue in the product, a race between two operations, an ordering sensitivity that reveals a real concurrency problem. Here, a retry does not reveal a true negative — it hides a true positive. The failure is meaningful. The retry seduces you into thinking the build is clean when it isn't.
 
 The hard part is that you often can't tell which scenario you're in from a single failure. This is why the rule must be conservative: retry only tests that have been explicitly reviewed, identified as having infrastructure-sourced flakiness, and recorded as retry-eligible. Blanket retries on all failures are an anti-pattern. They don't just tolerate flakiness — they make flakiness invisible at the aggregate level, because every flaky test now shows a "pass" in the run history, and your detection mechanism can't see the failures that were retried away.
+
+```json
+{
+  "test": "checkout.e2e.test.js",
+  "retryEligible": true,
+  "maxRetries": 2,
+  "reason": "confirmed infra-sourced: registry timeout fetching a dependency",
+  "reviewedBy": "alice"
+}
+```
 
 Retries must also be visible. If a test passed on a retry, the run report should say so. A build that shows "passed (1 retry)" is meaningfully different from "passed clean," and that difference should be surfaced, not buried. Hidden retries are the worst outcome: they make the build look clean while making the underlying flake rate unobservable.
 

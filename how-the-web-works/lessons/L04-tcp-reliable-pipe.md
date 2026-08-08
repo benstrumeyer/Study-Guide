@@ -42,6 +42,18 @@ After the ACK arrives at the server, both sides have synchronized their sequence
 
 The critical geometry here: the SYN leaves the client, travels to the server, the SYN-ACK leaves the server and travels back to the client — that is one full round trip. Then the ACK and the first data leave the client together (or back-to-back). The server can start reading your HTTP request only after it has received that ACK. So the connection setup costs one full round-trip time before any application data can be processed. On a connection with an 80ms RTT, you spend 80ms in handshake before the HTTP request even departs. This is the headline cost of this lesson. Burn it into memory.
 
+```mermaid
+sequenceDiagram
+    participant Client
+    participant Server
+    Client->>Server: SYN, seq=x
+    Server-->>Client: SYN-ACK, seq=y, ack=x+1
+    Client->>Server: ACK, ack=y+1
+    Note over Client,Server: Connection established
+    Client->>Server: ACK plus first application data
+```
+*Three messages, one full round trip, before the client can send a single byte of its request.*
+
 ### Sequence numbers and acknowledgement numbers: detecting loss
 
 Every byte flowing from client to server carries an implicit position in the stream, tracked by the **sequence number**. The sequence number in a segment tells the receiver "the first byte in this segment is byte N of the stream." The receiver replies with an **acknowledgement number** that means "I have received everything up through byte N; send me byte N+1 next."
@@ -63,6 +75,17 @@ This is one of the most important things to understand about TCP, and one of the
 This is what "**byte stream**" means: a continuous sequence of bytes with no inherent message boundaries. Every application protocol that runs over TCP — HTTP, SSH, database wire protocols — must implement its own framing to know where one message ends and the next begins. HTTP/1.1 uses `Content-Length` headers and blank-line delimiters. HTTP/2 uses explicit length-prefixed frames. If you are ever building something directly on top of TCP, you must solve framing yourself. This is not a bug; it is a deliberate simplicity in the design that keeps TCP's job small and composable.
 
 The unit TCP actually sends on the wire is called a **segment**. A segment has a header (with source and destination ports, sequence and acknowledgement numbers, flags, window size, and other fields) and a payload of application data. Segments are encapsulated in IP packets. But none of this structure is visible to the application reading from the socket — it just sees a stream of bytes.
+
+```text
+TCP segment header (conceptual fields)
+  source_port:      54321
+  destination_port: 443
+  sequence_number:  1481981821
+  ack_number:       2938174655
+  flags:            [SYN]        // or [ACK], [SYN, ACK], [FIN, ACK], [RST]
+  window_size:      65535
+  payload:          <application data, if any>
+```
 
 ### Flow control: the receiver's window
 

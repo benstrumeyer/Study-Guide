@@ -111,6 +111,22 @@ The story is now complete. Stripe started rate-limiting at 14:02:57. The payment
 
 Each signal contributed something the others could not. The metric could not say *which* downstream call failed. The trace could not say *why* Stripe was returning 503. The logs would have taken hours to find without the trace to narrow the `trace_id`. Together, they resolved the incident in minutes.
 
+```mermaid
+sequenceDiagram
+    participant Eng as On-call Engineer
+    participant M as Metrics Dashboard
+    participant T as Trace Explorer
+    participant L as Log Viewer
+
+    Eng->>M: Check checkout-api error rate at 14:03
+    M-->>Eng: Error rate 0.3% to 4.1%, p99 180ms to 1340ms
+    Eng->>T: Filter checkout-api errors after 14:03
+    T-->>Eng: payments-service.charge() span, 1182ms, status UNAVAILABLE
+    Eng->>L: Query trace_id, service = payments-service
+    L-->>Eng: Connection pool exhausted, Stripe 503 rate-limit
+```
+*Each pillar narrows the search before the next one is consulted — metrics scope it, traces locate it, logs explain it.*
+
 ### Each pillar's fatal weakness in isolation
 
 **Metrics alone** leave you diagnosing by instinct. You see that something is wrong and roughly where the symptom appears, but you have no causal path and no specific detail. You end up adding more metrics hoping to triangulate the root cause — a slow game when something is on fire. Metrics cannot say *why*.

@@ -7,6 +7,13 @@
 ### Test quality
 
 - **No regression test for the bug you just fixed** — Before closing any bug, add a test that fails on the unfixed code and passes after; name it after the issue/ticket so it's traceable.
+
+```js
+test('#1284 — retrying a webhook does not double-charge the customer', () => {
+  // ...
+});
+```
+*The test name traces back to the ticket, not just to the behavior it checks.*
 - **Tests that exercise the mock, not the real system** — Pin mocks to the interface contract and add at least one integration test that hits the real dependency (DB, queue, HTTP service) so mock drift surfaces before prod.
 - **Coverage theater: high percentage, no meaningful assertions** — Audit assertions, not line counts; a test with no `assert`/`expect` statements is noise. Enforce assertion counts in CI or use mutation testing (`stryker`, `mutmut`) to expose hollow coverage.
 - **Not testing the failure path, only the happy path** — For every function with error handling, write at least one test that forces the error branch (inject a throw, return an error code, or simulate a network failure).

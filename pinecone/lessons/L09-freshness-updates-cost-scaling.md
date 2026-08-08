@@ -152,6 +152,20 @@ Watch error rates, latency p99, and relevance signals for 24–48 hours. Keep th
 
 After the hold period, delete the old index. Storage billing stops immediately.
 
+```mermaid
+stateDiagram-v2
+    [*] --> Created: create shadow index
+    Created --> ReEmbedding: bulk import via Parquet
+    ReEmbedding --> Syncing: daily incremental updates applied
+    Syncing --> Validated: eval harness passes quality gate
+    Validated --> Cutover: routing switched atomically
+    Cutover --> Monitoring: 24-48hr hold, old index stays warm
+    Monitoring --> Decommissioned: old index deleted
+    Decommissioned --> [*]
+```
+
+*The shadow index is never live traffic until it passes the quality gate — a migration is a state machine, not an in-place upgrade.*
+
 ---
 
 ## Produce the artifact

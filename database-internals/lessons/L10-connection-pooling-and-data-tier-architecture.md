@@ -53,6 +53,42 @@ There are two dominant modes. Understanding their tradeoffs is not academic; the
 
 **Transaction pooling** assigns a server connection to a client only for the duration of a single transaction. The moment the client commits or rolls back, the server connection goes back to the pool and may be lent to a different client immediately. This achieves high multiplexing because even a client that issues thousands of short transactions over a long session only holds a server connection for the milliseconds of each transaction. A hundred app-server connections can share ten or fifteen server connections comfortably.
 
+```mermaid
+sequenceDiagram
+    participant App1 as App server 1
+    participant App2 as App server 2
+    participant Pooler
+    participant S1 as Server conn #1
+    participant S2 as Server conn #2
+
+    App1->>Pooler: BEGIN ... COMMIT (txn 1)
+    Pooler->>S1: borrow, run txn 1
+    S1-->>Pooler: txn 1 done, return connection
+
+    App2->>Pooler: BEGIN ... COMMIT (txn 2)
+    Pooler->>S1: borrow, run txn 2
+    S1-->>Pooler: txn 2 done, return connection
+
+    App1->>Pooler: BEGIN ... COMMIT (txn 3)
+    Pooler->>S2: borrow, run txn 3
+    S2-->>Pooler: txn 3 done, return connection
+```
+
+*App server 1 runs txn 1 and txn 3 on two different physical connections (S1, then S2) — which is exactly why anything tied to "the same session" cannot be assumed to survive between them.*
+
+A minimal PgBouncer configuration expressing this mode looks like:
+
+```ini
+[databases]
+appdb = host=127.0.0.1 port=5432 dbname=appdb
+
+[pgbouncer]
+pool_mode = transaction
+default_pool_size = 20
+max_client_conn = 500
+server_reset_query = DISCARD ALL
+```
+
 The cost is that session-scoped state is lost between transactions, because the next transaction may land on a different physical server connection. Specifically:
 
 - **Prepared statements** are tied to a session. Under transaction pooling, the plan cached from a `PREPARE` in one transaction is invisible in the next. Applications that lean on prepared statements for plan reuse must re-issue the `PREPARE` each transaction, or use a protocol-level workaround (PgBouncer's `server_reset_query` is one such mechanism), or accept the overhead of re-parsing every time.

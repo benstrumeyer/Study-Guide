@@ -51,7 +51,15 @@ No single row is sufficient alone. The artifact below uses at least the first th
 4. **Update the producer to dual-populate** old and new fields, and write the producer-side publish contract test that proves the real message-building code emits both.
 5. **Build (or refresh) the consumer registry.** Combine every source you have: platform ACL grants, consumer-group offset audits, a service catalog, and asking in team channels. Mark it explicitly as best-effort, not guaranteed complete — the point isn't certainty, it's doing better than nothing and being honest about the gap.
 6. **Get each known consumer to write or update their subscribe contract**, independently, on their own schedule, against the expand schema. Don't write these on their behalf — the value of a consumer-driven contract is that it comes from the team that actually knows what their handler depends on; a platform team guessing at five other teams' expectations reintroduces the hand-written-spec problem CDC exists to avoid (L05).
-7. **Publish the deprecation timeline** — one document naming every consumer, an owner, a deadline, and the sunset mechanism — and socialize it loudly (ticket, channel post, migration guide with before/after code samples) rather than assuming people read the schema registry's changelog. If your AsyncAPI doc supports it, mark the deprecated field `deprecated: true` with a `x-sunset` date directly in the spec, so the deadline lives next to the schema, not only in a wiki page that goes stale.
+7. **Publish the deprecation timeline** — one document naming every consumer, an owner, a deadline, and the sunset mechanism — and socialize it loudly (ticket, channel post, migration guide with before/after code samples) rather than assuming people read the schema registry's changelog. If your AsyncAPI doc supports it, mark the deprecated field `deprecated: true` with a `x-sunset` date directly in the spec, so the deadline lives next to the schema, not only in a wiki page that goes stale:
+
+```yaml
+customerEmail:
+  type: string
+  deprecated: true
+  x-sunset: "2026-07-15"
+  description: Superseded by customerContacts, removed after the sunset date.
+```
 8. **Track migration status against the deadline** and escalate as it approaches — this is a project-management artifact now, not a CI job. A simple visible dashboard (even just the table from the artifact section, updated weekly) beats chasing status in DMs.
 9. **Execute the sunset mechanism on the deadline**, using every available signal (consumer-group lag, verification results, direct confirmation) to sanity-check that it's actually safe. Prefer a canary cutover (a percentage of traffic or partitions first) over a single all-at-once flip, so a missed consumer surfaces as a partial, contained signal instead of a full outage.
 10. **Handle stragglers with a pre-declared plan** — a documented exception with a new deadline for the one team that's behind, not an indefinite slip for everyone. Decide the rollback trigger and who can pull it *before* the deadline arrives, not while paged.

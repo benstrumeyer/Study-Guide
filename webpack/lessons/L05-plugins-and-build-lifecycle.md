@@ -91,6 +91,24 @@ These are the hooks you'll most often encounter or read about. The full list is 
 - `compilation.hooks.afterSeal` — graph is sealed; chunk graph is about to be built
 - `compilation.hooks.processAssets` — assets are being processed/generated; this is the recommended modern hook for generating or transforming output files
 
+```mermaid
+flowchart TD
+    A["compiler.hooks.environment"] --> B["compiler.hooks.entryOption"]
+    B --> C["compiler.hooks.beforeRun"]
+    C --> D["compiler.hooks.run"]
+    D --> E["compiler.hooks.compilation<br/>(new Compilation created)"]
+    E --> F["compilation.hooks.buildModule<br/>(per module)"]
+    F --> G["compilation.hooks.succeedModule"]
+    G --> H["compilation.hooks.finishModules"]
+    H --> I["compilation.hooks.seal"]
+    I --> J["compilation.hooks.afterSeal"]
+    J --> K["compilation.hooks.processAssets"]
+    K --> L["compiler.hooks.emit"]
+    L --> M["compiler.hooks.afterEmit"]
+    M --> N["compiler.hooks.done"]
+```
+*The order a plugin can rely on when it taps compiler and compilation hooks across one build.*
+
 ### The Plugin Contract
 
 Every webpack plugin must be either:

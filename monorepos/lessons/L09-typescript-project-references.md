@@ -208,6 +208,22 @@ npx changeset publish --dry-run
 
 This prints what would be published and from where, without touching the registry.
 
+```mermaid
+sequenceDiagram
+  participant Dev as Developer
+  participant Repo as Git repo
+  participant CI as CI on main
+  participant Reg as npm registry
+
+  Dev->>Repo: commit code change plus changeset file
+  Repo->>CI: merge to main triggers release job
+  CI->>CI: changeset version, aggregate bumps, write CHANGELOG
+  CI->>Repo: commit the version bump
+  CI->>Reg: changeset publish, workspace ranges rewritten
+```
+
+*Authorship (the changeset file) and aggregation (the version step) happen at different times and by different actors, so no one person eyeballs every release.*
+
 ### The pivotal decision: fixed vs independent versioning
 
 Changesets supports two modes and this is a decision you must make explicitly for your repo.

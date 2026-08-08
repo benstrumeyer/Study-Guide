@@ -82,6 +82,17 @@ The revisit on review date is for accepted risks. When a team decides to accept 
 
 The revisit on incident is the most valuable and most painful. When something goes wrong in production, the right question is not just "what failed" but "what did our threat model say about this." If the model did not anticipate the incident, that is a signal: either the scope was too narrow, or a persona was under-modeled, or a boundary was missing, or assumptions were wrong. The incident is free information about what the model missed. Use it.
 
+```mermaid
+stateDiagram-v2
+    [*] --> Draft
+    Draft --> Attached: attached to design doc or PR
+    Attached --> Living: change-trigger checklist and revisit dates set
+    Living --> Stale: system changes without a matching review
+    Stale --> Living: revisit triggered, findings updated
+    Living --> [*]: feature retired
+```
+*A threat model has exactly one status at a time — the revisit conditions are what move it out of Stale before it becomes a fossil.*
+
 ### Connecting findings to homes
 
 A threat model that produces a list of threats and nothing else has produced a document. A threat model that produces a list of threats with actions has started to produce security.
@@ -90,7 +101,14 @@ Every finding that is not explicitly accepted needs a home. A home is the concre
 
 **A ticket with an owner.** The finding becomes a work item in the team's issue tracker. It has an assignee who is accountable for it, a description of what needs to be built or changed, a link back to the threat model entry that generated it, and an acceptance criterion that makes it clear when it is done. The ticket is how the finding survives the sprint it was created in. Without a ticket, findings live in meeting notes and get forgotten.
 
-**A test in the test suite.** The finding becomes an automated test that verifies the control is in place. This is the most durable form of home for a mitigated threat. A test that checks "unauthenticated requests to /admin return 403" will continue to check that for as long as the test suite runs — which is to say, forever, automatically, with every build. A test that checks "the export function does not include password_hash in the response fields" will catch a regression if someone touches that code two years from now. The test is not documentation of the decision. It is a regression guard: it will tell you if the decision ever gets undone.
+**A test in the test suite.** The finding becomes an automated test that verifies the control is in place. This is the most durable form of home for a mitigated threat. A test that checks "unauthenticated requests to /admin return 403" will continue to check that for as long as the test suite runs — which is to say, forever, automatically, with every build.
+
+```python
+def test_admin_endpoint_rejects_unauthenticated_requests():
+    response = client.get("/admin/users")
+    assert response.status_code == 403
+```
+*This is the regression guard for finding T-01 in the finding-to-home mapping below — it fails the build the moment the check is removed, not just when someone notices.* A test that checks "the export function does not include password_hash in the response fields" will catch a regression if someone touches that code two years from now. The test is not documentation of the decision. It is a regression guard: it will tell you if the decision ever gets undone.
 
 **A CI rule.** For classes of threat that map to static patterns — SQL injection, hardcoded credentials, known-vulnerable dependency versions — the finding can become a SAST rule or a dependency scanning policy in CI. This is different from a test in that it is a guardrail: it prevents the class of threat from being reintroduced anywhere in the codebase, not just in the specific place the finding was found. A CI rule that fails the build on `eval(userInput)` does more work than a code review comment on a single PR.
 

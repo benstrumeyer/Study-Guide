@@ -68,6 +68,27 @@ Java exceptions form a hierarchy rooted at `Throwable`:
   - `RuntimeException` and its subclasses: **unchecked**. The compiler does not require callers to declare or handle them. Used for programming errors (`NullPointerException`, `IllegalArgumentException`) and situations where recovery at the call site is impractical.
   - Everything else under `Exception`: **checked**. The compiler requires that callers either catch the exception or declare it with `throws`. Used for expected failure modes that the caller can and should handle — file not found, network timeout, payment declined.
 
+```mermaid
+classDiagram
+    class Throwable
+    class Error
+    class Exception
+    class RuntimeException
+    class IllegalArgumentException
+    class NullPointerException
+    class PaymentException
+    Throwable <|-- Error
+    Throwable <|-- Exception
+    Exception <|-- RuntimeException
+    RuntimeException <|-- IllegalArgumentException
+    RuntimeException <|-- NullPointerException
+    Exception <|-- PaymentException
+    note for Error "JVM catastrophe, do not catch"
+    note for RuntimeException "Unchecked: no throws required"
+    note for PaymentException "Checked: caller must catch or declare"
+```
+*The checked/unchecked line runs through `RuntimeException`, not through `Exception` itself — anything below `RuntimeException` is unchecked, everything else under `Exception` is checked.*
+
 The checked/unchecked debate is real in the Java community. The modern tendency is to use checked exceptions sparingly, only when the caller genuinely has a meaningful recovery path. Overuse of checked exceptions creates "exception pollution," where every method in a call stack declares `throws SomeException` and no one actually handles it.
 
 **Design your own exception types** when:

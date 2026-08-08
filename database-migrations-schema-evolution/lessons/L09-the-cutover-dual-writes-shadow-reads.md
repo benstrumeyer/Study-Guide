@@ -38,6 +38,22 @@ Phase 4: CONTRACT         — once the flip has held under real traffic for the 
                              contract step remove it.
 ```
 
+```mermaid
+stateDiagram-v2
+    [*] --> DualWrite
+    DualWrite --> ShadowRead : writes converged, backfill gap closed
+    ShadowRead --> FlagFlip : mismatch rate below threshold
+    FlagFlip --> Contract : soak window held, zero reverts
+    Contract --> [*] : old path removed
+    FlagFlip --> DualWrite : instant revert, flag flipped back
+
+    DualWrite : every write goes to old and new, reads still old
+    ShadowRead : reads still old, new path fetched and diffed, result discarded
+    FlagFlip : reads switch to new behind a flag, dual writes stay on
+    Contract : stop writing old path, drop it per L05
+```
+*Each phase gates the next, and the flag flip can drop straight back to dual-write in seconds if something's wrong.*
+
 The reason dual writes start *before* shadow reads is that you can't shadow-compare
 something that isn't being kept current. The reason the flip stays gated behind a flag
 *after* code deploys is that a deploy takes minutes to roll out and roll back; a flag

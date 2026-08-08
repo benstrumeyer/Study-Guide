@@ -70,6 +70,17 @@ Snowballing is a real design problem because it makes games feel decided before 
 
 Designers fight positive loops with **negative feedback loops**, which resist change. A character who falls behind gets a hidden buff. A racing game gives the last-place racer slightly better items. An enemy becomes stronger the more gold the player has. Negative loops create rubber-banding — the tendency for a trailing player to catch up.
 
+```mermaid
+flowchart LR
+    subgraph Positive["Positive feedback (snowball)"]
+    Lead[Player takes lead] --> More[More resources] --> Strong[Stronger position] --> Lead
+    end
+    subgraph Negative["Negative feedback (rubber-band)"]
+    Behind[Player falls behind] --> Buff[Catch-up buff] --> Closer[Closer race] --> Behind
+    end
+```
+*Two feedback loop shapes: one compounds a lead, the other closes the gap.*
+
 The tradeoff is that negative loops can make skill feel unrewarded. If you played brilliantly for thirty minutes to build a lead and the game then gifts your opponent resources to catch up, that can feel deeply unfair. Mario Kart's blue shell is the canonical example — beloved by casual players, deeply loathed by competitive ones — because it explicitly exists to destroy leads rather than reward the ability to stay ahead.
 
 The art is calibration. You want enough positive feedback that early success feels meaningful and strategic investment pays off. You want enough negative feedback that games rarely end prematurely and trailing players have a reason to keep playing. The exact ratio depends on intended session length, target audience, and competitive vs. casual positioning.
@@ -100,6 +111,24 @@ Almost every game past a certain complexity has a resource economy — a system 
 In a well-designed economy, faucets and drains roughly balance over time, but the *flow rate* creates interesting decisions. If ammo drains quickly but refills slowly, every shot feels weighted. If health drains quickly but potions are plentiful, combat feels punchy but safe. The texture of the economy — how fast things flow — determines how decisions inside it feel.
 
 **Sources** and **sinks** are sometimes used as synonyms for faucets and drains, but they can also describe *types* of sources. A passive source generates resources automatically over time (income per second). An active source requires player action to generate resources (killing enemies for drops). A passive source shifts focus away from moment-to-moment combat or decisions; an active source ties economy to moment-to-moment skill.
+
+Modeled as flows rather than a pile, the same economy looks like this:
+
+```json
+{
+  "resource": "gold",
+  "faucets": [
+    { "source": "enemy-kill", "ratePerMinute": 40 },
+    { "source": "quest-reward", "ratePerMinute": 15 }
+  ],
+  "drains": [
+    { "sink": "gear-upgrade", "ratePerMinute": 30 },
+    { "sink": "repair-cost", "ratePerMinute": 10 }
+  ],
+  "designTarget": "net flow near zero by mid-game so upgrades stay meaningful"
+}
+```
+*An economy as the shape a designer actually tunes: named flows in and out, with a target.*
 
 One powerful design concept is the **resource sink loop**: an escalating system where more resources let you generate more resources, but also cost more to maintain. MMO crafting economies often try to build these — you need gold to buy materials, materials to craft items, items to earn more gold — to create a self-sustaining player-driven economy. When these loops break (as they always do with player ingenuity), the economy inflates or deflates in dramatic ways.
 

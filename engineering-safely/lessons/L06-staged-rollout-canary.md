@@ -72,6 +72,21 @@ A gate should be defined in terms of observable signals, not elapsed time. The q
 
 The bake time at each gate must be long enough for the metrics to be statistically meaningful and for slow-burn patterns to emerge. A change with a weekly usage cycle (say, a billing feature) may need to sit at each stage for several days before advancing. A change affecting a real-time feed may show problems within minutes. Calibrate bake time to the usage cadence of the affected behavior.
 
+```mermaid
+flowchart TD
+    A["Stage live<br/>(e.g., 1% of traffic)"] --> B{"Bake time elapsed?"}
+    B -->|No| C["Keep watching metrics"]
+    C --> B
+    B -->|Yes| D{"Metrics within<br/>halt threshold?"}
+    D -->|Yes| E["Advance to next stage"]
+    D -->|No| F["Halt: diagnose the signal"]
+    F --> G{"Causal or coincidental?"}
+    G -->|Causal| H["Roll back<br/>(flag off / redeploy)"]
+    G -->|Coincidental| I["Reset bake timer,<br/>resume watching"]
+```
+
+*Advancing on a health gate instead of a clock is what makes a canary a safety instrument rather than just a slower rollout.*
+
 ### Feature flags: decoupling deploy from enable
 
 A feature flag is a runtime switch — typically a configuration value — that controls whether a piece of behavior is active. The critical insight is that it decouples two operations that are often conflated:
@@ -85,6 +100,26 @@ Flags make the "on" moment small, observable, and instantly reversible. If you d
 Flags also let you ship dark: the code is in production, fully deployed, but the flag is off for everyone. You can verify that the code doesn't crash in production, that it doesn't affect performance in its dormant state, and that your monitoring is wired up correctly — all before a single user sees the new behavior. This is especially valuable for large changes where you want to separate "is the code safe to have in production" from "is the feature ready for users."
 
 The combination of percentage-based flag targeting and staged rollout percentages is powerful: you can set your flag system to show the new behavior to 1% of users, watch the metrics, then dial it up to 5%, 10%, 50%, 100% — each step reversible instantly by lowering the percentage back.
+
+Concretely, the flag itself is a small record your rollout dials up and down, and the code checks it on the hot path rather than branching on a deploy:
+
+```json
+{
+  "flag": "new_checkout_flow",
+  "enabled": true,
+  "rollout_percentage": 10,
+  "dimension": "user_id_hash",
+  "owner": "checkout-team",
+  "sunset_date": "2026-09-01"
+}
+```
+
+```typescript
+if (flags.isEnabled("new_checkout_flow", { userId: user.id })) {
+  return renderNewCheckout(user);
+}
+return renderLegacyCheckout(user);
+```
 
 **Flag debt** is the dark side. Flags that never reach 100% and get forgotten accumulate in your codebase as permanent conditionals. The code has two paths, both being tested and maintained indefinitely, with no clear owner and no clear cleanup plan. Flags should have a designated owner and a sunset date: either reach full rollout and remove the flag, or acknowledge you're using it as a permanent kill switch and document it as such.
 

@@ -36,6 +36,24 @@ The propagation mechanism is called **trace context**. In practice, it's two sma
 
 The result is that when you query the tracing backend for one trace ID, you get a waterfall diagram: time on the X axis, service/operation on the Y axis. You can see at a glance that the overall request took 2.3 seconds, and that 1.9 seconds of it was Service C's database query. You didn't grep ten log files. You looked at one chart and the slow hop lit up.
 
+```mermaid
+sequenceDiagram
+    participant GW as API Gateway
+    participant A as OrderService
+    participant B as InventoryService
+    GW->>A: GET /orders, traceparent=00-4bf9...-00f0...-01
+    A->>B: GET /stock/SKU-991, traceparent=00-4bf9...-a1b2...-01
+    B-->>A: 200 OK, span duration 640ms
+    A-->>GW: 200 OK
+```
+*The same trace ID travels on every hop; only the parent span ID changes, letting the backend reassemble one connected waterfall.*
+
+The header carrying that trace ID is a real, standardized value — not an internal convention each team invents:
+
+```
+traceparent: 00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01
+```
+
 The critical detail is that trace context must propagate **everywhere**: across synchronous HTTP and gRPC hops, but also across asynchronous message queue boundaries. A message published to a queue should carry the trace ID in its metadata or headers, so the consumer can create a child span that connects back to the producer's trace. This is the single most commonly dropped stitch in real systems. The moment trace context crosses an async hop without propagation, the trace breaks into two unconnected fragments and you're back to archaeology.
 
 ### The three signals and what question each answers

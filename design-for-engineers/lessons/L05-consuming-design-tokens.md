@@ -103,6 +103,14 @@ Why? Because the semantic name is stable. The primitive it points to can change.
 
 If components consumed `var(--blue-600)` directly, you would have to find every component that uses "action primary blue" and change it individually. You're back to the magic-number problem.
 
+```mermaid
+flowchart LR
+  P["Primitive token<br/>--blue-600: #2563eb"] --> S["Semantic token<br/>--color-action-primary: var(--blue-600)"]
+  S --> C["Component CSS<br/>background: var(--color-action-primary)"]
+  T["Dark-mode override<br/>--color-action-primary: var(--blue-400)"] -.->|"repoints, component untouched"| S
+```
+*Components consume the semantic name; only the binding to a primitive changes per theme.*
+
 ### Token categories beyond color
 
 Engineers new to tokens fixate on color. Color tokens are the most visible, but a complete system tokenizes every category of design decision:

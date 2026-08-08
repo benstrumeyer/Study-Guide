@@ -54,6 +54,19 @@ This means the threshold for declaring is evidence, not certainty. "I see a shar
 
 The investigation and the mobilization happen in parallel, not sequentially.
 
+A declaration is a record with teeth — it is what actually pulls people and channels into existence, not a label attached after the fact:
+
+```json
+{
+  "incident_id": "INC-4821",
+  "severity": "SEV1",
+  "blast_radius": "all_regions",
+  "impact": "core_checkout_down",
+  "trend": "worsening",
+  "auto_actions": ["page_ic", "open_war_room", "notify_stakeholders"]
+}
+```
+
 ### Calibration in both directions
 
 Severity calibration fails in two opposite directions, and both failures are real.
@@ -85,6 +98,16 @@ Severity is not frozen at declaration. As responders gather information, the sev
 The critical cultural point is that an upward re-grade is not a confession of a bad initial call. Severity is assessed from the information available at the time of assessment. A responder who declared SEV2 at minute zero and upgraded to SEV1 at minute fifteen when new evidence arrived made two correct calls: the first was right given what was known at the time, and the second was right given what was known at that later time. Treating the upgrade as an error — "you should have called it SEV1 from the start" — is hindsight bias, and it will train responders to over-declare out of self-protection rather than assess honestly.
 
 What you want is a team that calls the level they genuinely believe is correct now, and upgrades without hesitation when the evidence demands it. Ego should never hold a severity level in place.
+
+```mermaid
+stateDiagram-v2
+    [*] --> SEV2: initial declaration
+    SEV2 --> SEV1: new evidence,<br/>blast radius spreading
+    SEV1 --> SEV2: new evidence,<br/>blast radius contained
+    SEV1 --> Closed: response released
+    SEV2 --> Closed: response released
+```
+*An incident is in exactly one severity state at a time, and either direction of transition is a correct response to new evidence, not an admission that the prior state was a mistake.*
 
 ---
 

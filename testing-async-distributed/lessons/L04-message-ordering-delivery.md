@@ -163,6 +163,18 @@ class IdempotentConsumer:
         self.state[msg.key] = msg.value
 ```
 
+```mermaid
+flowchart TD
+    Start["message arrives"] --> Seen{"message_id already seen?"}
+    Seen -->|yes| Drop1["drop: duplicate delivery"]
+    Seen -->|no| Mark["record message_id as seen"]
+    Mark --> Stale{"offset <= last applied offset for key?"}
+    Stale -->|yes| Drop2["drop: stale, out of order"]
+    Stale -->|no| Apply["apply state change, record offset"]
+```
+
+*The two independent defenses inside `IdempotentConsumer.handle()`: dedup by message id, then an ordering guard by per-key offset.*
+
 `test_delivery_semantics.py`:
 
 ```python

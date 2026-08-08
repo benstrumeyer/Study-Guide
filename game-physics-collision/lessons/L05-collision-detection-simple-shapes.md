@@ -279,6 +279,16 @@ For each pair of objects:
 **Step 6 — Record the contact for response.**
 Store the normal and penetration depth in a contact structure. The velocity response (impulse calculation, friction, restitution) will use these in the next step of your physics pipeline. If you're using a simple Verlet setup, you may also zero the velocity component along the normal to prevent sticking or jitter.
 
+```typescript
+interface Contact {
+  pair: [objectIdA: number, objectIdB: number];
+  normal: { x: number; y: number };  // unit vector, points A toward B
+  depth: number;                     // penetration depth, always > 0
+}
+
+const contact: Contact = { pair: [12, 47], normal: { x: 1, y: 0 }, depth: 1.5 };
+```
+
 ---
 
 ## Produce the Artifact

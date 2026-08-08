@@ -60,6 +60,25 @@ The two-phase pattern makes explicit what should never be collapsed into a singl
 
 The reason these must be separate, time-separated steps is that Phase 1 without Phase 2 is incomplete (you still have a live old credential), but Phase 2 without adequate Phase 1 time causes an outage. The overlap window is the gap between them, and the right overlap window length depends on your consumers' cache lifetimes and restart cadences. A service that caches a database password for up to an hour needs an overlap window of at least one hour, preferably with margin.
 
+```mermaid
+sequenceDiagram
+    participant SM as Secret Manager
+    participant C1 as Consumer A, cached
+    participant C2 as Consumer B, re-fetches
+
+    SM->>SM: create version N+1
+    Note over SM: Phase 1, create and switch
+    C2->>SM: fetch latest, gets version N+1
+    Note over C1: still holding version N
+    Note over SM,C1: overlap window, both versions valid
+    SM->>SM: confirm no traffic on version N
+    SM->>SM: retire version N
+    Note over SM: Phase 2, retire
+    C1->>SM: next fetch fails, re-fetches version N+1
+```
+
+*The gap between "new value live" and "old value retired" is what lets a cached consumer catch up without an outage.*
+
 There is a tempting shortcut that reliably causes incidents: changing the password on the backing service (database, LDAP, external API) at the same moment you update the secret manager, then immediately deleting the old version. Every cached consumer breaks at once. This feels like it should be fine because "I updated the secret manager, they just need to re-fetch." But re-fetching only helps consumers that re-fetch on failure. Consumers mid-connection, mid-transaction, or using connection pools with long idle timeouts do not re-fetch until something triggers it. The overlap window is what gives them that breathing room.
 
 ### Dynamic Secrets: Mint on Demand, Expire Automatically
@@ -71,6 +90,17 @@ The canonical example is database access. Rather than storing a single database 
 The blast radius implications are remarkable. If an attacker captures this credential from a memory dump or a network sniff, they have a username and password that works for perhaps fifteen minutes and then stops working permanently, on its own, with no human intervention required. By the time the attacker sets up their attack infrastructure, the credential may already be dead. And because each application instance, each request, or each job run gets its own unique credential, a leaked credential does not expose other instances. There is no shared static password for an attacker to reuse across systems.
 
 The lease is the central concept. A lease is a bounded validity period associated with a credential, granted at issuance, after which the credential is automatically revoked. Leases can sometimes be renewed — the consumer can ask the secret manager to extend the lease if it still needs access — but this requires active participation and creates a deliberate checkpoint. If the consumer crashes, gets deleted, or goes silent, the lease expires and the credential disappears on its own. You do not need an out-of-band cleanup process.
+
+```
+$ vault read database/creds/app-readonly
+Key                Value
+---                -----
+lease_id           database/creds/app-readonly/2f6a8b91-...
+lease_duration     15m
+lease_renewable    true
+username           v-token-app-readonly-a1b2c3d4e5
+password           A1a-XyZ9pQ2wLm7
+```
 
 Revocation is what makes dynamic secrets credible. The secret manager must be able to actually remove or disable the credential it created, not just mark it as expired in its own database. For database users this means having a privileged database account that can drop users. For cloud API tokens it means having the authority to call the provider's token revocation endpoint. The secret manager is only as powerful as the permissions it holds in the backing systems it brokers.
 

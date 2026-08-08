@@ -129,6 +129,18 @@ When you log in, the server sends back a response containing a `Set-Cookie` head
 
 This means cookies are the security boundary for sessions. If an attacker steals your session cookie, they can impersonate you completely. The attributes on the `Set-Cookie` header are therefore security-critical, not optional polish.
 
+```mermaid
+sequenceDiagram
+    participant Browser
+    participant Server
+    Browser->>Server: POST /login, credentials
+    Server-->>Browser: 200 OK, Set-Cookie sid=abc123
+    Note over Browser: Stores cookie for this origin
+    Browser->>Server: GET /dashboard, Cookie sid=abc123
+    Server-->>Browser: 200 OK, session abc123 recognized
+```
+*The cookie is the only thing that turns two otherwise-independent requests into one continuous session.*
+
 **Secure** — the cookie will only be sent over HTTPS connections. Without this attribute, the browser will send the cookie over plain HTTP, where it can be intercepted by any observer on the network.
 
 **HttpOnly** — the cookie is not accessible to JavaScript. `document.cookie` will not return it. This is the primary defense against XSS-based session theft: even if an attacker injects a script into your page, they cannot read a `HttpOnly` cookie. If your session cookie is not `HttpOnly`, a single XSS vulnerability anywhere on your site can compromise every user's session.
@@ -139,6 +151,12 @@ This means cookies are the security boundary for sessions. If an attacker steals
 - `SameSite=None` — the cookie is sent in all cross-site contexts. Must be paired with `Secure`. Required for third-party contexts like embedded widgets, OAuth flows across domains, and cross-site API calls made with credentials.
 
 **Domain** and **Path** scope the cookie. A cookie set with `Domain=.example.com` is sent to all subdomains. A cookie with `Path=/api` is only sent to URLs under `/api`. Scoping cookies tightly reduces the surface area of exposure.
+
+A production session cookie typically sets every one of these attributes at once:
+
+```http
+Set-Cookie: sid=8f3e9c2a1b; Secure; HttpOnly; SameSite=Lax; Max-Age=604800; Path=/
+```
 
 **Expires** and **Max-Age** control cookie lifetime. `Expires` sets an absolute expiration date. `Max-Age` sets a number of seconds from now. A cookie with neither attribute is a *session cookie* — it exists only in memory and disappears when the browser is closed. Persistent cookies survive browser restarts. If your "remember me" checkbox sets a persistent cookie and your "do not remember me" path does not, you have a session-management bug.
 

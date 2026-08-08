@@ -63,7 +63,35 @@ Note the order: Promise created first, action second, await third. If you await 
 
 ### HAR files and `routeFromHAR`
 
-An HTTP Archive (HAR) is a JSON file that captures the full request/response pairs from a browser session. Playwright can both *record* a HAR and *replay* it:
+An HTTP Archive (HAR) is a JSON file that captures the full request/response pairs from a browser session. A single entry in the file looks like this:
+
+```json
+{
+  "log": {
+    "version": "1.2",
+    "entries": [
+      {
+        "startedDateTime": "2026-08-07T14:02:11.123Z",
+        "request": {
+          "method": "GET",
+          "url": "https://api.myapp.com/products",
+          "headers": [{ "name": "Accept", "value": "application/json" }]
+        },
+        "response": {
+          "status": 200,
+          "content": {
+            "mimeType": "application/json",
+            "text": "{\"items\":[{\"id\":1,\"name\":\"Widget\"}]}"
+          }
+        },
+        "time": 143
+      }
+    ]
+  }
+}
+```
+
+Playwright can both *record* a HAR and *replay* it:
 
 **Recording:**
 ```ts

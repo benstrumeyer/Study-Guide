@@ -76,6 +76,16 @@ This distinction has real architectural consequences.
 
 Commands create coupling in the direction of the command. When the checkout service sends a `SendConfirmationEmail` command to the notification service, the checkout service has to know that the notification service exists. It has to know the command format. If the notification service is replaced or renamed, the checkout service must be updated. The checkout service now has a runtime dependency on the notification service even though the communication is async.
 
+A command and an event carrying the same fact look different on the wire, and the difference is the point:
+
+```json
+// Command — directed, one intended handler, imperative
+{ "command": "ChargePayment", "orderId": "ord_501", "amountCents": 4250 }
+
+// Event — broadcast fact, zero-to-many reactors
+{ "event": "PaymentCharged", "orderId": "ord_501", "amountCents": 4250, "occurredAt": "2026-08-07T14:32:04Z" }
+```
+
 Events invert this. When the checkout service publishes an `OrderPlaced` event, it knows nothing about who will react. The notification service subscribes and sends the email. The analytics service subscribes and records the event. The inventory service subscribes and starts fulfillment. If the loyalty service is added six months later, it subscribes to `OrderPlaced` and starts crediting points — without changing a single line in the checkout service. The checkout service is the most important service in this flow and it is the least coupled of all of them.
 
 This is the pub/sub decoupling that makes event-driven architectures powerful. The publishing service is the source of truth for what happened. Consuming services are free to react in any way they choose, completely independently.
@@ -107,6 +117,23 @@ Communication style is not binary. There is a spectrum between pure synchronous 
 **Pure synchronous**: the caller blocks until the callee responds. Used for interactions where the caller needs the answer to proceed. Payment authorization. Fetching user profile for page render.
 
 **Sync with async fire-and-forget**: the caller makes a synchronous call for the critical part and fires an async message for the non-critical parts. Checkout synchronously calls payment, and after payment succeeds, asynchronously publishes `OrderPlaced` for everything downstream. The caller does not wait for downstream reactions.
+
+```mermaid
+sequenceDiagram
+    participant UI as Client
+    participant Checkout as CheckoutService
+    participant Payment as PaymentService
+    participant Bus as EventBus
+    participant Loyalty as LoyaltyService
+    UI->>Checkout: Place order
+    Checkout->>Payment: Authorize charge
+    Payment-->>Checkout: Charge approved
+    Checkout-->>UI: Order placed
+    Checkout->>Bus: Publish OrderPlaced
+    Bus->>Loyalty: OrderPlaced
+    Note over Loyalty: Credits points later, checkout does not wait
+```
+*The critical leg is synchronous and blocking; the loyalty side effect is fired and forgotten — this is the fix for the opening scenario's outage.*
 
 **Async with synchronous read-back**: the caller publishes a message and then polls or listens for a response. Used when the work is genuinely async (takes seconds or minutes) but the caller eventually needs the result. Background job processing, document export, video transcoding.
 

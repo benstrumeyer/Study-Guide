@@ -110,6 +110,18 @@ That projected_radius formula is the key insight: you sum up how much each local
 
 As you test each axis, track the axis where the overlap is smallest (but still positive). When all axes pass the overlap test, that minimum-overlap axis becomes the **collision normal** and the overlap amount becomes the **penetration depth**.
 
+```mermaid
+flowchart TD
+    A["Gather candidate axes<br/>(face normals, edge cross products)"] --> B["Pick next untested axis n"]
+    B --> C["Project A and B onto n"]
+    C --> D{"Projections overlap?"}
+    D -->|No| E["Not colliding<br/>(n is a separating axis)"]
+    D -->|Yes| F{"More axes to test?"}
+    F -->|Yes| B
+    F -->|No| G["Colliding — axis with<br/>smallest overlap is the MTV"]
+```
+*SAT tests each candidate axis in turn and exits the moment it finds a gap.*
+
 One subtlety: the normal must point from shape A toward shape B. After finding the minimum axis, check:
 ```
 if dot(center_B - center_A, normal) < 0:

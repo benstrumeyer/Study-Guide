@@ -210,6 +210,18 @@ Answer these diagnostic questions:
 - Is your corpus smaller than ~2M tokens and does it change rarely? → Consider long-context routing for hard queries.
 - None of the above? → Naive RAG with hybrid retrieval and a reranker is likely sufficient.
 
+```mermaid
+flowchart TD
+    Q["Incoming query"] --> A{"Requires synthesis across<br/>docs with no shared keywords?"}
+    A -->|Yes| B["Route to GraphRAG"]
+    A -->|No| C{"Requires multi-step reasoning<br/>(find X, then use X to find Y)?"}
+    C -->|Yes| D["Route to agentic RAG"]
+    C -->|No| E{"Corpus is small and static,<br/>and query needs cross-document detail?"}
+    E -->|Yes| F["Route to long-context"]
+    E -->|No| G["Route to naive hybrid RAG plus reranker"]
+```
+*The escalation-path decision from Step 7: default to naive RAG, and only add architectural complexity where a diagnosed query pattern demands it.*
+
 **8. Write the ADR**
 For each major decision, record: the decision, the alternatives considered, the key tradeoff, and the trigger for revisiting. See the artifact section below.
 

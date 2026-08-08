@@ -216,6 +216,26 @@ Order matters. The **bottom decorator is applied first** (closest to the functio
 
 Think of it as wrapping an onion: the last wrapper you put on is the outermost layer encountered first when you peel (call) it.
 
+```mermaid
+sequenceDiagram
+    participant Caller
+    participant timeit as timeit wrapper
+    participant retry as retry wrapper
+    participant fn as fetch_page
+
+    Caller->>timeit: call fetch_page(url)
+    timeit->>timeit: start timer
+    timeit->>retry: call wrapper(url)
+    loop up to N attempts
+        retry->>fn: call fn(url)
+        fn-->>retry: raise or return
+    end
+    retry-->>timeit: return result or raise
+    timeit->>timeit: stop timer, print elapsed
+    timeit-->>Caller: return result
+```
+*Execution flows top to bottom through stacked decorators: the outermost `@timeit` wraps every retry attempt, not just one.*
+
 ### functools.lru_cache and functools.partial
 
 The standard library ships two heavily-used decorator-adjacent tools:
@@ -725,6 +745,26 @@ def history_decorator(fn):
 - **`__wrapped__`**: `functools.wraps` also sets `__wrapped__` on the wrapper pointing to the original function. Tools like `inspect.unwrap()` use this to peel back decorator layers programmatically — useful for testing the unwrapped function directly.
 
 - **Class-based decorators**: You can implement a decorator as a class with `__call__`. This is useful when the decorator needs to maintain more complex state between calls than a closure can cleanly express. Compare the closure approach with `__call__` and notice the tradeoffs.
+
+  ```python
+  class CountCalls:
+      """Class-based decorator: __call__ makes instances callable."""
+      def __init__(self, fn):
+          functools.update_wrapper(self, fn)
+          self.fn = fn
+          self.calls = 0
+
+      def __call__(self, *args, **kwargs):
+          self.calls += 1
+          return self.fn(*args, **kwargs)
+
+  @CountCalls
+  def greet(name):
+      return f"Hello, {name}"
+
+  greet("Alice")
+  greet.calls  # 1 — state lives on the instance, not a closure variable
+  ```
 
 - **`functools.cache`** (Python 3.9+): An unbounded variant of `lru_cache`. Know when unbounded caching is safe (pure functions with a bounded input space) vs. dangerous (large or infinite input domains).
 

@@ -20,6 +20,14 @@ That sounds obvious. It is, in the bathtub. But humans are remarkably bad at kee
 
 Everything in this lesson is the bathtub, restated and extended until the insight is durable.
 
+```mermaid
+flowchart LR
+    Inflow(["Inflow<br/>faucet"]) --> Stock[("Stock<br/>water level")]
+    Stock --> Outflow(["Outflow<br/>drain"])
+```
+
+*The level only moves through the flows on either side of it — there is no third arrow into the tub labeled "willpower."*
+
 ---
 
 ## What's Actually Happening
@@ -37,6 +45,26 @@ Concrete examples across domains:
 - **Users on a platform.** Total registered active users right now. Growing through signups; shrinking through churn and deletion.
 - **Headcount.** The number of people employed by a team today. Grows through hiring; shrinks through attrition, layoffs, and transfers out.
 - **Inventory.** Units of a product sitting in a warehouse. Grows as manufacturing produces; shrinks as orders ship.
+
+A stock's shape, once you strip away the prose, is just a level plus a list of named rates — the kind of thing you'd log to a metrics system:
+
+```json
+{
+  "stock": "open_engineering_tickets",
+  "level": 340,
+  "unit": "tickets",
+  "inflows": [
+    { "source": "stakeholder_requests", "rate": 55, "unit": "tickets/week" },
+    { "source": "bug_reports", "rate": 10, "unit": "tickets/week" }
+  ],
+  "outflows": [
+    { "source": "resolved_closed", "rate": 40, "unit": "tickets/week" },
+    { "source": "expired_wont_fix", "rate": 5, "unit": "tickets/week" }
+  ]
+}
+```
+
+Notice the units discipline the object enforces for you: `level` has no time denominator, every `rate` does.
 
 Notice what all of these have in common. They are **nouns**. They are things. They can be measured at a point in time. They have **units** — dollars, tickets, people, units of product — not "dollars per month" or "tickets per day." The per-time phrasing is the tell that you have shifted from stock to flow.
 

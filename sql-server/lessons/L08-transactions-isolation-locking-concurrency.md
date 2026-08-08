@@ -118,6 +118,22 @@ WHERE blocking.blocking_session_id <> 0;
 
 **Deadlock** is blocking with a cycle. Session A holds a lock on resource R1 and wants R2. Session B holds R2 and wants R1. Neither can proceed. SQL Server's deadlock monitor detects cycles (typically within a few seconds), picks one session as the **deadlock victim** based on the transaction's cost (cheapest to rollback by default, tunable with `SET DEADLOCK_PRIORITY`), rolls back the victim, and raises error 1205 to the victim's session. The surviving session proceeds.
 
+```mermaid
+sequenceDiagram
+    participant A as Session A
+    participant B as Session B
+
+    A->>A: BEGIN TRAN, lock row 1
+    B->>B: BEGIN TRAN, lock row 2
+    A->>B: request lock on row 2 (blocks)
+    B->>A: request lock on row 1 (blocks)
+    Note over A,B: Deadlock monitor detects the cycle
+    B-->>A: Session B chosen as victim, error 1205
+    A->>A: COMMIT TRAN
+```
+
+*Two sessions, each holding what the other wants — the deadlock monitor breaks the cycle by killing one.*
+
 ### Reading a Deadlock Graph
 
 SQL Server records deadlock information in the system health extended event session (always running by default). The deadlock graph is an XML document. In SQL Server Management Studio, opening it shows an interactive diagram with:

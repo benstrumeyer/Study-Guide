@@ -48,6 +48,30 @@ The health signal that feeds discovery is a **health check** — a lightweight e
 
 This connects health checks to two distinct concepts: **liveness** (is the process alive at all?) and **readiness** (is this instance ready to serve traffic?). A service can be alive — the process is running — but not ready — perhaps it's still loading a large cache or waiting for a database connection to establish. Discovery should only route traffic to instances that are both alive and ready.
 
+```mermaid
+sequenceDiagram
+    participant B as InventoryService instance
+    participant Reg as Service Registry
+    participant A as OrderService
+    B->>Reg: Register, name=inventory-service
+    loop Every 10s
+        Reg->>B: Health check GET /health/ready
+        B-->>Reg: 200 OK
+    end
+    A->>Reg: Lookup healthy instance of inventory-service
+    Reg-->>A: 10.0.4.12:8080
+    A->>B: GET /stock/SKU-991
+```
+*Registration, health polling, and lookup — the mechanics behind "call the service by its logical name."*
+
+A readiness response is small and specific — it says whether the instance is fit for traffic, not whether the process is merely running:
+
+```json
+GET /health/ready
+200 OK
+{ "status": "ready", "dependencies": { "database": "ok", "cache": "ok" } }
+```
+
 ### Client-side vs server-side load balancing
 
 Once the registry can return multiple healthy instances for a service, someone has to decide which one a given request goes to. That decision is load balancing, and it happens in one of two places.

@@ -92,6 +92,13 @@ This vocabulary was established in academic and community writing about object-o
 
 This is not the framework being wrong. It is the natural compression that happens when a library has to pick one word for a family of related tools. The vocabulary in this lesson — dummy, stub, fake, spy, mock — is for *thinking*. You use it to reason about what a test needs and what you are asserting. Then you look at what your specific framework offers and pick the construct that matches the role. Verify your stack's terms against its current documentation; do not assume that because Mockito's `@Mock` annotation and Jest's `jest.mock()` share a word they have the same semantics.
 
+```javascript
+// Jest's jest.fn() plays double duty — the same object can be a stub and a spy.
+const sendEmail = jest.fn().mockResolvedValue({ ok: true }); // stub: a canned return
+await notifyUser(sendEmail, "a@example.com");
+expect(sendEmail).toHaveBeenCalledWith("a@example.com", "Welcome"); // now read as a spy
+```
+
 ### Choosing the lightest double
 
 The spectrum runs from lightest to heaviest: dummy, stub, fake, spy, mock. Heaviness is a rough measure of how much configuration and assertion machinery you bring into the test. More machinery means more opportunity to over-specify, more maintenance when the code changes, and more test code to read.
@@ -105,6 +112,20 @@ If the test needs the collaborator to accumulate state across several calls and 
 If the test is specifically verifying that a side effect happened — an event was published, a metric was incremented, an audit record was created — a spy or mock is the honest choice, because the interaction is the contract.
 
 If a parameter exists purely to satisfy a method signature and the code under test never touches it, a dummy is the honest choice.
+
+```mermaid
+flowchart TD
+  A{"Does the code path under test<br/>actually call this collaborator?"}
+  A -->|No| Dummy["Dummy"]
+  A -->|Yes| B{"Checking a computed<br/>value/state, or an interaction?"}
+  B -->|Value or state| C{"Single fixed return,<br/>or stateful across calls?"}
+  C -->|Single return| Stub["Stub"]
+  C -->|Stateful, multi-call| Fake["Fake"]
+  B -->|Interaction is the contract| D{"Assert after the act,<br/>or enforce during it?"}
+  D -->|After the act| Spy["Spy"]
+  D -->|During, fail-fast| Mock["Mock"]
+```
+*The lightest-double decision procedure from "Choosing the lightest double," walked as a series of questions.*
 
 ---
 

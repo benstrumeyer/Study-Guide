@@ -161,6 +161,14 @@ The pattern in that table is the artifact's real payoff: contract tests absorb e
 
 A quick heuristic for classifying an existing e2e test while you draw your own version of this diagram: ask "does this test still tell me something if I replace every real downstream service with a contract-verified double?" If yes — the assertion is entirely about what got sent and what came back at each hop — it's a contract test wearing an e2e costume; retire it in favor of the pairwise contracts. If no — the assertion depends on state changing somewhere real (a row updates, a balance changes, two requests race each other) — it earns its keep as e2e and should stay.
 
+```mermaid
+flowchart TD
+  A["Existing e2e test"] --> B{"Still tells you something if every real<br/>downstream service is replaced by a<br/>contract-verified double?"}
+  B -->|"Yes — assertion is only about<br/>what was sent and came back"| C["Retire it — a pairwise<br/>contract test covers this"]
+  B -->|"No — assertion depends on<br/>state changing somewhere real"| D["Keep as e2e"]
+```
+*The keep-or-retire test for an existing e2e case, applied per test.*
+
 ## Pitfalls
 
 - **Deleting e2e coverage entirely.** Contract tests verify *interfaces*, not *outcomes*. "Checkout got a 200 from Payments" is a contract fact; "money actually moved and the ledger balanced" is not. Keep a small, curated e2e suite for genuine business-outcome assertions — don't let "we have contract tests now" become an excuse to stop testing the real system ever runs end to end.
@@ -198,9 +206,9 @@ A quick heuristic for classifying an existing e2e test while you draw your own v
 - L08 [The Broker and Can-I-Deploy](./L08-the-broker-and-can-i-deploy.md) — the coordination infrastructure this lesson's pipeline diagrams assume, and what replaces the deploy standoff at the deploy-gate level.
 - L09 [Contracts Beyond Request/Response](./L09-contracts-beyond-request-response.md) — how this topology changes when the boundary is an event, not a synchronous call (the Notifications edge sketched above).
 - L10 [Architecting Contract Testing Across an Organization](./L10-org-wide-contract-governance.md) — what it takes to make "contract tests own the boundary, e2e owns the outcome" the default across every team, not one team's local convention.
-- [testing-strategy](../testing-strategy/_index.md) — the general test-pyramid and test-selection principles this lesson extends with a boundary-scoped layer.
-- [integration-e2e-testing](../integration-e2e-testing/_index.md) — deeper treatment of what e2e/system tests should and shouldn't cover, relevant to the "keep or retire" decision in this lesson's artifact.
-- [cicd-pipelines](../cicd-pipelines/_index.md) — pipeline staging, job dependency graphs, and gating patterns referenced in the workflow section.
-- [testing-in-ci](../testing-in-ci/_index.md) — runtime budgets, flake management, and per-commit vs. scheduled test selection.
-- [microservices](../microservices/_index.md) — the service-boundary and independent-deployability assumptions this whole topology is built on.
-- [release-management](../release-management/_index.md) — how deploy gates like can-i-deploy fit into a broader release process.
+- [testing-strategy](../../testing-strategy/_index.md) — the general test-pyramid and test-selection principles this lesson extends with a boundary-scoped layer.
+- [integration-e2e-testing](../../integration-e2e-testing/_index.md) — deeper treatment of what e2e/system tests should and shouldn't cover, relevant to the "keep or retire" decision in this lesson's artifact.
+- [cicd-pipelines](../../cicd-pipelines/_index.md) — pipeline staging, job dependency graphs, and gating patterns referenced in the workflow section.
+- [testing-in-ci](../../testing-in-ci/_index.md) — runtime budgets, flake management, and per-commit vs. scheduled test selection.
+- [microservices](../../microservices/_index.md) — the service-boundary and independent-deployability assumptions this whole topology is built on.
+- [release-management](../../release-management/_index.md) — how deploy gates like can-i-deploy fit into a broader release process.

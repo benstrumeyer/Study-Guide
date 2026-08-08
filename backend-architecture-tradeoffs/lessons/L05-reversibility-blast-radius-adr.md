@@ -119,6 +119,15 @@ Ask: if we choose this and it is wrong, what does reversal cost? Be specific —
 
 Write down your classification and the reasoning. If two people on the team disagree on the classification, that is itself valuable information — surface the disagreement, do not paper over it.
 
+```mermaid
+flowchart TD
+    A["Estimate reversal cost if this choice is wrong"] --> B{"How expensive is reversal?"}
+    B -->|"Under 2 weeks, scoped to one team"| C["Two-way door"]
+    B -->|"2 to 8 weeks, touches multiple systems or needs a migration"| D["Borderline, lean one-way"]
+    B -->|"Over 8 weeks, coordinated cutover, external parties or customer data"| E["One-way door"]
+```
+*Classifying a decision's door type sets the analysis budget for everything that follows.*
+
 **Step 3: Set your analysis budget.**
 
 Two-way door: time-box analysis to half a day. Make a decision by end of day. Document in one paragraph.

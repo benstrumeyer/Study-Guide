@@ -92,6 +92,17 @@ When a job arrives in the DLQ, the decision of what to do with it follows a pred
 
 The triage loop is worth writing down explicitly as a checklist and keeping somewhere the on-call engineer can find it at 2am. Fatigue and pressure make it easy to skip classification and jump straight to replay, which is exactly how you end up replaying into a bug you haven't fixed yet.
 
+```mermaid
+flowchart TD
+    A["Job lands in DLQ"] --> B{"Root cause?"}
+    B -->|"Bad data / deleted record"| C{"Still relevant?"}
+    C -->|No| D["Drop"]
+    C -->|Yes| E["Repair data, then replay"]
+    B -->|"Downstream outage, now resolved"| F["Replay directly"]
+    B -->|"Bug in worker"| G["Fix bug, deploy, then replay"]
+```
+*The DLQ triage loop — classify before you touch replay.*
+
 ### Replay is only safe because the job is idempotent
 
 This is the thread that connects rung 4 to rung 6. When you replay a dead-letter job, you are re-enqueuing work that already partially ran. The worker might have completed some side effects before it hit the error. If the job is not idempotent — if re-running it re-applies those side effects — you corrupt data. You charge a customer twice. You send a duplicate email. You double-count an inventory decrement.

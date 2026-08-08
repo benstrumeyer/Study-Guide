@@ -70,6 +70,26 @@ Read that failure path twice. The client's TCP considers the connection open the
 
 A common retelling says the server "drops the SYN-ACK." It does not — it drops the client's **final ACK**. The distinction matters in a packet capture: you will see repeated SYN-ACKs *from the server*, which looks like the server is the one being ignored.
 
+```mermaid
+sequenceDiagram
+    participant C as Client
+    participant K as Server kernel
+    participant A as App accept loop
+
+    C->>K: SYN
+    K->>C: SYN-ACK
+    Note over K: half-open, queued in SYN queue
+    C->>K: ACK
+    Note over K: accept queue is already full
+    K-->>C: that ACK is silently dropped
+    Note over C: client already believes it is ESTABLISHED
+    C->>K: HTTP request sent into the void
+    K->>C: retransmitted SYN-ACK
+    Note over C: client stalls, then times out
+    Note over A: accept() was never called for this connection,<br/>so the app logs nothing
+```
+*Refused is loud, overloaded is silent — the client never learns the accept queue was full.*
+
 ### somaxconn versus the backlog argument
 
 The effective accept queue is `min(backlog, net.core.somaxconn)`. The smaller wins, silently.

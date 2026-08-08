@@ -46,6 +46,20 @@ Attributes are where domain context lives. The auto-instrumentation layer will p
 
 Recording exceptions on manual spans is equally important. When you catch an exception inside a span, recording it (the OTel API has a `recordException` method) attaches the exception type, message, and stack trace to the span as a structured event. Setting the span's status to error means the trace waterfall will highlight this span as the failure point. Without those two calls, an exception might be silently swallowed from the trace's perspective — the span completes with no indication anything went wrong, even if your logs are full of stack traces.
 
+```python
+with tracer.start_as_current_span("payment.authorize") as span:
+    span.set_attribute("payment.provider", "stripe")
+    span.set_attribute("order.amount_cents", amount_cents)
+    try:
+        result = charge(order)
+        span.set_attribute("payment.outcome", result.outcome)
+    except GatewayTimeout as e:
+        span.record_exception(e)
+        span.set_status(Status(StatusCode.ERROR, "gateway timeout"))
+        raise
+```
+*A manual span pairs business-meaningful attributes with explicit exception recording — the two calls auto-instrumentation cannot make for you.*
+
 ### The spectrum, not the binary
 
 It helps to resist the framing of "auto vs manual" as a choice you make once. It is a spectrum you navigate per service and per code path.

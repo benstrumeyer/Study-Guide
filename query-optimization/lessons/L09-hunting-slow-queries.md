@@ -40,6 +40,14 @@ This view does not care about thresholds. A query that runs in two milliseconds 
 
 The fundamental query you run against this view is simple: sort by `total_time` descending (or the equivalent column name in your engine), and look at the top ten rows. Those are the queries your database has spent the most time on. Everything else is noise by comparison.
 
+```sql
+SELECT query, calls, total_exec_time, mean_exec_time
+FROM pg_stat_statements
+ORDER BY total_exec_time DESC
+LIMIT 15;
+```
+Sorting by total time, not mean time, is what surfaces the query actually draining the most database capacity.
+
 ### Normalizing parameterized queries: why it matters
 
 There is a critical subtlety here. Your application does not send a handful of unique query texts to the database — it sends thousands of parameterized variants of the same handful of shapes. The user-lookup query is logically one shape: `SELECT ... FROM users WHERE id = ?`. But if your application constructs that query without parameterization, it sends a distinct string for every user ID: `WHERE id = 1`, `WHERE id = 2`, `WHERE id = 83921`, and so on. Without normalization, each of those is a separate row in the statistics view.

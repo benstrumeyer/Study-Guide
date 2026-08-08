@@ -75,6 +75,21 @@ The artifact is a **complexity split**: a short analysis separating the two pile
 
 **One cut (accidental):** Replace the factory + abstract-strategy + decorator stack with a single, plainly written `applyDiscounts(cart, customer)` function containing the rules as ordered, named steps. Five discount types don't need a pluggable architecture; they need to be readable. This removes maybe 60% of the code and all of the indirection, with no loss of capability.
 
+```js
+// Before: machinery with no pricing rule of its own
+const strategy = discountStrategyFactory.create(cart.type);
+const decorated = new DiscountDecorator(strategy, cache);
+eventBus.emit('discount:apply', decorated.run(cart));
+
+// After: the dozen rules, plainly named, nothing else
+function applyDiscounts(cart, customer) {
+  let total = cart.subtotal;
+  total = applyLoyaltyTier(total, customer.tier);
+  total = applyPromoCode(total, cart.promoCode, cart.categoryExclusions);
+  return Math.max(total, cart.subtotal - MAX_DISCOUNT_CAP);
+}
+```
+
 **One containment (essential):** The dozen rules currently leak into the cart UI, the checkout service, and the order summary (each re-deriving "is this discountable"). Concentrate all pricing logic behind one `pricing` module with a single entry point, so every other part of the system asks `pricing.finalPrice(cart, customer)` and none of them re-implements a rule. The essential complexity stays — it's a dozen rules — but now it lives in exactly one labeled place.
 
 **The result:** the code's difficulty drops to roughly the problem's difficulty, which is the target.

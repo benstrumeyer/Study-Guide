@@ -28,6 +28,16 @@ Engineers routinely say "error" when they mean "exception," or "exception" when 
 
 The chain runs `fault → error → (possibly) failure`, and the entire discipline of error handling is the set of techniques for breaking that chain before it reaches "failure." A fault-tolerant system is explicitly one that absorbs faults and errors without ever producing an observable failure — that's not a tautology, it's the design goal.
 
+```mermaid
+flowchart TD
+    F["Fault<br/>(disk full, race condition)"] --> E["Error<br/>(deviated program state)"]
+    E --> X["Exception<br/>(throw/catch propagation)"]
+    X --> Q{"Contained before<br/>reaching an observer?"}
+    Q -->|"Yes"| C["Absorbed<br/>(fault-tolerant system)"]
+    Q -->|"No"| Fail["Failure<br/>(observable to user/caller/SLO)"]
+```
+*The fault → error → (possibly) failure chain — error handling is the discipline of breaking it before "Failure."*
+
 The chain isn't limited to environmental faults like a full disk. A malicious input is a fault too: an attacker's SQL injection payload (fault) causes the database driver to execute an unintended statement (error), which exposes another customer's data (failure) if nothing caught it in between. This is exactly why error-handling discipline and security engineering share so much vocabulary and machinery — a validation boundary that turns an unexpected input into a well-formed 400 is doing double duty as both an error-handling boundary and an attack-surface boundary. See the `owasp-top-10` and `threat-modeling` corpus guides for the security-first framing of the same chain.
 
 **Why the exception/error distinction matters in practice:** if you've mostly worked in Java, C#, Python, or JavaScript, "error" and "exception" have probably fused into one concept in your head. That fusion breaks the instant you touch Go (`if err != nil`), Rust (`Result<T, E>`), or C (`errno` + return codes), where errors are ordinary values with no automatic propagation — nothing unwinds the stack for you, and forgetting to check `err` doesn't crash anything, it just silently continues with a zero value. Conversely, some codebases misuse *exceptions* for ordinary control flow (throwing to break out of nested loops, or to signal "not found" in a lookup) — that's a case where the mechanism is an exception but the thing it's carrying isn't really an "error" at all. Keep the vocabulary separate: **exception is a delivery mechanism, error is the payload.** You classify the payload, not the delivery truck.
@@ -51,6 +61,23 @@ Also distinguish **scope of fatal**: fatal to *this one request* (return a 500, 
 ### How different languages try to enforce this — and where enforcement breaks down
 
 Java's checked exceptions were a genuine attempt to make "expected" a *compiler-verified* property: if a method signature declares `throws IOException`, the caller is forced to acknowledge it. In practice this attempt mostly failed as a taxonomy tool, because developers routinely wrap checked exceptions in `RuntimeException` just to get the compiler to stop complaining, which quietly moves a genuinely expected condition into the "unexpected" bucket at the type level — the exact classification error this lesson is trying to prevent, now baked into the type system. Go went the opposite direction: every fallible call returns `(T, error)` as an ordinary value, so there's no automatic propagation and no compiler enforcement at all — the discipline of checking `err != nil` on every call is entirely a team-culture problem, not a language guarantee (`golint`/`errcheck` exist precisely because the language won't stop you from ignoring it). Rust's `Result<T, E>` sits in between: `#[must_use]` means the compiler warns on an unhandled `Result`, giving you Go's value semantics with closer to Java's checked-exception enforcement. Python and JavaScript exceptions are unchecked by default — nothing in the signature tells you a function can throw, so "is this expected?" is a documentation and convention question, not something any tool can verify for you. **The takeaway:** no language mechanism reliably tells you which quadrant an error is in. The classification in this lesson is a design activity you do explicitly, not something you can outsource to the type checker, regardless of which language you're in.
+
+```go
+// Go: errors are ordinary values, not exceptions — nothing forces the check.
+data, err := db.Query(ctx, "SELECT * FROM orders WHERE id = $1", id)
+if err != nil {
+    return nil, fmt.Errorf("query orders: %w", err) // %w preserves the chain
+}
+```
+
+```rust
+// Rust: Result<T, E> is #[must_use] — ignoring it is a compiler warning,
+// not silence, and `?` propagates an Err without an exception mechanism.
+fn charge_card(token: &str, amount: u64) -> Result<Receipt, PaymentError> {
+    let resp = gateway::charge(token, amount)?;
+    Ok(resp.into())
+}
+```
 
 ### The 2×2 grid
 

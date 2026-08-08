@@ -26,6 +26,18 @@ The alternative is not harder. It is more disciplined. You make one change, meas
 
 Every optimization engagement, whether it takes ten minutes or three weeks, should travel the same five-station circuit.
 
+```mermaid
+stateDiagram-v2
+    [*] --> Baseline
+    Baseline --> Hypothesis: plan and stats read
+    Hypothesis --> OneChange: single testable prediction
+    OneChange --> Remeasure: same protocol as baseline
+    Remeasure --> Decision
+    Decision --> Baseline: revert, evidence was ambiguous
+    Decision --> [*]: keep, improvement confirmed
+```
+*The loop only advances on evidence — a reverted change sends you back to the baseline, not forward.*
+
 **Station 1: Measure the baseline.**
 A baseline is a recorded, reproducible measurement of the query's current behavior before you touch anything. "Reproducible" is the operative word. A single cold-cache timing is nearly worthless because the first execution reads from disk while the second runs from the buffer pool — the numbers can differ by an order of magnitude on the same hardware. Run the query several times on a representative dataset, discard the obvious cold-cache outlier, and record a stable range. Note the median and the worst case. Write it down — not in your head, in a document or comment. The number you cannot recall a week later might as well not exist.
 

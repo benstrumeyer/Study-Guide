@@ -9,6 +9,15 @@
 - **Blast radius first** — Before acting, enumerate what breaks if this is wrong: which services, data, users, and downstream systems are affected. If you can't answer, stop and map it.
 - **Two-way vs one-way doors** — Move fast on reversible decisions (feature flags, config changes, additive migrations); apply deliberate review to irreversible ones (drops, deletes, public API breaks, billing changes).
 - **Calibrated friction** — Let caution scale with `blast_radius × irreversibility`. A one-line rename in a dev branch warrants no ceremony; a schema drop in prod warrants a runbook, a reviewer, and a rollback plan.
+
+```mermaid
+flowchart TD
+    A{"Is this reversible?"} -- yes --> B["Move fast<br/>(flag, config, additive migration)"]
+    A -- no --> C{"High blast radius?"}
+    C -- yes --> D["Runbook + reviewer + rollback plan"]
+    C -- no --> E["Light review, but still deliberate"]
+```
+*Caution scales with blast radius times irreversibility, not with how simple the change looks.*
 - **Reversibility beats blast radius** — When two paths achieve the same goal, always take the undoable one, even if it costs an extra step (e.g., soft-delete before hard-delete, rename before drop).
 - **Secure the way back before you take the risk** — Snapshot, backup, or branch first. Never begin a destructive operation without a tested rollback path (`pg_dump`, `git tag`, feature-flag off-switch confirmed working).
 

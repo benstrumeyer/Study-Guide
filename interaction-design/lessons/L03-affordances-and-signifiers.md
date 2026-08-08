@@ -66,6 +66,23 @@ Designers have a set of visual tools — a vocabulary of signifiers — that hav
 
 **Touch target size and spacing.** On mobile, a large, well-spaced tap zone signals that something is meant to be tapped. Elements that are tiny, spaced closely together, or that look like text but are actually tappable, have no spatial signifier. The user has to take a guess.
 
+```css
+/* Correctly signified: decorative card carries no interactive cues */
+.card--static {
+  box-shadow: none;
+  cursor: default;
+}
+
+/* Correctly signified: real link, real affordance */
+.link {
+  color: #1D4ED8;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.link:hover { color: #1E40AF; }
+```
+*Removing elevation and cursor from the static card, and keeping them only on the real link, closes the false-affordance gap.*
+
 ### Convention as the strongest signifier
 
 There is one signifier more powerful than any of the above: **doing it the way everyone else does it**.

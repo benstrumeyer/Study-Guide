@@ -43,13 +43,48 @@ A representative setup (close to what Linear's own product team runs) maps names
 - **Completed**: *Done*
 - **Canceled**: *Canceled*, *Won't Fix*, *Could Not Reproduce*
 
-Notice that several named statuses can share one category — which is exactly why (from L02) automations and the API reason about the *category*, not the name. You also set a **default status**: the state newly created issues land in. By default it's the first Backlog status, but if Triage is enabled, integration-created and cross-team issues default to Triage instead. The discipline is to write down, for each status, what has to be true for an issue to *enter* it and what has to be true to *leave* it — that's what stops issues from rotting in "In Review" for two weeks.
+Notice that several named statuses can share one category — which is exactly why (from L02) automations and the API reason about the *category*, not the name.
+
+```json
+{
+  "team": "ENG",
+  "defaultStateId": "state-icebox",
+  "states": [
+    { "name": "Icebox",      "type": "backlog" },
+    { "name": "Backlog",     "type": "backlog" },
+    { "name": "Todo",        "type": "unstarted" },
+    { "name": "In Progress", "type": "started" },
+    { "name": "In Review",   "type": "started" },
+    { "name": "Done",        "type": "completed" },
+    { "name": "Won't Fix",   "type": "canceled" }
+  ]
+}
+```
+
+*Six status names, five categories — the category is what an automation or view filters on.*
+
+You also set a **default status**: the state newly created issues land in. By default it's the first Backlog status, but if Triage is enabled, integration-created and cross-team issues default to Triage instead. The discipline is to write down, for each status, what has to be true for an issue to *enter* it and what has to be true to *leave* it — that's what stops issues from rotting in "In Review" for two weeks.
 
 ### Triage: the review inbox
 
 **Triage** is an optional but extremely high-value per-team feature: a dedicated **review inbox** where issues wait to be vetted before entering the real backlog. Turn it on in Team Settings and it appears under the team name in the sidebar (navigate with `G` then `T`). Issues land in Triage in three situations: when they're created by an **integration** (a bug from Sentry, a message from Slack), when they're created by a **member of another team** filing into yours, or when someone **creates them directly in the triage view**.
 
 The purpose is to give you a deliberate moment — before work hits your backlog — to review, label, prioritize, deduplicate, and route each incoming issue. From the queue you can: **accept** it into the backlog (optionally you can require a priority be set before it's allowed to leave Triage); **decline** it (moves it to a Canceled-type status, with an optional comment explaining why); mark it a **duplicate** (`MM`, merging it into the canonical issue); or **snooze** it to hide it and resurface later at a time you choose or when there's new activity. This is the mechanism that keeps a backlog trustworthy — everything in it was looked at by a human on purpose.
+
+```mermaid
+flowchart TD
+    A["Issue lands in Triage"] --> B{"Duplicate of an<br/>existing issue?"}
+    B -->|"Yes"| C["Mark Duplicate (MM)<br/>merge into canonical issue"]
+    B -->|"No, but not ready to decide"| D["Snooze until<br/>a chosen time/activity"]
+    B -->|"No, and not worth doing"| E["Decline<br/>with a comment"]
+    B -->|"No, and worth doing"| F{"Team requires priority<br/>before leaving Triage?"}
+    F -->|"Yes"| G["Set priority, then accept"]
+    F -->|"No"| H["Accept as-is"]
+    G --> I["Issue enters Backlog"]
+    H --> I
+```
+
+*The goalie's per-issue decision when clearing the queue — every branch ends in an explicit, recorded choice, not a default.*
 
 ### Triage responsibility: the "goalie"
 

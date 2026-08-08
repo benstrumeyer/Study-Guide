@@ -42,6 +42,11 @@ What does that mean for you? It means you can make a physically plausible lit 3D
 
 You faked this in L02 and L03 with polling, event queues, and simple state comparison. A production input system is considerably richer. It abstracts across keyboard, mouse, multiple gamepads, touch screens, and gesture recognizers. It normalizes controller axis deadzone behavior. It provides input action maps so that "jump" can be rebound from spacebar to the south face button without changing game logic. Unreal's Enhanced Input system and Unity's new Input System package both operate on this principle — actions, not raw keys. Godot's input map is similar. You define named actions in a project-wide table; code asks "is 'jump' pressed" rather than "is the spacebar pressed."
 
+```gdscript
+if Input.is_action_just_pressed("jump"):
+    player.velocity.y = JUMP_FORCE
+```
+
 What you built by hand was the low-level version of this: raw keycode polling, maybe a small action enum. What an engine gives you is the full abstraction layer above that, including dead zones, input buffering configuration, and cross-platform device enumeration.
 
 **4. The Asset Pipeline**

@@ -54,6 +54,17 @@ Merge joins appear frequently in analytical queries where both sides are large, 
 
 In a query plan, each join node is labeled with its strategy. In PostgreSQL you will see `Nested Loop`, `Hash Join`, or `Merge Join`. In MySQL's EXPLAIN output you read strategy hints from the `type` column — `ALL` on the inner side with a nested loop is the danger signal. In SQL Server's graphical plan, each join operator is an icon with a tooltip naming the strategy.
 
+```text
+Nested Loop  (cost=0.43..1245.67 rows=12000 width=48)
+             (actual time=0.052..38.211 rows=11840 loops=1)
+  ->  Index Scan using idx_orders_customer_id on orders
+        (cost=0.43..820.11 rows=12000 width=24)
+  ->  Index Scan using customers_pkey on customers
+        (cost=0.29..0.35 rows=1 width=24)
+        Index Cond: (id = orders.customer_id)
+```
+Each outer row from `orders` triggers one indexed lookup into `customers` — cheap here because the inner side is a single-row index scan, not a scan of the whole table.
+
 When you look at a join node, ask three questions:
 
 1. **What are the estimated row counts on both inputs?** The planner's choice should make sense given those numbers. A nested loop with a large estimated outer and no inner index is a plan bug worth investigating. A hash join with two tiny inputs (a few hundred rows each) is the planner being slightly pessimistic but not catastrophically wrong.
@@ -74,7 +85,22 @@ The fix is always the same: add an index on the join column of the table being p
 
 The N+1 pattern is not a database join strategy. It is what happens when the application decides to run joins itself, in a loop, across the network.
 
-The scenario looks like this. You have a page that shows a list of blog posts. Each post should display its author's name. The ORM code looks like:
+The scenario looks like this. You have a page that shows a list of blog posts. Each post should display its author's name.
+
+```mermaid
+sequenceDiagram
+    participant App
+    participant DB
+    App->>DB: SELECT * FROM posts
+    DB-->>App: 50 rows
+    loop for each post
+        App->>DB: SELECT * FROM users WHERE id = ?
+        DB-->>App: 1 row
+    end
+```
+*One list fetch becomes fifty-one round trips — each individually fast, ruinous in aggregate.*
+
+The ORM code looks like:
 
 ```python
 posts = Post.query.all()          # Query 1: SELECT * FROM posts

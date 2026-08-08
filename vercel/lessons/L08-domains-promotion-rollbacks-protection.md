@@ -64,6 +64,15 @@ Instant Rollback reassigns your production domain to an earlier deployment. Beca
 
 **The "pinned" state:** After an instant rollback, Vercel disables automatic promotion of new production-branch deployments. This is intentional — it prevents a new push from overwriting your carefully chosen rollback target before you have diagnosed and fixed the problem. Your project enters a pinned state. You can see this in the dashboard as a banner indicating auto-assignment is disabled. To restore normal behavior, either click "Undo Rollback" (which promotes the most recent deployment and re-enables auto-assignment) or run `vercel promote <some-deployment>`, which promotes that specific deployment and also re-enables auto-assignment.
 
+```mermaid
+stateDiagram-v2
+    [*] --> AutoAssign
+    AutoAssign --> AutoAssign: merge to main <br/> new deployment auto-promoted
+    AutoAssign --> Pinned: Instant Rollback
+    Pinned --> AutoAssign: Undo Rollback or vercel promote
+```
+*A rollback doesn't just move the pointer — it also pauses auto-assignment until you explicitly resume it.*
+
 ### Deployment Protection: gating access to non-production URLs
 
 By default, every preview URL (`my-app-git-feature-xyz.vercel.app`) is publicly accessible. This is fine for many teams, but production workflows often require restricting who can see a preview — for QA, compliance, or simply to prevent search engines from indexing staging content.

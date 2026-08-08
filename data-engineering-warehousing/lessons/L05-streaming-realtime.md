@@ -189,6 +189,24 @@ aggregated.write_stream(sink='bigquery.panel_completions_5m', mode='upsert')
 
 With a 30-second watermark, events more than 30 seconds late after window close are dropped. For a 5-minute window, this means events emitted at 14:23:07 but not received until after 14:05:30 (the window closes, watermark advances) are counted in the wrong window or dropped. Accept this as the latency/completeness trade-off — 30-second late arrival tolerance is fine for a launch dashboard.
 
+```mermaid
+sequenceDiagram
+    participant P as Survey API
+    participant K as Kafka topic
+    participant F as Stream Processor
+    participant S as Sink
+
+    P->>K: publish completion, event time 14:23:00
+    Note over F: Window [14:20, 14:25) still open
+    F->>F: watermark advances to 14:24:50
+    F->>S: close window, emit [14:20, 14:25) result
+    Note over F: watermark now past 14:25:00
+    P->>K: publish completion, event time 14:23:00, late arrival
+    F->>F: event time is before the watermark, mark as late
+    F-->>S: late event dropped, not added to any window
+```
+*A late event that arrived after its own window's watermark closed the window — the trade-off streaming makes for low latency.*
+
 **Step 5: Monitor the pipeline.**
 
 Key metrics to track:

@@ -52,6 +52,35 @@ The single highest-leverage decision you make in implementation is *which layout
 
 **Absolute positioning** is occasionally correct: overlapping elements, tooltips, modals, sticky headers. It is incorrect for the main flow of a static screen. Engineers who reach for `position: absolute` to place elements because it gives them pixel-perfect control at the design viewport are trading short-term precision for long-term fragility. The layout will not reflow. Content changes will overlap elements. The viewport narrows and elements escape their containers.
 
+```mermaid
+flowchart TD
+  A["What shape is the content?"] --> B{"Overlaps or floats above the flow?<br/>(tooltip, modal, badge)"}
+  B -->|"yes"| C["position: absolute"]
+  B -->|"no"| D{"Two dimensions?<br/>(rows AND columns matter)"}
+  D -->|"yes"| E["CSS Grid"]
+  D -->|"no"| F{"One axis of items?<br/>(row or column)"}
+  F -->|"yes"| G["Flexbox + gap"]
+  F -->|"no"| H["Normal flow<br/>(document-shaped content)"]
+```
+*Which layout primitive a region calls for, walked in the order this section argues for it.*
+
+A card's internal structure applying that reasoning — flex column for the stack, a nested flex row for the footer:
+
+```css
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 24px;
+}
+
+.card__footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+```
+
 ### Mapping Figma auto-layout to CSS
 
 If you completed Rung 3, you read Figma's auto-layout values off components and frames. Here is the direct translation:

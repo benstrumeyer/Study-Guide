@@ -102,6 +102,23 @@ void VM::execute(const uint8_t* code, int length) {
 
 That is the entire core. A real implementation adds bounds checking on the stack, a step budget (to prevent infinite loops in malformed bytecode from freezing the frame), and error reporting. But the conceptual loop never gets more complex.
 
+```mermaid
+flowchart TD
+    A["Start: pc = 0"] --> B{"pc less than length?"}
+    B -->|No| H["Halt: end of program"]
+    B -->|Yes| C["Read opcode at code[pc], advance pc"]
+    C --> D{"Which opcode?"}
+    D -->|PUSH_LITERAL| E["Push constant onto stack"]
+    D -->|GET_HEALTH| F["Pop entity, push its HP"]
+    D -->|APPLY_DAMAGE| G["Pop amount and target, deal damage"]
+    D -->|HALT| H
+    E --> B
+    F --> B
+    G --> B
+```
+
+*The interpreter loop the VM runs every tick — fetch, decode, execute, repeat, until `HALT` or the step budget trips.*
+
 ### Why Sandboxing Matters
 
 When you call native code — say, a `Spell::cast()` virtual function in a subclass — that code runs with the full privileges of the process. A bug can corrupt arbitrary memory. A malicious modder can craft a shared library that phones home. At minimum, untested spell code in a release build can crash the game in ways that are hard to reproduce.

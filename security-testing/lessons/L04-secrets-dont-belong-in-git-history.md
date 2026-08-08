@@ -24,6 +24,17 @@ Production tools (gitleaks, detect-secrets, trufflehog) combine both, plus a thi
 
 **Why history matters, mechanically:** git is content-addressed. A commit doesn't "contain" a diff — it points to a full tree of blobs, and old blobs are retained as long as any ref (branch, tag) or the reflog points to a commit that references them. `git rm secrets.env && git commit` creates a *new* tree without the file, but the *old* tree — and the blob with the secret — is still in `.git/objects`, reachable by anyone who runs `git log --all -p` or checks out the earlier SHA. Worse: anyone who already `git clone`d or `git fetch`ed before your fix has their own full copy of that history, permanently, on their own disk, in their own CI cache, in their own fork. History rewriting (`git filter-repo`, BFG Repo-Cleaner) can scrub your canonical remote, but it cannot reach into every clone that already exists. This is exactly why remediation is **rotate first, scrub history second (as cleanup, not as the fix)**.
 
+```mermaid
+flowchart TD
+    A["Secret detected in git history"] --> B["Confirm live<br/>(trufflehog --only-verified)"]
+    B --> C["Revoke credential at source of truth"]
+    C --> D["Rotate: issue new credential,<br/>update consumers"]
+    D --> E["Audit blast radius<br/>(access logs, exposure window)"]
+    E --> F["Rewrite git history<br/>(filter-repo / BFG)"]
+    F --> G["Postmortem: how did it bypass<br/>pre-commit + CI?"]
+```
+*The incident runbook's real ordering constraint: history only gets rewritten after the credential is already dead — rewriting first and rotating later leaves a live, working secret sitting in every clone.*
+
 **Shift-left placement — where each check lives and what it's worth:**
 
 | Stage | Check | Blocking? | Catches | Bypassable? |

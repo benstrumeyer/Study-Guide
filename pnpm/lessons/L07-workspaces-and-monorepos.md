@@ -98,6 +98,25 @@ The root `package.json` usually does **not** publish to npm. It is often marked 
 
 When you publish a package that declares `"workspace:*"` as a dependency, pnpm rewrites the specifier. It replaces `workspace:*` with the actual current version of that package as recorded in its `package.json`. So if `@myrepo/utils` is at version `1.2.0`, the published tarball for `@myrepo/app` will contain `"@myrepo/utils": "1.2.0"` (or `"^1.2.0"` if you used `workspace:^`). This means the workspace: protocol is purely a local-development convenience — the published artifact is valid for any consumer.
 
+```json
+// packages/app/package.json — in your source tree
+{
+  "dependencies": {
+    "@myrepo/utils": "workspace:*"
+  }
+}
+```
+
+```json
+// dist/package.json inside the tarball — after pnpm publish rewrites it
+{
+  "dependencies": {
+    "@myrepo/utils": "1.2.0"
+  }
+}
+```
+*The live link only exists in your source tree; consumers who install from the registry get an ordinary pinned version.*
+
 ---
 
 ## The workflow (copy this)

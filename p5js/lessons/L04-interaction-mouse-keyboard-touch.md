@@ -29,6 +29,22 @@ When p5 runs in a browser, it registers native browser event listeners (for `mou
 
 This design means you never interact with the DOM event system directly in ordinary p5 sketches. p5 is the adapter layer.
 
+```mermaid
+sequenceDiagram
+    participant Browser
+    participant p5
+    participant Sketch as "Your Sketch"
+
+    Browser->>p5: mousedown event
+    p5->>Sketch: calls mousePressed()
+    Sketch->>Sketch: isDrawing = true
+    Note over p5,Sketch: draw() keeps running ~60x/sec, independent of events
+    p5->>Sketch: calls draw()
+    Sketch->>Sketch: reads isDrawing, mouseX, mouseY
+    Sketch-->>Browser: paints stroke to canvas
+```
+*Discrete events update state once; the continuous draw() loop reads that state every frame.*
+
 ### System Variables (Continuous)
 
 | Variable | What it holds |

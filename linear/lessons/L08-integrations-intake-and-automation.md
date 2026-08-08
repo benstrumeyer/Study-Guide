@@ -35,6 +35,20 @@ Other dev integrations feed the same model: **Sentry** creates issues from error
 
 The other half is **intake**. **Support integrations** — Intercom, Zendesk, Front, Salesforce — let a support agent create or link a Linear issue directly from their support tool, without leaving it. **Customer Requests** go further: they attach the customer's *exact words*, their company/account context, and a record of the original conversation to a Linear issue or project — so product can weigh *how much real demand* sits behind a request, not merely that it exists. This is how you avoid building the loudest request instead of the most-wanted one.
 
+```json
+{
+  "issue": "ENG-733",
+  "customerRequest": {
+    "customer": "Acme Corp",
+    "quote": "We can't export reports over 10k rows without a timeout",
+    "conversationUrl": "https://app.intercom.com/a/inbox/conv/48213",
+    "accountTier": "enterprise"
+  }
+}
+```
+
+*The exact quote and account tier are the demand signal — without them, this is just one more line in a feature-request tally.*
+
 For internal work, **Linear Asks** turns Slack messages, emails, and web forms into routed issues with standardized templates and minimal required fields — a bug report, IT ticket, or feature idea becomes a well-formed, routed issue in one step. Keep required fields minimal so people actually file, while still capturing enough for the team to act.
 
 ### Automation and SLAs
@@ -50,6 +64,25 @@ The artifact to aim for is a **closed loop**, and the insight is that the value 
 3. The triage **goalie** for the week reviews it: takes it, assigns it, or attaches it to the right project.
 4. An engineer builds the fix and merges the PR; the **GitHub integration marks the issue Done**.
 5. That status change signals support to **close the loop** with the original customer.
+
+```mermaid
+sequenceDiagram
+    participant Customer
+    participant Support as Support Tool
+    participant Goalie
+    participant Engineer
+    participant GitHub as GitHub Integration
+
+    Customer->>Support: reports a bug via Intercom
+    Support->>Goalie: files templated issue, routes to eng triage
+    Goalie->>Engineer: accepts into backlog, assigns
+    Engineer->>GitHub: opens branch and PR
+    GitHub->>GitHub: merges PR, marks issue Done
+    GitHub->>Support: Done status signals close-the-loop
+    Support->>Customer: notifies the fix is live
+```
+
+*Only one hop requires human judgment — the goalie's routing decision. Everything before and after it is automated propagation.*
 
 Notice how few human decisions there are: essentially one — the goalie's judgment about where the work goes and how it's prioritized. Everything else is funneling and propagation. That's the target: automate the mechanical handoffs so humans spend their attention only where judgment is actually required.
 

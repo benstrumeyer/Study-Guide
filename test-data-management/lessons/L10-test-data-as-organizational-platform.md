@@ -59,6 +59,22 @@ You do not need to build rung 5 from scratch on day one. You need to be able to 
 
 6. **Make compliance the path of least resistance, and back it with something automatable where you can.** A linter rule that flags raw `INSERT`/fixture literals in test files. A CI check that fails a build if a new seed script doesn't call the shared "safe target" guard from L05. A PR template checklist item. None of these replace human judgment, but they turn "please remember to do X" into "the build tells you when you didn't."
 
+```js
+// eslint-rule-no-raw-pii-literals.js (simplified sketch)
+module.exports = {
+  create(context) {
+    return {
+      ObjectExpression(node) {
+        const keys = node.properties.map((p) => p.key?.name);
+        if (['email', 'ssn', 'org_id'].some((k) => keys.includes(k))) {
+          context.report(node, 'Use @org/test-data-kit factories instead of a raw literal.');
+        }
+      },
+    };
+  },
+};
+```
+
 7. **Roll out in waves, starting with a design partner team.** Pick one team with a real pain point the toolkit solves, work with them directly, fix what's rough, then use their before/after as the case study that sells the next five teams. A platform team that mandates adoption org-wide on day one before anyone has used the thing in anger will ship something nobody wants.
 
 8. **Establish a recurring audit cadence, not a one-time report.** Quarterly or twice-yearly, re-run the audit process from step 2 against a sample of teams (weighted toward teams that haven't been checked recently, and toward anything touching PII). Track findings over time — the value isn't the snapshot, it's the trend line showing drift is caught and closed, not just documented once and forgotten.
@@ -252,8 +268,8 @@ Owner: Reporting team, reviewed by Platform/DevEx. Target: 2026-07-22.
 - L05 [Seeding Known-Good Baselines](./L05-seeding-known-good-baselines.md) — the `assertSafeTarget` guard and upsert/natural-key pattern referenced in the standard.
 - L07 [PII-Safe Synthetic Data](./L07-pii-safe-synthetic-data.md) — the masking mechanics behind the audit's Finding #1 and the ADR's `@org/pii-mask` requirement.
 - L09 [Test Data Across Environments](./L09-test-data-across-environments.md) — the single-contract-across-environments pattern behind the audit's Finding #3.
-- Existing corpus: [design-docs-adrs](../design-docs-adrs/_index.md) — ADR format and rationale this lesson's artifact follows directly.
-- Existing corpus: [quality-assurance](../quality-assurance/_index.md) — where org-wide test-data governance sits inside a broader QA strategy function.
-- Existing corpus: [privacy-compliance-law](../privacy-compliance-law/_index.md) — the compliance stakes behind treating PII findings as P1, not P3.
-- Existing corpus: [testing-in-ci](../testing-in-ci/_index.md) — where the CI enforcement gates (linter rules, PII scan) from the standard actually get wired in.
-- Existing corpus: [testing-strategy](../testing-strategy/_index.md) — the broader org-level test strategy that a test-data platform is one pillar of.
+- Existing corpus: [design-docs-adrs](../../design-docs-adrs/_index.md) — ADR format and rationale this lesson's artifact follows directly.
+- Existing corpus: [quality-assurance](../../quality-assurance/_index.md) — where org-wide test-data governance sits inside a broader QA strategy function.
+- Existing corpus: [privacy-compliance-law](../../privacy-compliance-law/_index.md) — the compliance stakes behind treating PII findings as P1, not P3.
+- Existing corpus: [testing-in-ci](../../testing-in-ci/_index.md) — where the CI enforcement gates (linter rules, PII scan) from the standard actually get wired in.
+- Existing corpus: [testing-strategy](../../testing-strategy/_index.md) — the broader org-level test strategy that a test-data platform is one pillar of.

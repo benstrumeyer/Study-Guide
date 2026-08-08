@@ -32,6 +32,18 @@ The first decision you make when a consumer throws an error is: could this resol
 
 In practice you cannot always know which kind you have when you first catch an error. The practical heuristic: treat every failure as potentially transient for a bounded number of attempts, then treat it as permanent and route it to the DLQ. You are not asserting you know it is poison; you are asserting you will not let uncertainty block the line forever.
 
+```mermaid
+flowchart TD
+    A["Message processing fails"] --> B{"Classified as<br/>transient or permanent?"}
+    B -->|transient| C{"Attempts < max?"}
+    C -->|yes| D["Retry with backoff + jitter"]
+    D --> A
+    C -->|no| E["Route to DLQ"]
+    B -->|permanent| E
+    E --> F["Alert on-call, fix root cause,<br/>then redrive"]
+```
+*The retry-or-quarantine decision every failed message goes through.*
+
 ### Retry with exponential backoff and jitter
 
 Retry is not "try again immediately." Trying again immediately after a failure is usually useless — if a database just refused a connection, it will almost certainly refuse the next one a millisecond later. You need time to pass.
@@ -43,6 +55,14 @@ But backoff alone has a subtle catastrophic failure mode: **the thundering herd*
 **Jitter** breaks the synchronization. Instead of waiting exactly `base * 2^attempt` milliseconds, each consumer waits `random(0, base * 2^attempt)` — a value drawn uniformly from zero to the ceiling. Now the retries spread across the window rather than spiking at the same instant. The dependency recovers into a trickle, not a wave. Jitter is not optional cosmetics; it is the difference between a system that recovers and one that re-kills its dependency every time it comes back up.
 
 A common variant is "full jitter": `sleep = random(0, min(cap, base * 2^attempt))`. Another is "decorrelated jitter" which randomizes differently across attempts. The exact formula matters less than the presence of randomness. Pick one and use it everywhere.
+
+```javascript
+function backoffMs(attempt, base = 1000, cap = 60000) {
+  const ceiling = Math.min(cap, base * 2 ** attempt);
+  return Math.random() * ceiling; // full jitter: uniform between 0 and the ceiling
+}
+```
+*Full jitter in four lines — the randomness is what keeps retries from arriving in lockstep.*
 
 ### Bounded retries and the DLQ trigger
 

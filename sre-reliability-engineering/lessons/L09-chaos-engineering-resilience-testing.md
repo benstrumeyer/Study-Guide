@@ -32,6 +32,21 @@ Before you touch anything, you define **what "the system is fine" looks like as 
 You introduce **one** failure, the smallest one that tests the hypothesis. This is the variable. The common injections, roughly from safest to scariest:
 
 - **Kill an instance / pod.** Terminate one node and confirm traffic reroutes and the orchestrator replaces it. Tests redundancy and health checks. This is the classic starting move (the original "Chaos Monkey" did exactly this).
+
+  A scoped kill against a single labeled pod, the shape a tool like Chaos Mesh expects:
+
+  ```yaml
+  apiVersion: chaos-mesh.org/v1alpha1
+  kind: PodChaos
+  metadata:
+    name: kill-one-cache-pod
+  spec:
+    action: pod-kill
+    mode: one
+    selector:
+      labelSelectors:
+        app: redis-cache
+  ```
 - **Add latency.** Inject 200ms–2s of delay into calls to a dependency. Tests whether your timeouts, retries, and the user experience hold up when something gets *slow* rather than dead — and slow is more common and more insidious than dead.
 - **Drop a dependency.** Block network access to the cache, a downstream service, or a third-party API. This is the direct test of "if X dies, we degrade to Y." The purest test of a fallback path.
 - **Exhaust a resource.** Fill a disk, pin CPU, eat memory, drain a connection pool. Tests saturation behavior — does the service shed load gracefully or fall over and corrupt something?

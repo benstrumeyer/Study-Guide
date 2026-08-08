@@ -47,6 +47,12 @@ Testing Library exposes six query variants for every selector strategy, forming 
 
 **Handle:** Write three assertions against the same component — one proving an element exists (`getBy`), one proving an element is absent (`queryBy` + `not.toBeInTheDocument`), and one matching multiple items (`getAllBy`) with a length check. Demonstrate the error message difference when a `getBy` fails versus `queryBy`.
 
+```js
+screen.getByRole('heading', { name: /welcome/i });          // throws if missing
+screen.queryByRole('alert');                                 // returns null if missing
+await screen.findByRole('status', { name: /saved/i });       // polls, resolves once present
+```
+
 ---
 
 ## Rung 5 — [Intermediate] Simulating Interaction: user-event vs fireEvent
@@ -86,6 +92,12 @@ Every time you write a `getByRole` query you are exercising the accessibility tr
 The closer a mock sits to your own code, the more of that code it skips. Mocking an internal `useFetchUser` hook lets your test pass regardless of whether the hook, the fetch logic, or the error-handling branch is broken. Intercepting at the network layer — with a tool like MSW (Mock Service Worker) — lets the component exercise its real data-fetching code, its real loading and error branches, and its real state management; only the HTTP response is faked. The guiding rule is: mock only what crosses a boundary you do not own. Modules, timers (fake timers with `user-event` require care around tick order), and external SDKs are legitimate targets. Your own fetch hooks, store actions, and data-transform utilities are not.
 
 **Handle:** Convert a test that mocks an internal fetch hook into one that mocks responses at the network boundary instead, covering both a success and an error/empty state. Verify the component renders the real branch for each, and articulate why this catches more regressions than the hook mock did.
+
+```js
+const server = setupServer(
+  http.get('/api/users', () => HttpResponse.json([{ id: 1, name: 'Alice' }]))
+);
+```
 
 ---
 

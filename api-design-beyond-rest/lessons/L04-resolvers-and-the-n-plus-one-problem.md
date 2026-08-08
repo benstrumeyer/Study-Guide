@@ -147,6 +147,25 @@ Total queries: **1** (all users) + **1** (all posts in one batched query) = **2 
 
 The loader's batch function signature is simple: it receives an array of keys and must return a Promise that resolves to an array of values in the **same order** as the keys. That ordering guarantee is how the loader knows which result to hand back to which resolver.
 
+```mermaid
+sequenceDiagram
+    participant R1 as User#1 resolver
+    participant R2 as User#2 resolver
+    participant R50 as User#50 resolver
+    participant Loader as DataLoader
+    participant DB as Database
+    R1->>Loader: load(userId=1)
+    R2->>Loader: load(userId=2)
+    R50->>Loader: load(userId=50)
+    Note over Loader: current tick ends, 50 keys collected
+    Loader->>DB: SELECT posts WHERE user_id IN (1..50)
+    DB-->>Loader: all matching rows, one query
+    Loader-->>R1: posts for user 1
+    Loader-->>R2: posts for user 2
+    Loader-->>R50: posts for user 50
+```
+*Every resolver registers its key immediately and waits; the loader fires exactly one batched query once the tick ends.*
+
 ```js
 // A DataLoader-style batch function for posts
 async function batchLoadPostsByUserId(userIds) {

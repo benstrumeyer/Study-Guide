@@ -84,6 +84,31 @@ public record Rectangle(double width, double height) implements Shape {}
 public record Triangle(double base, double height) implements Shape {}
 ```
 
+```mermaid
+classDiagram
+    class Shape {
+        <<sealed interface>>
+    }
+    class Circle {
+        <<record>>
+        double radius
+    }
+    class Rectangle {
+        <<record>>
+        double width
+        double height
+    }
+    class Triangle {
+        <<record>>
+        double base
+        double height
+    }
+    Shape <|.. Circle
+    Shape <|.. Rectangle
+    Shape <|.. Triangle
+```
+*`permits` closes the hierarchy at compile time — no fourth implementer can exist anywhere in the codebase.*
+
 That is a complete, closed type hierarchy in four lines. In pre-records Java this would have been fifty lines of boilerplate.
 
 ### Switch expressions and exhaustiveness

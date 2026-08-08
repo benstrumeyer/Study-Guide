@@ -10,6 +10,31 @@ That's the question this lesson answers. "Refuse to proceed normally" is not a c
 
 That fallback is not automatic and it is not neutral. Somebody decides it, whether they mean to or not. If nobody decides it on purpose, the default is whatever the code happens to do when an exception unwinds the stack — which is usually the worst possible choice, arrived at by accident. A `try/catch` that swallows an error and returns `true` just fail-opened a permission check. A null check that defaults to `[]` just fail-closed a product listing. Neither of those was a decision. Both of those were incidents waiting to be filed.
 
+```ts
+// BAD — the fallback is an accident of exception handling, not a decision
+try {
+  const score = await fraudService.check(order);
+  return score.allow;
+} catch {
+  return true; // silently fails open; nobody chose this, nobody sees it fire
+}
+
+// GOOD — the fallback is a named, testable, instrumented code path
+try {
+  const score = await fraudService.check(order);
+  return score.allow;
+} catch (err) {
+  return degradedFraudCheck(order, err);
+}
+
+function degradedFraudCheck(order: Order, err: Error): boolean {
+  metrics.increment('checkout.fraud_check.degraded_fallback_total');
+  if (order.totalCents >= 50000) return false; // fail safe above the cap
+  queueForManualReview(order, err); // compensating control, 24h SLA
+  return true; // fail open, capped and compensated, not silent
+}
+```
+
 The fail-safe/fail-open question is a two-axis problem people collapse into one axis out of habit:
 
 1. **Which way do you fail?** Toward denial/restriction (fail safe / fail closed) or toward permission/pass-through (fail open)?

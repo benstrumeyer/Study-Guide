@@ -71,6 +71,14 @@ Here is the mechanism, stated plainly: **when mechanic A modifies some part of t
 
 In *Minecraft*, the fire mechanic modifies the material state of blocks (flammable → burning → absent). The gravity mechanic reads structural support state (supported → unsupported → falls). These two mechanics do not directly reference each other. But fire can burn through the wooden support pillar of a structure, which changes the structural support state of every block above it, which triggers gravity, which causes a collapse. The designer did not write "if fire touches a pillar, collapse the structure." The collapse is emergent — it falls out of the intersection of two independent rules.
 
+```mermaid
+flowchart LR
+    A["Mechanic A: fire<br/>writes block state to burning"] --> S[("Shared substrate:<br/>block state")]
+    B["Mechanic B: gravity<br/>reads support state"] --> S
+    S --> E["Emergent outcome:<br/>burned pillar collapses the structure"]
+```
+*Emergence lives where two independent mechanics read and write the same state — neither rule mentions the other.*
+
 The key insight is that emergence is enabled by **shared substrate**. If fire acted on a completely separate layer of the game world from gravity, they would never interact. It is because they both operate on the same set of blocks with the same physical properties that they can combine.
 
 This is why systemic design demands consistent, queryable world state. Every object in a well-designed systemic game has a coherent model — it has properties that any mechanic can read, and any mechanic can modify — and those modifications persist. A rock that has been hit by fire should be hot. A hot rock should melt ice. Ice that has melted should become water. Water should flow downhill. That chain is only possible if every step leaves a consistent footprint in the world state that the next mechanic can find.
@@ -130,6 +138,22 @@ If fire spreads to wooden doors but not wooden crates, the player's mental model
 The discipline of systemic readability requires that every object in the game world communicates its properties legibly, and that those properties are honored consistently by every mechanic that could interact with them. This sounds obvious and is brutally difficult in practice.
 
 *Tears of the Kingdom*'s design team spent enormous effort on what they called "material consistency." Every material with a certain property had to behave the same way with every mechanic that touched that property, everywhere in the world, with no exceptions. The result is a world the player can read like a text — if something looks wooden, it will burn. If it looks metallic, it will conduct electricity. If it looks buoyant, it will float.
+
+The substrate that makes this work is just queryable state on each object:
+
+```json
+{
+  "id": "iron_block",
+  "properties": {
+    "flammable": false,
+    "conductive": true,
+    "magnetic": true,
+    "buoyant": false,
+    "meltingPoint": 1538
+  }
+}
+```
+*A material's properties as data every mechanic can read — the substrate the fire/gravity example above depends on.*
 
 Inconsistency is usually introduced under deadline pressure: "We just need this specific object to work differently in this specific room for this specific reason." Each exception is a micro-betrayal of the player's mental model, and they accumulate. The systems designer must defend consistency aggressively against these pressures, or the emergent depth collapses into whack-a-mole.
 

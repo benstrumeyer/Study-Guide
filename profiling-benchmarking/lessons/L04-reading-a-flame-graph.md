@@ -74,6 +74,18 @@ Once you understand the grammar, reading a flame graph is a three-step physical 
 
 **Step 3 — note the plateau and ignore the towers.** Write down the function at the plateau. Look at the tall, narrow towers nearby. They are likely deep call chains that are rarely traversed. Note them but do not chase them. Your optimization target is the plateau.
 
+```mermaid
+flowchart TD
+    A["Scan the whole graph for the widest boxes"] --> B["Pick a wide candidate box"]
+    B --> C{"Is any child nearly as wide as the box?"}
+    C -- "Yes" --> D["Follow that child upward"]
+    D --> C
+    C -- "No" --> E["This is the plateau, high self time"]
+    E --> F["Mark it the optimization target"]
+```
+
+*Tracing a wide frame upward until its children stop being wide finds the plateau — the function actually doing the work.*
+
 ### Vocabulary trap: icicle graph vs flame chart vs flame graph
 
 These three things are related but distinct, and conflating them is a source of genuine confusion:

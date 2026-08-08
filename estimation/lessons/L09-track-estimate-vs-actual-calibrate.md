@@ -137,9 +137,31 @@ The minimum viable tracking artifact is a table with five columns:
 
 That's it. Fill it in when the task completes. Takes two minutes. A dozen entries gives you enough to start pattern-finding. A few dozen gives you robust signal.
 
+```typescript
+interface EstimateLogRow {
+  task: string;
+  estimateHours: number;
+  actualHours: number;
+  ratio: number;   // actualHours / estimateHours
+  note: string;    // one line: why the gap
+}
+```
+*The whole tracking system is this one row, repeated — no ticketing integration required to start.*
+
 Periodically — every couple of weeks, or after each sprint or project — do a brief review. Look at the ratios. Do they cluster? In which direction? Are there categories that consistently run high? Is the spread getting narrower over time (suggesting you're improving), or staying wide (suggesting there are genuine unknowns you can't eliminate)?
 
 This is the recalibration cadence. Not surveillance. Not reporting. A periodic check of the sights, followed by an adjustment.
+
+```mermaid
+stateDiagram-v2
+    [*] --> Estimated
+    Estimated --> Actual: task completes
+    Actual --> Logged: record ratio and note
+    Logged --> Reviewed: after 8-12 entries
+    Reviewed --> Corrected: bias or noise identified
+    Corrected --> Estimated: apply correction next task
+```
+*Calibration is a loop, not a one-time fix — each completed task feeds the correction applied to the next.*
 
 ---
 

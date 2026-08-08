@@ -144,6 +144,18 @@ Most services need both: RED on their own request handling, and USE on the resou
 
 This is what the whole ladder built toward. An alert fires. You are on call. Here is the investigation, step by step, and here is why each step works because of the earlier rungs.
 
+```mermaid
+flowchart TD
+    Alert["Fast-burn alert fires:<br/>budget burning 15x normal"] --> Metrics["Scope by http.route in metrics dashboard"]
+    Metrics --> Q1{"Errors concentrated<br/>in one endpoint?"}
+    Q1 -->|Yes| Traces["Filter traces on that route,<br/>status = error"]
+    Q1 -->|No| Broad["Investigate as a fleet-wide issue,<br/>not a single-endpoint one"]
+    Traces --> Wide["Find the wide bar in the waterfall<br/>(the latency owner)"]
+    Wide --> Logs["Copy trace_id, query correlated logs"]
+    Logs --> Hypothesis["Root-cause hypothesis"]
+```
+*Each arrow is a pivot enabled by a lower rung done correctly: propagation kept the trace whole, instrumentation gave the span meaningful attributes, correlation stamped the logs.*
+
 **Step 1 — The alert fires.** Your fast-burn alert triggers. It says: "availability SLI is burning at 15x normal rate, evaluated over the last 5 minutes." You know immediately what this means: roughly 15% of requests are failing, and if this continues, your entire monthly error budget will be gone in about two days. This is a real user impact, worth investigation now.
 
 **Step 2 — Pivot to the metrics dashboard.** Your SLO dashboard shows the error budget burn rate and the raw availability SLI trending down. You look at the error rate broken down by endpoint — you have this because your instrumentation follows semantic conventions and uses `http.route` as a metric attribute. One endpoint is generating the bulk of the errors: `/api/recommendations`. The other endpoints are clean.

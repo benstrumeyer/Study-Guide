@@ -50,6 +50,15 @@ Their **task** might be: open the schedule view, click Tuesday, create four shif
 
 Their **mental model** might include beliefs like: "When I click Save on a shift, my staff can see it immediately." That may or may not be true. If your system actually queues changes in a draft state until the user explicitly publishes, there's a mismatch — the user's model says "Save = visible to staff" and the system's behavior says "Save = local draft." The user will click Save, tell their staff to check their schedules, and everyone will see last week's version. Nobody made a mistake. The interface had a gap between the user's model and the system model.
 
+```json
+// What the user believes "Save" produced
+{ "status": "visible_to_team", "lastSavedAt": "2026-08-07T14:02:00Z" }
+
+// What the system actually stored
+{ "status": "draft", "visible_to_team": false, "publishedAt": null }
+```
+*The same save action, described two ways — the user's mental model versus the system's actual state.*
+
 Now flip it. "Delete" is another example that reliably causes confusion. A user's mental model of delete is shaped by every prior experience: email trash that recovers, file system recycle bins, games that ask "are you sure?", databases that have "soft delete" meaning archive. If your system permanently and immediately destroys data on delete, but the user's mental model says delete means "put it somewhere recoverable," you have a gap. The feature works exactly as engineered. The user still loses data they meant to keep. That is a design problem, not a user problem.
 
 ### Mental models are not right or wrong — they exist on a spectrum of alignment

@@ -301,6 +301,15 @@ export default async function PostPage({ params }: { params: { slug: string } })
 
 > Choose **static** when the content does not change between deployments — marketing pages, blog posts that are edited via CMS and re-deployed, documentation. Choose **ISR** when the content changes on a known schedule or can tolerate a bounded staleness window — a product catalogue updated nightly, a leaderboard that refreshes every few minutes. ISR gives you static-level performance (edge-cached HTML, no per-request server work) while guaranteeing eventual freshness without a full rebuild. Choose **dynamic** when the response must reflect information that is unique to this specific request — the authenticated user's data, personalised recommendations, real-time inventory, or anything that reads `cookies()` or `headers()`. If you are unsure, start with ISR at a short interval (30–60 seconds) and tighten to dynamic only if you prove that staleness causes real user-visible bugs.
 
+```mermaid
+flowchart TD
+    A["Does the route read cookies(), headers(), or searchParams?"] -->|Yes| D["Dynamic (SSR)<br/>force-dynamic"]
+    A -->|No| B{"Can staleness be tolerated for a bounded window?"}
+    B -->|No, must match the source exactly| C["Static (SSG)<br/>no revalidate"]
+    B -->|Yes, a bounded window is fine| E["ISR<br/>revalidate: N seconds"]
+```
+*The three rendering modes are really one decision, asked in order: freshness requirement first, tolerance for staleness second.*
+
 ---
 
 ## Pitfalls

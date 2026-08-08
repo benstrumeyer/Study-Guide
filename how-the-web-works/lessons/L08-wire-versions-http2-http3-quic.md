@@ -54,6 +54,15 @@ In HTTP/1.1, a request looks like human-readable text: `GET /logo.png HTTP/1.1\r
 
 HTTP/2 frames every message as a structured binary chunk with a fixed header that includes, crucially, a **stream identifier** — a number the client and server both track. Every request is assigned a stream ID. Every frame (headers, data chunks, control signals) is tagged with that ID. Frames from different streams are freely interleaved on the wire; the receiver reassembles each stream independently using the IDs.
 
+```text
+HTTP/2 frame header (9 bytes, conceptual)
+  length:     14237        // payload size, 24 bits
+  type:       HEADERS      // or DATA, SETTINGS, RST_STREAM, ...
+  flags:      END_HEADERS
+  stream_id:  7            // ties this frame to one multiplexed request
+  payload:    <frame-type-specific bytes>
+```
+
 This is **multiplexing**: multiple independent request-response exchanges happening simultaneously over one TCP connection, with no obligation for one to finish before another begins. A slow database query on stream 7 does not prevent stream 11's CSS file from arriving. The browser can make all of a page's sub-resource requests at once, over one connection, and each response arrives as soon as the server produces it.
 
 **HPACK header compression** is the companion optimisation. HTTP/1.1 sends full headers — including cookies, which can be hundreds or thousands of bytes — with every single request. Over a dozen requests for a page's assets, you might send the same `Cookie` header twelve times. HTTP/2 introduces a shared compression table (the HPACK format) on each connection: headers seen before are replaced with a short integer reference to the table entry. Subsequent requests for the same origin send almost no header bytes. This meaningfully reduces latency on connections with small congestion windows.
@@ -103,6 +112,20 @@ On the first visit to a server, the client connects over TCP and negotiates HTTP
 Some DNS configurations also include HTTPS resource records that can hint at ALPN values, allowing clients to know about HTTP/3 availability before the first TCP connection, but Alt-Svc remains the primary mechanism in wide deployment.
 
 The practical consequence: in a browser's network panel, you will sometimes see the first request to an origin negotiated as HTTP/2 and subsequent requests as HTTP/3. This is normal; it is the Alt-Svc race playing out. Different requests to the same page might show different versions if the race was close.
+
+```mermaid
+sequenceDiagram
+    participant Client
+    participant Server
+    Client->>Server: TCP plus TLS handshake, ALPN offers h2 and http/1.1
+    Server-->>Client: ALPN selects h2
+    Client->>Server: GET / over h2
+    Server-->>Client: 200 OK, Alt-Svc h3 available for 86400s
+    Note over Client: Opens a QUIC connection in parallel
+    Client->>Server: QUIC handshake, ALPN selects h3
+    Server-->>Client: Subsequent requests served over h3
+```
+*The first connection to a new origin negotiates h2 over TCP; only after the Alt-Svc hint arrives does the client race a QUIC connection to h3.*
 
 ---
 

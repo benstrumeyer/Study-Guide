@@ -54,6 +54,17 @@ When the orchestrator finds a matching key in the cache, it does two things:
 
 This replay fidelity matters for tooling that parses build logs (some CI annotation tools, error reporters, status dashboards). The output should be exactly what a real run produces, which is only true if the build itself is deterministic — a requirement we will come back to.
 
+```mermaid
+flowchart TD
+  A["Task about to run"] --> B["Hash inputs: source files, config, env vars, upstream output hashes"]
+  B --> C{"Matching key in cache?"}
+  C -->|Hit| D["Restore outputs, replay captured logs"]
+  C -->|Miss| E["Run task for real"]
+  E --> F["Store outputs + logs under the new key"]
+```
+
+*The key is computed before anything runs — it decides whether the task executes at all.*
+
 ### Cache Miss: Run, Then Store
 
 On a miss, the task runs normally. When it finishes successfully, the orchestrator hashes the outputs, packages them into an artifact (typically a compressed archive), stores them in the cache under the key, and also stores the captured log. Subsequent runs — on this machine or any machine with access to the remote cache — will find the entry.

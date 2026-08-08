@@ -183,6 +183,13 @@ See `../../docker/_index.md` and `../../kubernetes/_index.md` for the runtime-sp
 
 `sudo` is a setuid-root binary that consults `/etc/sudoers` (edit only with `visudo`, which syntax-checks — a broken sudoers file can lock you out) and authenticates through **PAM**, the pluggable stack in `/etc/pam.d/` that decides *how* auth happens (password, SSH agent, Yubikey, LDAP). Two things worth knowing: `sudo` resets the environment by default (which is why `sudo make install` may not see your `PATH`), and `NOPASSWD: ALL` for a user is equivalent to giving them uid 0 with extra steps.
 
+```
+# /etc/sudoers  —  user/group  host = (runas-user:runas-group)  tags:  command
+ben       ALL=(ALL:ALL) NOPASSWD: /usr/bin/systemctl restart nginx
+%docker   ALL=(ALL:ALL) ALL
+```
+The narrow line grants one command with no password; the group line is the `NOPASSWD: ALL`-equivalent — full root, no prompt, for anyone in `docker`.
+
 ### chmod 777 is a smell
 
 `chmod 777` says "I do not know which identity needs this, so I am granting it to every identity." It is a diagnosis abandoned mid-sentence. It also does not survive scrutiny: on a shared host it means any compromised process — any other container, any web app — can rewrite your files. And it very often does not even *work*, because the thing denying you was gate 3, not gate 1.

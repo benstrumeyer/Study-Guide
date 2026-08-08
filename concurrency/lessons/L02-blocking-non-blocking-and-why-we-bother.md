@@ -68,6 +68,21 @@ The key insight: you do not need multiple CPU cores to achieve this. A single th
 
 For I/O-bound work, the goal is **latency hiding**: collapsing the wall-clock time by overlapping waits, not by adding computation power. The throughput gain comes from better utilization of idle time, not from more cores.
 
+```mermaid
+sequenceDiagram
+    participant App as Application thread
+    participant DB as Database
+    App->>DB: send query A, non-blocking
+    App->>DB: send query B, non-blocking
+    App->>DB: send query C, non-blocking
+    DB-->>App: response B arrives first
+    DB-->>App: response A arrives
+    DB-->>App: response C arrives
+    Note over App: total wait is close to the slowest query, not the sum of all three
+```
+
+*Three non-blocking queries in flight at once collapse total wait time from a sum to a maximum.*
+
 Adding threads to a pure I/O-bound problem does not fundamentally change the equation. If each thread immediately blocks on I/O, you have not solved the problem — you have just paid the cost of multiple threads. The work is still idle. A single event loop often outperforms a thread-per-request design for I/O-heavy workloads, because it avoids thread memory overhead, context-switch cost, and scheduler complexity.
 
 ### Goal 2: Throughput (for CPU-bound work)

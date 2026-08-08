@@ -94,6 +94,23 @@ Two things happen when a parent exits before its child:
 1. The child is **orphaned** and gets **reparented**. Classically to PID 1. Since Linux 3.4 it is reparented to *the nearest still-living ancestor* that set `prctl(PR_SET_CHILD_SUBREAPER, 1)`, and only falls through to PID 1 if there is no such ancestor. On a modern desktop, `systemd --user` sets itself as a subreaper, so an orphan's `ppid` is frequently *not* 1. Do not assert `ppid == 1` in a test.
 2. The reparenting matters because the new parent is the one that will receive `SIGCHLD` and be able to `wait()` for it — i.e. the one responsible for shredding the card.
 
+```mermaid
+stateDiagram-v2
+    [*] --> Running
+    Running --> Sleeping: blocks on I/O, signals still work
+    Sleeping --> Running: event arrives
+    Running --> UninterruptibleSleep: blocks in kernel on disk or NFS
+    UninterruptibleSleep --> Running: I/O completes
+    Running --> Stopped: SIGSTOP or SIGTSTP
+    Stopped --> Running: SIGCONT
+    Running --> Zombie: exit
+    Zombie --> [*]: parent calls wait
+    note right of UninterruptibleSleep
+        SIGKILL cannot reach it here
+    end note
+```
+*Process states over a lifetime — D-state blocks even SIGKILL; only a parent's `wait()` clears a zombie.*
+
 A **zombie** (state `Z`, shown by `ps` as `<defunct>`) is a process that has exited whose exit status has not been collected. Its memory, fds, and locks are all released already. What remains is a process-table slot and a PID. This is why the framing "zombies leak memory" is wrong and the framing "zombies leak PIDs" is right — and PIDs are a finite, and in a container namespace a *small*, resource. Check the ceiling:
 
 ```bash

@@ -113,5 +113,5 @@ The staff move is that **the incident is not the time to add logging.** Instrume
 
 - [debug.md](./debug.md) — the staff-level debugging playbook for this domain
 - [high-level-lesson.md](./high-level-lesson.md) — the concepts overview and 10-part arc these tools serve
-- [Lesson L03 — Web Workers + IndexedDB](./L03-worker-indexeddb.md) and [L04 — Service Worker Shell](./L04-service-worker-shell.md) — the off-main-thread contexts most of these tools exist to make visible
+- [Lesson L03 — Web Workers + IndexedDB](./lessons/L03-worker-indexeddb.md) and [L04 — Service Worker Shell](./lessons/L04-service-worker-shell.md) — the off-main-thread contexts most of these tools exist to make visible
 - Sibling guides: [web-workers](../web-workers/_index.md), [websockets](../websockets/_index.md), [webrtc](../webrtc/_index.md), [web-performance](../web-performance/_index.md)

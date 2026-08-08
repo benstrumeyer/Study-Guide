@@ -116,6 +116,15 @@ The worked example here is instructive. Suppose your postmortem finds that an op
 
 At every rung, the failure class shrinks. At the design rung, it disappears. The question is whether the cost of climbing the ladder is proportionate to the recurrence risk.
 
+```mermaid
+flowchart TD
+    R1["Rung 1: One-off manual remediation<br/>(fixed this occurrence)"] --> R2
+    R2["Rung 2: Process change<br/>(runbook, checklist)"] --> R3
+    R3["Rung 3: Automated guardrail<br/>(lint rule, CI check, gate)"] --> R4
+    R4["Rung 4: Design change<br/>(failure class made unrepresentable)"]
+```
+*Push a fix up the ladder in proportion to recurrence risk — a once-in-years fluke merits Rung 1 or 2; a failure class that recurs three times demands Rung 4.*
+
 ### Push up the ladder in proportion to recurrence risk
 
 This is the core calibration principle, and it is worth saying plainly.

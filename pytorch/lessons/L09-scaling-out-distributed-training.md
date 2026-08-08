@@ -43,6 +43,26 @@ During the backward pass those hooks fire as each gradient becomes ready. DDP co
 
 The bucket strategy is what makes DDP fast: while the backward pass is still computing gradients for layer N, the gradients from layers N+1 and beyond are already being averaged over the network. Compute and communication overlap.
 
+```mermaid
+sequenceDiagram
+    participant R0 as Rank 0
+    participant R1 as Rank 1
+    participant NCCL as NCCL all-reduce
+
+    R0->>R1: broadcast initial weights
+    Note over R0,R1: DDP construction — every rank starts identical
+    R0->>R0: forward + backward on its data shard
+    R1->>R1: forward + backward on its data shard
+    R0->>NCCL: gradient bucket ready
+    R1->>NCCL: gradient bucket ready
+    NCCL-->>R0: averaged gradients
+    NCCL-->>R1: averaged gradients
+    R0->>R0: optimizer.step()
+    R1->>R1: optimizer.step()
+```
+
+*Every rank ends the step with identical averaged gradients, so identical optimizer steps keep the replicas in lock-step with no extra sync.*
+
 After wrapping with DDP, you access your underlying module as `ddp_model.module` (for saving checkpoints, for example).
 
 ### DistributedSampler: non-overlapping data splits

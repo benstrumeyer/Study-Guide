@@ -64,6 +64,15 @@ Every other section of this lesson is about preventing bad things. This section 
 
 A supply-chain incident response runbook has five phases, and the order matters.
 
+```mermaid
+flowchart TD
+    P1["Phase 1: Inventory<br/>(SBOM query)"] --> P2["Phase 2: Blast-radius assessment"]
+    P2 --> P3["Phase 3: Credential rotation"]
+    P3 --> P4["Phase 4: Rebuild from clean"]
+    P4 --> P5["Phase 5: Postmortem"]
+```
+*The five-phase incident-response sequence — rotation happens before or alongside the rebuild, never after.*
+
 **Phase 1: Inventory.** The first question is "which of our releases contain the affected component at the affected version?" With retained SBOMs and working query tooling, this takes minutes. Without them, it takes hours or days of manual archaeology through lockfiles, container image manifests, and build logs — during which you do not know your blast radius, cannot make a good triage decision, and cannot communicate accurately to stakeholders. This is the phase that validates or exposes the SBOM retention decision.
 
 **Phase 2: Blast-radius assessment.** Once you know which releases are affected, you assess what those releases expose. Which environments are they running in? What secrets, credentials, and network access did the compromised component have access to during builds and runtime? This assessment follows the blast-radius model from rung 6: a compromised package that ran during an isolated build with no access to production credentials is a very different situation from a compromised package that ran in a CI pipeline with access to deploy keys and production API tokens. The assessment output is a prioritized list of actions, not a uniform "patch everything."

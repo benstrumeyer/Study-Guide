@@ -39,6 +39,19 @@ The difference matters because they need different responses. Deliberate debt ne
 
 The failure mode of deliberate debt is that it stops being deliberate — the shortcut ships, the context evaporates, and six months later it's indistinguishable from accidental debt: nobody remembers it was intentional or what the plan was. The antidote is a lightweight **debt register**: a short, findable record of what was deferred, the *risk* it carries while unpaid, and the concrete *trigger* that forces repayment (a metric threshold, a second customer, a date). A `// TODO: this breaks if we ever have >1 currency — revisit before international launch` is a minimal register entry inline; a ticket tagged `tech-debt` with the same content is a better one. The point is to keep the loan visible so it can be paid before the interest compounds.
 
+```mermaid
+stateDiagram-v2
+    [*] --> Deliberate: shortcut taken consciously
+    [*] --> Accidental: entropy accrues unnoticed
+    Deliberate --> Recorded: register entry written<br/>with risk and trigger
+    Recorded --> Repaid: trigger fires, debt paid down
+    Recorded --> Compounding: trigger missed, context lost
+    Accidental --> Compounding: discovered late, no register entry
+    Compounding --> Repaid: characterization tests<br/>plus incremental refactor
+    Repaid --> [*]
+```
+*Deliberate debt stays a loan only while it's recorded; both kinds converge on the same repayment path once discovered.*
+
 ### Knowing when *not* to refactor
 
 Refactoring is not an unconditional good — it has a cost (time, risk, churn) and should be justified by a benefit. The pragmatic rule: refactor code *when you're about to change it anyway* ("make the change easy, then make the easy change"). Refactoring code you're not touching, purely because it offends you, is often a poor investment — it risks introducing bugs into working code for an abstract "cleanliness" payoff. Stable code that nobody reads and nothing depends on can be ugly and *fine*. Spend refactoring effort where change is happening, because that's where the interest is actually being charged.

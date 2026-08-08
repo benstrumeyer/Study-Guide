@@ -88,6 +88,33 @@ Pre-merge automated tests are one layer of a safety net. Thinking about testing 
 
 **Contract tests** let two services verify their shared interface without standing up a full end-to-end environment. Each service runs its half of the contract against the other's recorded expectations. The consumer says "I expect this event to have these fields with these types." The producer runs a test that verifies it actually produces that. Contract tests are cheap to run, fast to localize failures, and catch the specific failure mode — interface drift between independent services — that neither unit tests nor full end-to-end tests catch efficiently.
 
+```mermaid
+sequenceDiagram
+    participant Consumer as Consumer test suite
+    participant Contract as Shared contract file
+    participant Producer as Producer test suite
+    Consumer->>Contract: record expectation, event has userId and amountCents
+    Producer->>Contract: fetch expectation
+    Producer->>Producer: run producer against its real handler
+    Producer->>Contract: verify actual output matches expectation
+    Contract-->>Producer: pass or fail, no full mesh required
+```
+
+*Contract tests catch interface drift between independently deployed services without standing up the whole mesh.*
+
+```json
+{
+  "consumer": "notifications-worker",
+  "provider": "billing-service",
+  "interactions": [
+    {
+      "description": "payment.succeeded event",
+      "content": { "userId": "string", "amountCents": "number", "currency": "string" }
+    }
+  ]
+}
+```
+
 **Property-based testing** replaces manually written example inputs with a generator that produces hundreds or thousands of inputs satisfying a given shape, and asserts not "this specific input produces this specific output" but "for all inputs of this shape, this invariant holds." Round-trip properties — serialize then deserialize yields the original value — are the canonical example, but properties for idempotence (applying an operation twice is the same as applying it once), commutativity, and boundary conditions are equally valuable. Property-based testing is especially powerful for logic-dense libraries and data transformation code where the input space is too large to cover by hand.
 
 **Fuzzing** takes property-based testing one step further: rather than generating structurally valid random inputs, fuzzing generates hostile inputs that probe boundaries, try to trigger parsing errors, overflow buffers, and explore paths that a human test author would not think to write. Fuzzing is the right tool at system boundaries that accept untrusted input — parsers, protocol implementations, API endpoints that deserialize user-supplied data. A fuzzer will find the malformed UTF-8 sequence that crashes the parser in minutes; a human test author would never think to try it.

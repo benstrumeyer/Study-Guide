@@ -129,6 +129,19 @@ The PDA solves the "pause over gameplay" problem elegantly:
 
 Notice that step 4 does not call Gameplay's `enter()`. The pause state is simply removed and Gameplay's `update()` resumes. This preserves every frame of gameplay state — the player's position mid-jump, the camera angle, the combo timer.
 
+```mermaid
+stateDiagram-v2
+    [*] --> MainMenu
+    MainMenu --> Gameplay: Play
+    Gameplay --> Pause: pause input
+    Pause --> Gameplay: Resume
+    Pause --> MainMenu: Quit
+    Gameplay --> GameOver: player death
+    GameOver --> Gameplay: Restart
+    GameOver --> MainMenu: MainMenu
+```
+*Pause sits on top of Gameplay rather than replacing it — Resume pops back without re-entering Gameplay, so mid-jump state survives.*
+
 The render loop is also worth thinking through. A pause screen is typically an overlay: you want to see the gameplay world dimmed behind the pause menu. So the render pass draws Gameplay first (dimmed), then Pause on top. The "opaque" flag tells the renderer whether to bother rendering states below the current one.
 
 ### Transitions and Events
@@ -168,6 +181,20 @@ Enemy AI almost always starts with some variation of four states:
 **Attack** — The enemy executes its attack animation and logic. When the attack concludes, check distance: still in range → loop back to `Attack`; player fled → `Chase`; player dead → `Idle`.
 
 Each state has clean `enter()` setup (start nav agent, play anim, reset timer) and clean `exit()` teardown (stop nav agent, cancel anim). No flags. No "if was_attacking then stop animation" buried in the transition code — because `exit()` handles it.
+
+```mermaid
+stateDiagram-v2
+    [*] --> Idle
+    Idle --> Chase: player detected
+    Idle --> Patrol: idle timer expires
+    Patrol --> Chase: player detected
+    Patrol --> Idle: waypoint loop complete
+    Chase --> Attack: in range and cooldown ready
+    Chase --> Patrol: lost sight too long
+    Attack --> Attack: still in range
+    Attack --> Chase: player fled
+```
+*The enemy is in exactly one of these four states at a time — no combination of booleans, just one active state with clean enter/exit hooks.*
 
 ### The Boolean-Flag Soup Anti-Pattern
 

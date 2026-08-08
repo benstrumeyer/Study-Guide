@@ -34,6 +34,19 @@ the runner does the following:
 1. **First run (no baseline):** It captures the screenshot, writes it to a `__screenshots__` directory next to your test file (or the path configured by `snapshotDir` / `snapshotPathTemplate`), and fails the test with a message telling you a new baseline was written. This is intentional — you must review and commit the baseline.
 2. **Subsequent runs:** It captures a fresh screenshot, pixel-compares it to the committed baseline using [pixelmatch](https://github.com/mapbox/pixelmatch), and fails if the difference exceeds your tolerance.
 
+```mermaid
+stateDiagram-v2
+    [*] --> NoBaseline
+    NoBaseline --> BaselineWritten: first run captures the screenshot
+    BaselineWritten --> TestFails: run fails so a human reviews it
+    TestFails --> Committed: reviewer approves, baseline goes into git
+    Committed --> Compare: every subsequent run
+    Compare --> Pass: pixel diff under threshold
+    Compare --> Fail: pixel diff exceeds threshold or maxDiffPixels
+    Fail --> Committed: intentional change, baseline regenerated in CI
+```
+*A baseline is never "just there" — it moves through review and commit before it can gate a run.*
+
 The comparison engine works in YIQ color space. The `threshold` option (default `0.2`) controls how much perceived color difference a single pixel can have before it counts as different. `maxDiffPixels` sets an absolute cap on how many pixels can differ. Both can be set per-assertion or globally in `playwright.config.ts` under `expect.toHaveScreenshot`.
 
 **Animations** are disabled by default (`animations: 'disabled'`), which tells Playwright to freeze CSS animations and transitions before the shot. If you have JavaScript-driven animations you need to handle those explicitly — typically by waiting for them to finish or injecting a style that stops them.
@@ -88,7 +101,22 @@ const results = await new AxeBuilder({ page })
 expect(results.violations).toEqual([]);
 ```
 
-`analyze()` injects axe-core into the page at call time, runs the full scan, and returns an `AxeResults` object. The `violations` array is what you assert against. Each violation has an `id` (rule name), `impact` (`minor`, `moderate`, `serious`, `critical`), and `nodes` array.
+`analyze()` injects axe-core into the page at call time, runs the full scan, and returns an `AxeResults` object. The `violations` array is what you assert against. Each violation has an `id` (rule name), `impact` (`minor`, `moderate`, `serious`, `critical`), and `nodes` array:
+
+```json
+{
+  "id": "color-contrast",
+  "impact": "serious",
+  "description": "Elements must meet minimum color contrast ratio thresholds",
+  "nodes": [
+    {
+      "html": "<button class=\"btn-ghost\">Cancel</button>",
+      "target": ["button.btn-ghost"],
+      "failureSummary": "Fix any of the following: contrast ratio is 2.1, expected 4.5"
+    }
+  ]
+}
+```
 
 **`withTags`** scopes the scan to specific WCAG rule sets. `wcag2a` and `wcag2aa` are the baseline; `wcag21a` and `wcag21aa` add the 2.1 additions (mobile accessibility, reflow, non-text contrast). Check the current axe-core docs for the full tag list — it expands with each axe release.
 

@@ -29,6 +29,18 @@ On every subsequent run, Jest serializes the current `value` again and compares 
 
 The `.snap` file is meant to be **committed to source control**. That is the whole mechanism: future runs compare against the committed file, so regressions are caught.
 
+```mermaid
+stateDiagram-v2
+    [*] --> NoSnapshot
+    NoSnapshot --> Recorded: first run writes the .snap file
+    Recorded --> Comparing: next run serializes the value again
+    Comparing --> Passing: output matches stored snapshot
+    Comparing --> Failing: output differs
+    Passing --> Comparing: next run
+    Failing --> Recorded: jest -u overwrites<br/>(read the diff first)
+```
+*A snapshot test is in exactly one of these states at a time — the risky edge is Failing → Recorded without reading the diff.*
+
 ### Inline snapshots (`toMatchInlineSnapshot`)
 
 `toMatchInlineSnapshot` works identically except the stored string lives *inside the test file itself*, not in a separate `.snap` file. Jest writes (and rewrites) the snapshot string as a template literal argument:

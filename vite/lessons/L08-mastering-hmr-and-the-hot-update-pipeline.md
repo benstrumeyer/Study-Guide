@@ -30,6 +30,16 @@ When you save a file, the OS notifies Vite's file watcher (powered by `chokidar`
 
 The client runtime receives the message, dynamically re-imports the changed modules via native ESM (the browser fetches them fresh from the dev server, bypassing the old in-memory copy), and calls the `accept` callback you registered.
 
+```mermaid
+flowchart TD
+    A[File saved] --> B[Vite identifies changed module in graph]
+    B --> C[Walk importers upward]
+    C --> D{"Self-accepting<br/>boundary found?"}
+    D -->|Yes| E[Send 'update' over WebSocket<br/>module swaps in place, state kept]
+    D -->|No, reached root| F[Send 'full-reload' over WebSocket<br/>browser reloads, state lost]
+```
+*Whether an edit hot-swaps or forces a reload depends entirely on finding an accept boundary between the changed file and the graph root.*
+
 ### The module graph
 
 Vite maintains an in-memory directed graph of every module the dev server has served. Each node (`ModuleNode`) tracks:

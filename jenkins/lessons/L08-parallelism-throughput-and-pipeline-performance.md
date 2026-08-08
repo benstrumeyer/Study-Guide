@@ -32,6 +32,29 @@ Parallel branches typically run on *different* agents. The Jenkins workspace is 
 
 Stash is not a release artifact store — it is a short-lived handoff mechanism between pipeline stages. For large binaries or long-lived artifacts, you should push to a proper artifact repository (Nexus, Artifactory, S3) and pull explicitly. That said, stash is the right tool for the "compile once, test many" pattern in a single build run.
 
+```mermaid
+sequenceDiagram
+    participant BuildAgent as Agent - Build
+    participant Controller
+    participant Shard1 as Agent - Shard 1
+    participant Shard2 as Agent - Shard 2
+
+    BuildAgent->>BuildAgent: compile output
+    BuildAgent->>Controller: stash build-output
+    Controller-->>BuildAgent: stash stored
+
+    par Shard 1
+        Shard1->>Controller: unstash build-output
+        Controller-->>Shard1: build-output files
+        Shard1->>Shard1: run test shard 1
+    and Shard 2
+        Shard2->>Controller: unstash build-output
+        Controller-->>Shard2: build-output files
+        Shard2->>Shard2: run test shard 2
+    end
+```
+*The controller is the relay — each parallel branch pulls the same stash into its own, otherwise-empty workspace.*
+
 ### The `parallel` step
 
 Inside a `stage`, the `parallel` step accepts a map of branch names to closures. All branches start concurrently (subject to executor availability). The stage does not complete until every branch completes or until `failFast: true` triggers an abort.

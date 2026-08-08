@@ -113,6 +113,26 @@ The runner resolves the fixture dependency graph before any test runs. If your `
 
 You never write teardown ordering logic. The graph does it.
 
+```mermaid
+sequenceDiagram
+    participant Runner as Test runner
+    participant AuthToken as authToken (worker-scoped)
+    participant Page as page (test-scoped)
+    participant LoggedIn as loggedInPage
+    participant Body as Test body
+
+    Runner->>AuthToken: provision once per worker
+    Runner->>Page: provision fresh context and page
+    Runner->>LoggedIn: provision using authToken and page
+    LoggedIn-->>Body: use(loggedInPage)
+    Body->>Body: run test assertions
+    Body-->>LoggedIn: test finished
+    LoggedIn->>LoggedIn: teardown
+    Runner->>Page: teardown page and context
+    Note over Runner,AuthToken: authToken torn down only when the worker exits
+```
+*Provisioning runs in dependency order; teardown unwinds in the reverse order automatically.*
+
 ### Why this beats `beforeEach`
 
 `beforeEach` hooks have three structural problems:

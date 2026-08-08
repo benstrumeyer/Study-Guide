@@ -34,6 +34,21 @@ The validate-cheaply loop has five moves, and you repeat them continuously — i
 
 This is the build-measure-learn loop applied at the assumption level rather than the product level. The difference matters: build-measure-learn at the product level still costs a sprint before you learn anything. Assumption-level validation happens in hours to days, before code is written.
 
+```mermaid
+flowchart TD
+    A[Name every assumption in the plan] --> B["Rank by rework-if-wrong"]
+    B --> C[Pick the riskiest assumption]
+    C --> D[Choose the cheapest test that could falsify it]
+    D --> E[Write the kill/change condition before testing]
+    E --> F[Run the test]
+    F --> G{"Kill condition observed?"}
+    G -->|Yes| H[Change the plan]
+    G -->|No| I[Confirmed - proceed]
+    H --> A
+    I --> A
+```
+*The loop never terminates — each pass surfaces the next assumption to rank.*
+
 ### Every plan is a stack of beliefs
 
 Stop thinking of a feature plan as a neutral description of work to be done. Every line of a feature spec encodes beliefs. When a spec says "users will set their preferences in onboarding," it assumes users complete onboarding, care about preferences, understand what the preference options mean, and will remember to apply them later. That is four assumptions in a single sentence, and each one can be wrong.
@@ -77,8 +92,25 @@ Give representative users a realistic task scenario with a rough prototype (pape
 **Fake-door test (painted-door test)**
 You surface a UI element — a button, a menu item, a feature toggle — that looks real but leads nowhere (or to a "coming soon" message). You measure whether users click it, and how often. Suited for: demand assumptions ("users actually want this option"), discovery assumptions ("users will notice this entry point"), and priority assumptions ("users want this often enough to justify the cost"). Cost: a few hours of engineering for the placeholder plus instrumentation. Kill signal: click rate is far below the threshold that would make the feature worthwhile to build, or the feature is never found at all.
 
+```javascript
+exportButton.addEventListener("click", () => {
+  analytics.track("fake_door_click", { feature: "bulk_export", variant: "A" });
+  showModal("Bulk export is coming soon - we'll email you when it's ready.");
+});
+```
+*Instrumentation behind a fake-door button — the click is the data, the modal is the honest disclosure.*
+
 **Wizard-of-Oz prototype**
 The user interacts with something that looks automated but is actually operated by a human behind the scenes. A chatbot response is actually a person typing. A "smart recommendation" is actually a researcher picking from a list. Suited for: trust assumptions ("users will act on automated recommendations"), value assumptions ("users find this output useful"), and demand assumptions ("users want this kind of intelligence in the workflow"). Cost: a few hours of setup, a few hours of manual operation during the test. Kill signal: users ignore the output, second-guess it, ask how it works in a way that signals distrust, or find it less useful than expected.
+
+```json
+{
+  "recommendedAction": "reassign_shift",
+  "candidate": { "name": "Chen T.", "id": "prov_2291" },
+  "confidence": "manually_reviewed_by_researcher"
+}
+```
+*What the "smart" recommendation looks like to the user — actually assembled by a human off-screen.*
 
 **Hallway intercept (guerrilla testing)**
 You find someone who is not on your team — a colleague from a different department, someone in a coffee shop, anyone who fits a loose approximation of your user — and spend five to ten minutes showing them something or asking about a behavior. Suited for: fast comprehension checks ("does this label make sense?"), quick flow checks, and initial reactions to a concept. Cost: fifteen to forty-five minutes of your time. Kill signal: the person consistently reads the thing differently from your intent, without any coaching from you.

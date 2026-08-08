@@ -132,6 +132,14 @@ The practical rule: **report on event-scoped metrics with event-scoped dimension
 
 Item-scoped dimensions only make sense in the context of e-commerce events — `view_item`, `add_to_cart`, `purchase`, and their cousins. An item dimension like `item_category` cannot be meaningfully attached to a `page_view` event, because `page_view` carries no items array. If you try to combine `item_category` with a metric derived from non-e-commerce events, you will get `(not set)` for all rows where the event had no items, which is most of your data. Item scope is a specialized tool; keep it confined to e-commerce analysis.
 
+```mermaid
+erDiagram
+    USER ||--o{ SESSION : "has many"
+    SESSION ||--o{ EVENT : "contains"
+    EVENT ||--o{ ITEM : "may carry (ecommerce only)"
+```
+*The four scopes nest like Russian dolls: user, session, and event are always present — item scope only exists inside ecommerce events.*
+
 ---
 
 ## The Workflow (Copy This)

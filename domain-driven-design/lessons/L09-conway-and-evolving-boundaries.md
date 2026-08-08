@@ -140,6 +140,20 @@ The sequencing: first own the table (the candidate context is the only code that
 
 Skipping this and splitting the code while keeping the shared database is a very common mistake. It leaves you with a distributed monolith: services that are physically separate but share a coordination point (the database) that couples their deployments, their schemas, and their failure modes.
 
+```mermaid
+flowchart TD
+    A["Map contexts from<br/>domain analysis first"] --> B["Assign each context<br/>to one owning team"]
+    B --> C{"Any context with<br/>split or unclear ownership?"}
+    C -->|yes| D["Redraw the boundary<br/>before extracting anything"]
+    D --> B
+    C -->|no| E["Pick extraction candidate:<br/>high cohesion + clear ownership"]
+    E --> F["Stand up transitional ACL<br/>inside the monolith"]
+    F --> G["Own the tables<br/>(this context is sole writer)"]
+    G --> H["Separate the schema"]
+    H --> I["Extract to its own service,<br/>ACL becomes over-the-wire"]
+```
+*The sequencing from "Sequencing a real decomposition" — misownership gets resolved before any code is split, not after.*
+
 **Step five: recognize and redraw wrong boundaries before hardening them.**
 
 Sometimes you will discover, partway through an extraction, that the boundary you drew was wrong. Two things you thought were one context turn out to be two. Or two contexts you thought were separate turn out to share invariants so tightly they must be one. This is normal. Context boundaries are modeling hypotheses, and hypotheses need to be tested.

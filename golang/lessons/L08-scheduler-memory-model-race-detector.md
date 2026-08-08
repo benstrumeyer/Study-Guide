@@ -39,6 +39,16 @@ The Go runtime multiplexes goroutines (Gs) onto OS threads (Ms, for "machine") t
 
 **What `GOMAXPROCS` means in practice.** Setting `GOMAXPROCS(1)` means at most one goroutine runs at a time — you get concurrency (interleaving) but not parallelism (simultaneous execution). Data races can still occur even with `GOMAXPROCS(1)` because the scheduler can preempt goroutines at arbitrary points. Races are a property of the memory model, not just of hardware parallelism. Never set `GOMAXPROCS(1)` as a "fix" for races.
 
+```mermaid
+flowchart TD
+    G["Goroutines (G)<br/>cheap, thousands possible"] --> P["Logical Processors (P)<br/>count = GOMAXPROCS"]
+    P --> M["OS Threads (M)<br/>fewer, expensive to context-switch"]
+    M --> CPU["CPU cores"]
+    P -.->|"steals work from"| P2["another P's run queue"]
+```
+
+*Ps hold the run queues and decide parallelism; Ms are the OS threads that actually execute; a G only runs while a P and an M are paired.*
+
 ### The Go Memory Model
 
 The Go memory model (documented at go.dev/ref/mem) defines happens-before as a partial order over memory operations. The key guarantees:

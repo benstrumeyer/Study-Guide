@@ -138,6 +138,21 @@ Identifying the root cause requires distinguishing among several scenarios:
 - **Spill-to-disk from work_mem exhaustion.** The fix is increasing work_mem (carefully — it multiplies by active queries and can crowd out the buffer pool), or rewriting queries to reduce sort/hash working set size.
 - **Connection count crowding out pool.** Reduce connections via pooling. Covered in rung 10.
 
+```mermaid
+flowchart TD
+    A["Hit ratio below ~95% and falling under load"] --> B{"Elevated buffers_checkpoint /<br/>checkpoint I/O spikes?"}
+    B -- Yes --> C["Checkpoint-driven write pressure.<br/>Tune checkpoint spread or upgrade I/O."]
+    B -- No --> D{"Sort/hash nodes show<br/>temp_blks_written > 0?"}
+    D -- Yes --> E["Spill-to-disk from work_mem exhaustion.<br/>Raise work_mem or shrink the operation."]
+    D -- No --> F{"Recent full-table scan or<br/>large sequential scan?"}
+    F -- Yes --> G["Scan pollution.<br/>Add a covering index or schedule off-peak."]
+    F -- No --> H{"Connections × per-connection memory<br/>crowding out the pool?"}
+    H -- Yes --> I["Connection count crowding.<br/>Add or tighten connection pooling."]
+    H -- No --> J["Working set exceeds pool size.<br/>Add RAM or shrink the working set."]
+```
+
+*A decision path through the five thrashing causes described above — each branch points at a different lever, and only one of them is "add more RAM."*
+
 ---
 
 ## The workflow (copy this)

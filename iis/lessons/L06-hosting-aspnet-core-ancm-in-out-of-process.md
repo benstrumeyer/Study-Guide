@@ -62,6 +62,25 @@ The result: two processes. `w3wp.exe` is a thin forwarding shell; your actual ap
 
 The Application Pool is still set to **No Managed Code** for the same reason: you do not want IIS loading the old CLR.
 
+```mermaid
+sequenceDiagram
+    participant Browser
+    participant w3wp as w3wp.exe (ANCM)
+    participant Kestrel as dotnet.exe (Kestrel)
+
+    Note over Browser,w3wp: In-process — one process, no hop
+    Browser->>w3wp: HTTP request
+    w3wp->>w3wp: ANCM routes directly to IISHttpServer<br/>inside the same process
+    w3wp->>Browser: HTTP response
+
+    Note over Browser,Kestrel: Out-of-process — ANCM forwards over loopback
+    Browser->>w3wp: HTTP request
+    w3wp->>Kestrel: Forward over loopback (127.0.0.1:randomPort)
+    Kestrel->>w3wp: Response
+    w3wp->>Browser: HTTP response
+```
+*Same public request in both cases; the loopback hop only exists out-of-process.*
+
 ### The Hosting Bundle
 
 ANCM is not installed by the .NET SDK. It is installed by the **.NET Hosting Bundle**, which you download separately from the .NET downloads page. The bundle installs:
@@ -537,7 +556,16 @@ You now have a working mental model of what ANCM does and how `web.config` exerc
 
 **Understand `CreateDefaultBuilder` and the IIS integration call.** When you call `WebApplication.CreateBuilder(args)`, the builder automatically calls `UseIIS()` when it detects an in-process IIS environment, and `UseIISIntegration()` when it detects out-of-process. These methods set up the correct transport and configure forwarded header consumption automatically. Reading the ASP.NET Core source for these methods cements your model of what the Hosting Bundle + ANCM wire up vs. what the framework configures itself.
 
-**Explore environment variables passed by ANCM.** In out-of-process mode, ANCM sets `ASPNETCORE_PORT` and `ASPNETCORE_APPL_PATH` in the child process's environment. These let Kestrel know where to listen and what base path it's mounted at. Understanding this is useful when you see port conflicts or base-path routing bugs.
+**Explore environment variables passed by ANCM.** In out-of-process mode, ANCM sets `ASPNETCORE_PORT` and `ASPNETCORE_APPL_PATH` in the child process's environment. These let Kestrel know where to listen and what base path it's mounted at. Understanding this is useful when you see port conflicts or base-path routing bugs. Concretely, the `dotnet.exe` child process ANCM launches sees an environment shaped like:
+
+```
+ASPNETCORE_PORT=51422
+ASPNETCORE_APPL_PATH=/
+ASPNETCORE_IIS_HTTPAUTH=NTLM,Negotiate
+ASPNETCORE_TOKEN=8f14e45f-ceea-4...
+```
+
+`ASPNETCORE_PORT` is the loopback port ANCM picked and is expecting Kestrel to bind to; if your app's `Program.cs` hardcodes a different port with `UseUrls`, the two disagree and requests never arrive.
 
 **Read the ANCM event log entries.** When ANCM fails to start your app, it writes structured events to the Windows Application Event Log with source `IIS AspNetCore Module V2`. These events are the fastest path to diagnosis. Knowing codes like 1000 (startup failure), 1005 (process failure), and 1006 (rapid-fail triggered) will save hours of guesswork.
 

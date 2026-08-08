@@ -307,6 +307,33 @@ func DescribeNotifier(n Notifier) string {
 
 Notice that inside each `case` branch, `v` has the concrete type — no explicit assertion needed.
 
+```mermaid
+classDiagram
+    class Notifier {
+        <<interface>>
+        +Notify(msg string) error
+    }
+    class EmailNotifier {
+        +Addr string
+        +From string
+        +To string
+        +Notify(msg string) error
+    }
+    class RecordingNotifier {
+        +Messages []string
+        +Notify(msg string) error
+    }
+    class AlertService {
+        -notifier Notifier
+        +Alert(level, detail string) error
+    }
+    Notifier <|.. EmailNotifier
+    Notifier <|.. RecordingNotifier
+    AlertService --> Notifier
+```
+
+*`AlertService` depends only on the `Notifier` shape; neither concrete type ever declares that it implements it.*
+
 ---
 
 ## Pitfalls

@@ -53,6 +53,22 @@ new → connecting → connected → disconnected → failed → closed
 
 `closed` is terminal — you cannot reuse a closed `RTCPeerConnection`. Create a new one.
 
+```mermaid
+stateDiagram-v2
+    [*] --> new
+    new --> connecting
+    connecting --> connected
+    connecting --> failed
+    connected --> disconnected
+    disconnected --> connected: path recovered
+    disconnected --> failed: consent checks time out
+    connected --> closed: pc.close()
+    failed --> closed: pc.close()
+    closed --> [*]
+```
+
+*`connectionState` is a single-state machine — a session is never "connected and failed" at once, only one of these at a time.*
+
 The critical operational rule: **listen on `connectionstatechange` for user-facing status; listen on `iceconnectionstatechange` for network diagnostics.** They are not the same and they do not transition in lock-step.
 
 ```js

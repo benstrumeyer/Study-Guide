@@ -51,6 +51,24 @@ There are three distinct mechanisms that make Fluid Compute meaningfully differe
 **1. Optimized Concurrency (concurrent requests per instance)**
 When a request arrives and a warm instance already exists with idle CPU capacity, Vercel routes the new request to that instance rather than spawning a fresh one. Inside the Node.js runtime, the event loop handles both requests concurrently. This is the core of Fluid Compute's efficiency for I/O-bound workloads. The instance is not running requests *in parallel* on multiple CPU cores (JavaScript is still single-threaded); it is *interleaving* them during the I/O wait periods, which is exactly where the savings come from.
 
+```mermaid
+sequenceDiagram
+    participant A as Client A
+    participant B as Client B
+    participant I as Warm Instance
+    participant DB as Database
+    A->>I: GET /api/data
+    I->>DB: query (await)
+    Note over I: event loop free during the wait
+    B->>I: GET /api/data
+    I->>DB: query (await)
+    DB-->>I: rows for A
+    I-->>A: response
+    DB-->>I: rows for B
+    I-->>B: response
+```
+*Two concurrent requests interleaved on one warm instance during I/O wait — not two separate instances.*
+
 **2. Warm Reuse and Proactive Pre-warming**
 When a request finishes, the instance is not immediately killed. Vercel keeps it alive ("warm") and eligible to accept the next request. Additionally, Fluid Compute proactively pre-warms idle instances in the background so that the next invocation hits a warm path even after a quiet period. This is what Vercel calls "scale to one": the goal is to always have at least one pre-warmed instance ready rather than scaling to zero and suffering a cold start.
 

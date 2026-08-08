@@ -43,6 +43,17 @@ The single most important discipline this depends on, and the one most retry imp
 - **Atomicity**: the "check if this key exists, and if not, claim it" step has to be a single atomic operation — a unique constraint on the key column plus an `INSERT ... ON CONFLICT DO NOTHING`, or a Redis `SETNX` — not a `SELECT` followed by an `INSERT`, because two concurrent duplicate requests can both pass the `SELECT` before either finishes the `INSERT`. This is the classic time-of-check-to-time-of-use race, and it's exactly the gap enforced idempotency exists to close, so it can't be allowed to reopen inside the mechanism itself.
 - **TTL**: dedup records can't live forever — unbounded storage growth is a real operational cost — but the TTL has to outlast every realistic retry window (L04's backoff schedules, a queue's redelivery policy, a human refreshing a stuck page and trying again twenty minutes later) plus margin for a client that was offline during a network partition and replays a queued action once connectivity returns. Stripe's default is 24 hours; that number isn't magic, it's a judgment call about how long "the same logical attempt" can plausibly still be in flight for their traffic pattern.
 
+```mermaid
+stateDiagram-v2
+    [*] --> in_progress: claim inserted, first request with this key
+    in_progress --> in_progress: concurrent duplicate arrives, rejected 409
+    in_progress --> completed: charge succeeds
+    in_progress --> failed: charge permanently declined
+    completed --> [*]: TTL expires, row deleted
+    failed --> [*]: TTL expires, row deleted
+```
+*A dedup record's status lifecycle — only a `completed` or `failed` key is ever replayed to a duplicate; a key still `in_progress` gets a 409, not a race.*
+
 **At-least-once delivery, and why "exactly once" isn't actually available.** Every mechanism that redelivers work — an HTTP client retrying after a timeout, an SQS or Kafka consumer that crashes after processing a message but before acknowledging it, a load balancer routing a request to a second backend after the first one didn't respond in time — guarantees *at least* one delivery, never *exactly* one. This is a consequence of the same ambiguity from the intuition section: a system cannot always tell the difference between "not delivered yet" and "delivered, but the acknowledgment was lost," so the only safe default is to redeliver and let the receiver sort it out. "Exactly-once delivery" as a phrase shows up in vendor marketing sometimes, but what's usually actually implemented is **at-least-once delivery plus idempotent processing**, which produces an *effectively-once* outcome from the caller's point of view — the delivery mechanism doesn't get more precise, the processing gets more forgiving. That reframing matters: if a message queue's documentation promises "exactly once," the question to ask in review is "idempotent on the consumer side, or actually transactionally exactly-once at the broker level?" — the former is far more common and is exactly what this lesson builds.
 
 | Operation | Naturally idempotent? | Why |

@@ -81,6 +81,15 @@ The mutation score is the ratio of killed mutants to total mutants. A high mutat
 
 *Changed-file scope.* Run mutation testing only against the files a given PR touched, generating mutants only for those files and running only the tests that cover them. This is much cheaper and makes mutation testing practical on a reasonable subset of PRs — particularly those touching core logic or security-critical paths.
 
+```json
+{
+  "mutate": ["src/billing/**/*.js"],
+  "testRunner": "jest",
+  "thresholds": { "high": 80, "low": 60, "break": 50 },
+  "incremental": true
+}
+```
+
 *Pre-merge gates for critical paths.* Some organizations run mutation testing as a required gate only for certain modules: payment processing, authentication, data integrity code. The scope is narrow enough that the runtime is tolerable.
 
 The point is to be explicit about the cadence and scope, and to record what passing the mutation check at that cadence proves: "the files changed in this PR have no surviving mutants in the logic the tests cover" is a meaningful statement. "The whole codebase's mutation score is above our threshold" is a different but also meaningful statement. Neither is confused with "the whole suite is perfect."

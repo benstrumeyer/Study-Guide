@@ -87,6 +87,22 @@ This confirmation logic trades a small amount of detection time (you wait for th
 
 The key insight: the multi-window structure is not about redundancy — it's about signal quality. The short window gives you speed; the long window gives you confidence. Requiring both gives you fast response to real events and patience for noise.
 
+A fast-burn rule that requires both windows to agree, expressed against pre-aggregated error-ratio metrics:
+
+```yaml
+- alert: CheckoutFastBurn
+  expr: |
+    (
+      checkout:error_ratio_rate5m > (14 * 0.001)
+      and
+      checkout:error_ratio_rate30m > (14 * 0.001)
+    )
+  labels:
+    severity: page
+  annotations:
+    summary: "Burning 14x error budget - exhausted in ~2 days at this rate"
+```
+
 ### Choosing Your Thresholds: Illustrative Reasoning, Not Canonical Numbers
 
 There is a common temptation — especially after reading reliability engineering literature — to copy specific numbers from examples and use them directly. Resist this. The right burn-rate thresholds and window lengths for your service depend on:

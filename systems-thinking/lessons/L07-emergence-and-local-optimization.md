@@ -66,6 +66,24 @@ Each local optimization was real. The frontend pages do load faster in isolation
 
 But the teams are coupled. They share resources. They hand off to each other. They sit in the same end-to-end loop. The frontend team reduced page weight by switching to lazy loading, which moved more requests to the backend at runtime. The backend team reduced latency by caching aggressively, but the cache busting strategy produced thundering-herd failures when customer sessions expired simultaneously. The data team's query optimization changed the access patterns that the backend team's caching was tuned for. The infrastructure team's cost cuts reduced the number of redundant nodes, shrinking the buffer that absorbed the thundering herd.
 
+The dashboards a leadership review would actually see look something like this — every local number green, the one number that matters red:
+
+```json
+{
+  "team_dashboards": {
+    "frontend": { "metric": "page_load_ms", "value": 180, "target": 200, "status": "green" },
+    "backend":  { "metric": "p99_latency_ms", "value": 90,  "target": 120, "status": "green" },
+    "data":     { "metric": "query_ms", "value": 40,  "target": 60,  "status": "green" }
+  },
+  "end_to_end": {
+    "metric": "checkout_completion_seconds",
+    "value": 8.7,
+    "target": 4.0,
+    "status": "red"
+  }
+}
+```
+
 No team caused the failure. Every team contributed to it. The failure is emergent from the coupled system of locally rational decisions. And because no single team's metric captured it, no single team noticed it, and no single team had the mandate or the incentive to fix it.
 
 This is sub-optimization: the global optimum is sacrificed to local optima. It is not a moral failure. It is not incompetence. It is what you get, structurally, when you decompose a coupled system into parts, give each part a scorecard, and let each part optimize its scorecard independently.

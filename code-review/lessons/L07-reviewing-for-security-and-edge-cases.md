@@ -46,11 +46,31 @@ There are a handful of risk families that show up across languages and stacks. Y
 
 **Injection.** Untrusted input is placed into a query, command, template, or file path without validation, escaping, or parameterization. The classic example is a SQL query built by string concatenation; the same problem exists in shell commands, HTML templates, LDAP queries, XML documents, and file paths. The tell in a diff is any string that gets assembled from parts, where at least one part came from outside the system. The question to ask: is this ever escaped or parameterized, or is the author relying on the caller to have validated it first?
 
+```javascript
+// Vulnerable: untrusted input concatenated straight into the query
+db.query(`SELECT * FROM users WHERE email = '${input}'`);
+// Safe: parameterized, input is data, never interpreted as code
+db.query('SELECT * FROM users WHERE email = ?', [input]);
+```
+
 **Missing authorization.** The endpoint authenticates (proves who the user is) but does not check whether that user is allowed to perform this action on this specific resource. An authenticated user who changes the ID parameter in a request body and retrieves another user's data is exploiting a missing authorization check. In a diff, this shows up as a new handler that verifies the request's JWT but never verifies that the resource being fetched belongs to the caller. Authentication and authorization are different checks, and codebases frequently do the first while forgetting the second.
+
+```javascript
+// Authenticates the caller but never checks resource ownership
+app.get('/items/:id', requireAuth, (req, res) => {
+  const item = db.getItem(req.params.id); // any user, any id
+  res.json(item);
+});
+```
 
 **Leaked secrets.** A credential, API key, token, or private key is committed to git history, written into a log line, or returned in an API response where it should not be. In a diff, this shows up as a string literal that looks like a key, a log statement that logs an entire object including its auth fields, or a serialized response object that includes a field marked as internal. Secrets in git are particularly insidious because deleting the file in a follow-up commit does not remove the secret from history — it stays accessible indefinitely.
 
 **Sensitive data logged or returned.** PII (email addresses, phone numbers, health data), session tokens, and internal system details are written to logs or returned to a caller who should not receive them. The log case is dangerous because logs are often aggregated into systems with broader access than the original endpoint. A debug log line that captures the full request body may capture passwords from login requests.
+
+```javascript
+// Logs the entire request body, password field included
+logger.info('login attempt', req.body);
+```
 
 **Missing input validation.** The system accepts input without bounds checking, type checking, or content validation. A text field that accepts a string of arbitrary length can be used to exhaust memory or trigger pathological behavior in downstream parsers. A numeric field that accepts negative values may produce nonsensical results in business logic that assumes positivity.
 
@@ -69,6 +89,17 @@ Security is not the only adversarial lens. Failure modes are just as important, 
 **Half-completed writes leaving inconsistent state.** A function writes to two places — updates a record and sends a notification, or inserts a row and updates a counter. If it fails after the first write and before the second, what state is the system in? Is the inconsistency recoverable? Is there a compensating transaction or a cleanup path? Or does the system silently drift into a state it was never designed to handle?
 
 **Non-idempotent operations on retry paths.** If a network call times out, the client will typically retry. If the server processed the request and then the network failed before returning the response, the retry causes the operation to execute twice. For read operations this is harmless. For write operations — especially operations that charge a customer, send an email, create a record, or consume a credit — it is a serious bug. The question for any write-and-retry path is: is this operation idempotent? Does the server deduplicate on a request ID? Or does it execute blindly on every receipt?
+
+```javascript
+// Not idempotent: a retried request charges the card twice
+await stripe.charges.create({ amount: order.total, source: order.token });
+
+// Idempotent: dedupes on a client-supplied request id
+await stripe.charges.create(
+  { amount: order.total, source: order.token },
+  { idempotencyKey: order.requestId }
+);
+```
 
 **Unbounded input exhausting memory or time.** A function that processes a list, reads a file, or accepts a pagination parameter needs a ceiling. If a user can request ten thousand items in a single call, or upload a file with no size limit, or pass a deeply nested JSON object that causes quadratic parsing, they can exhaust the server's resources — accidentally or deliberately. The tell is any place where the code iterates or allocates based on a value the caller controls, without checking that value against a maximum.
 

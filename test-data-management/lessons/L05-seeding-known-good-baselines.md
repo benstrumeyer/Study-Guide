@@ -20,6 +20,15 @@ Getting both properties requires a **stable natural key** for every seeded row �
 
 The other thing "actually happening" here is a graph problem, not a list problem. Seed data is not five independent tables you can populate in any order — it's a dependency graph. Organizations must exist before users that belong to them. Users must exist before projects they own. Projects must exist before tasks assigned within them. If you write your seed rows in the wrong order, you get foreign-key violations, or worse, a database that lets you insert an orphaned row because the FK isn't enforced and now you have silently broken referential integrity that nobody notices until a query does an inner join and returns fewer rows than expected. Seeding is topological sort with side effects.
 
+```mermaid
+flowchart TD
+    Org["Organization<br/>(slug)"] --> User["User<br/>(email, org_id)"]
+    Org --> Project["Project<br/>(org_slug, project_slug)"]
+    User --> Task["Task<br/>(project_id, title, assignee_id)"]
+    Project --> Task
+```
+*Parents must exist before the children that reference them — the seed script's function-call order has to match this graph.*
+
 ### Seed vs. fixture — the distinction that gets muddled
 
 This is worth being precise about, because "just use fixtures for everything" is a common and costly shortcut.
@@ -247,7 +256,7 @@ CI step (runs the same script, no fork in logic):
 - L04 [Resetting Database State Between Tests](./L04-resetting-database-state-between-tests.md) — the reset strategies that typically run *after* a seed has established the starting baseline.
 - L06 [Synthetic Data at Scale](./L06-synthetic-data-at-scale.md) — when a dozen seeded rows isn't enough and you need thousands with realistic shape.
 - L09 [Test Data Across Environments](./L09-test-data-across-environments.md) — keeping the seed contract from drifting between local, CI, and demo/staging over time.
-- Existing corpus: [environments](../environments/_index.md) — how environment parity concerns interact with what gets seeded where.
-- Existing corpus: [relational-databases](../relational-databases/_index.md) and [data-modeling](../data-modeling/_index.md) — the FK/schema fundamentals that referential integrity in seed data rests on.
-- Existing corpus: [testing-in-ci](../testing-in-ci/_index.md) — wiring the seed step into pipeline stages correctly.
-- Existing corpus: [design-docs-adrs](../design-docs-adrs/_index.md) — the contract doc pattern used above is a lightweight ADR-style artifact worth formalizing for larger baselines.
+- Existing corpus: [environments](../../environments/_index.md) — how environment parity concerns interact with what gets seeded where.
+- Existing corpus: [relational-databases](../../relational-databases/_index.md) and [data-modeling](../../data-modeling/_index.md) — the FK/schema fundamentals that referential integrity in seed data rests on.
+- Existing corpus: [testing-in-ci](../../testing-in-ci/_index.md) — wiring the seed step into pipeline stages correctly.
+- Existing corpus: [design-docs-adrs](../../design-docs-adrs/_index.md) — the contract doc pattern used above is a lightweight ADR-style artifact worth formalizing for larger baselines.

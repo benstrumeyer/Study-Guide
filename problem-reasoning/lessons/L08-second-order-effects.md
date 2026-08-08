@@ -36,6 +36,20 @@ Third-order effects are what happens *because* the second-order effects happened
 
 You can usually get to the third order by asking "and then what?" twice. Beyond that, uncertainty compounds fast and you should be explicit that you are speculating, not tracing.
 
+```mermaid
+flowchart TD
+    A["First-order effect<br/>(the intended, immediate result)"] --> B["And then what?"]
+    B --> C["Second-order effect"]
+    C --> D["And then what, again?"]
+    D --> E["Third-order effect"]
+    C --> F{"Check against the recurring shapes"}
+    F --> G["Moved bottleneck"]
+    F --> H["Breaks at scale"]
+    F --> I["Gamed metric"]
+    F --> J["Incentive ripple"]
+```
+*Two "and then what?" hops reach the third order; the recurring-shape check runs alongside it, not after it.*
+
 ### The four recurring shapes of second-order harm
 
 These are not the only shapes second-order effects come in. But they appear often enough that checking your change against each of them is close to a required step.

@@ -132,6 +132,19 @@ The remote peer adds each candidate as it arrives:
 await pc.addIceCandidate(new RTCIceCandidate(incomingCandidate));
 ```
 
+The `event.candidate` object you send over signaling is not the raw SDP line — it is a structured `RTCIceCandidate` with the SDP line as one field among several that tell the remote side which media section this candidate belongs to:
+
+```json
+{
+  "candidate": "candidate:2999745851 1 udp 1686052607 203.0.113.50 49217 typ srflx raddr 192.168.1.42 rport 55812 generation 0",
+  "sdpMid": "0",
+  "sdpMLineIndex": 0,
+  "usernameFragment": "8hj3ks9d"
+}
+```
+
+`sdpMid` and `sdpMLineIndex` tell `addIceCandidate` which `m=` section (audio, video, or data) the candidate applies to — this matters once a connection has more than one media section, since candidates for the audio transport must not be added against the video transport.
+
 One practical detail: if the remote `RTCPeerConnection` has not yet called `setRemoteDescription()`, `addIceCandidate()` will fail. The standard pattern is to queue received candidates and flush the queue after `setRemoteDescription()` resolves. Many ICE-failure bugs trace back to a missing or incorrect candidate queue.
 
 ---

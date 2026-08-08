@@ -244,6 +244,23 @@ Runtime-to-utility migrations across large codebases take months if done as a se
 **Pitfall 6: Forgetting that CSS custom properties are the theming bridge.**
 Teams often overcomplicate multi-theme support by reaching for JavaScript-driven theme engines. In most cases, a well-designed CSS custom property schema (e.g., `--color-brand-primary`, `--spacing-md`) toggled by a `data-theme` attribute on the root element is sufficient, works with every styling strategy, has zero runtime cost, and survives SSR. Fix: define your token schema in CSS custom properties first. Let your styling strategy consume them. Keep the theme switch in CSS unless you have a specific requirement that demands JavaScript.
 
+```css
+:root {
+  --color-brand-primary: #2f6fed;
+  --spacing-md: 1rem;
+}
+
+[data-theme="dark"] {
+  --color-brand-primary: #7fa8ff;
+}
+
+.button {
+  background: var(--color-brand-primary);
+  padding: var(--spacing-md);
+}
+```
+*Toggling `data-theme` on the root element re-resolves every `var()` reference — no JS theme engine, no runtime cost.*
+
 **Pitfall 7: Treating accessibility as a separate phase.**
 "We'll add accessibility after launch" is how you accumulate four engineer-weeks of remediation for every month of ignoring it, plus the risk of an ADA complaint on a public product. The headless primitives approach (Radix, React Aria) makes accessibility the default rather than the retrofit. Fix: include accessibility cost in the TCO analysis explicitly, as shown above. If you are building custom interactive components from scratch, budget two to three times what you think the implementation will cost.
 

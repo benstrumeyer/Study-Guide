@@ -22,6 +22,17 @@ After projection, the GPU performs a **perspective divide**, normalises everythi
 
 That chain — **Model → View → Projection → NDC → Viewport** — is the entire story of this lesson.
 
+```mermaid
+flowchart TD
+    L["Local space<br/>(vertex in the mesh)"] -->|Model matrix M| W["World space"]
+    W -->|View matrix V| C["Camera / view space"]
+    C -->|Projection matrix P| CL["Clip space"]
+    CL -->|Perspective divide| N["NDC cube"]
+    N -->|Viewport transform| S["Screen pixel"]
+```
+
+*Five coordinate spaces, three matrices, one divide — every visible vertex makes this trip once per frame.*
+
 ---
 
 ## What's Actually Happening
@@ -101,6 +112,20 @@ Note the −1 in the bottom row: it copies −view_z into the W component, which
 **Near clip plane** is the minimum distance (from the camera) at which geometry is rendered. Anything closer than `near` is clipped away. Setting `near` too small causes **z-fighting** (addressed below). A typical value is 0.1 world units in a game where 1 unit ≈ 1 metre.
 
 **Far clip plane** is the maximum render distance. Geometry beyond `far` is discarded. Setting `far` too large wastes fill rate and worsens depth precision. A typical value might be 1000 units for an outdoor scene.
+
+Strip away the engine's Camera inspector and this is all a perspective camera actually stores:
+
+```json
+{
+  "fovYDegrees": 60,
+  "aspect": 1.778,
+  "near": 0.1,
+  "far": 1000,
+  "projection": "perspective"
+}
+```
+
+*Every dropdown and slider in a Camera component ultimately resolves to these five values.*
 
 ### 4. Orthographic Projection: Ruler-Straight, No Foreshortening
 

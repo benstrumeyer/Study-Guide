@@ -114,6 +114,16 @@ The **Dirty Flag** pattern (Nystrom calls it one of the "optimization patterns")
 
 The mechanism is minimal: a boolean flag (`isDirty`, often just a single bit) stored alongside the cached result.
 
+```mermaid
+stateDiagram-v2
+    [*] --> Clean
+    Clean --> Dirty: setLocalTransform call
+    Dirty --> Clean: getWorldTransform recomputes
+    Clean --> Clean: getWorldTransform returns cached value
+```
+
+*A node is in exactly one of two states — a write pushes it to Dirty, and only a read pulls it back to Clean by paying the recompute cost.*
+
 ```
 // Pseudocode: scene node with a Dirty Flag
 struct SceneNode {

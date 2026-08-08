@@ -32,6 +32,14 @@ When the PM says "the policy isn't activating," the backend engineer has to ment
 
 This is not a documentation problem. Adding a glossary document that says "policy = coverage_record = plan_item" does not fix it — it just adds a third artifact that will drift out of sync and require its own maintenance. The fix is to agree on one term and then use that term everywhere, including and especially in the code.
 
+```text
+PM ticket:      "the policy isn't activating"
+database row:   coverage_records.status = 'lapsed'
+API response:   { "planItem": { "state": "LAPSED" } }
+frontend prop:  <PlanCard status={item.state} />
+```
+*One real-world thing, four names — the translation tax paid on every bug report and every code review.*
+
 ### What ubiquitous language actually is
 
 Ubiquitous language is a design constraint: within this team, working on this part of the system, every concept in the domain has exactly one name. That name:

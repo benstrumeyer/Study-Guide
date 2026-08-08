@@ -52,6 +52,22 @@ A motion-token set is a small, named table of durations and easing curves, each 
 - `ease.symmetric` — ease-in-out. For elements that move across the screen (sliding drawers, tooltips repositioning) rather than appearing or disappearing — symmetric because the start and end both matter.
 - `ease.linear` — reserved for opacity changes on reduced-motion variants and for progress bars where consistent perceived speed across the bar's length matters. Almost never appropriate for spatial motion.
 
+```ts
+export const motionTokens = {
+  duration: { instant: 100, quick: 150, standard: 220, deliberate: 380, slow: 500 },
+  easing: {
+    standard:  'cubic-bezier(0.0, 0.0, 0.2, 1)',
+    exit:      'cubic-bezier(0.4, 0.0, 1, 1)',
+    symmetric: 'cubic-bezier(0.4, 0.0, 0.2, 1)',
+  },
+} as const;
+
+// usage in a component — role, not raw value
+button.style.transition =
+  `transform ${motionTokens.duration.quick}ms ${motionTokens.easing.standard}`;
+```
+*The token object is the artifact — a component that imports `motionTokens.duration.quick` cannot silently drift to `160ms`.*
+
 The power of naming is enforcement. An engineer who knows to reach for `duration.standard` does not have to decide whether to use 200ms or 220ms or 250ms. The value is abstracted behind a role. When the design team audits the product and discovers that `standard` transitions feel slightly too slow on mobile, they change the token value once and every component that uses it updates simultaneously.
 
 ### Interaction patterns: canonical behavior for recurring moments

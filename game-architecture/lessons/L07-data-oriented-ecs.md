@@ -130,6 +130,22 @@ It is worth naming what actually exists so you can read real documentation:
 
 **Unity DOTS / Unity Entities** (C#): Unity's high-performance stack. Uses archetypes, `IComponentData` (plain structs), and `ISystem`/`SystemBase` for systems. Queries use `EntityQuery`. Leverages the Burst compiler (which compiles jobs to optimized native code) and the Job System for parallelism. The learning curve is steep but the throughput gains for simulation-heavy games are substantial.
 
+```csharp
+// Unity DOTS — IComponentData is plain data; ISystem holds the logic
+public struct Position : IComponentData { public float3 Value; }
+public struct Velocity : IComponentData { public float3 Value; }
+
+[BurstCompile]
+public partial struct MovementSystem : ISystem
+{
+    public void OnUpdate(ref SystemState state)
+    {
+        foreach (var (pos, vel) in SystemAPI.Query<RefRW<Position>, RefRO<Velocity>>())
+            pos.ValueRW.Value += vel.ValueRO.Value * SystemAPI.Time.DeltaTime;
+    }
+}
+```
+
 **Bevy** (Rust): An open-source game engine built entirely around ECS. Entities are `u32` IDs. Components are any Rust type that implements `Component`. Systems are plain Rust functions whose parameters declare their queries. The scheduler auto-parallelizes. Because Rust's ownership model eliminates data races at compile time, Bevy can parallelize aggressively without runtime checks. Very clean API; excellent learning resource for ECS concepts.
 
 **EnTT** (C++): A widely used header-only C++ ECS library. Offers both sparse-set storage (fast add/remove, slightly less cache-friendly iteration) and "group" storage (archetypelike, best cache performance for hot queries). Used in Minecraft Bedrock Edition's entity layer and many indie titles. The documentation is thorough.

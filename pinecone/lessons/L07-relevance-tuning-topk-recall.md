@@ -269,6 +269,23 @@ If your recall@10 is below 0.5, the problem is rarely "Pinecone is broken." Use 
 | Good results for specific queries, bad for paraphrases | Query phrasing mismatch | Add HyDE (Hypothetical Document Embeddings) or query rewriting |
 | Filter removes everything | Filter over-restricts the candidate pool | Test query without filter first; check metadata values match exactly |
 
+```mermaid
+flowchart TD
+    Start["Recall@10 below 0.5"] --> Q1{"Relevant doc never<br/>retrieved at all?"}
+    Q1 -->|"Yes"| C1["Check metric matches model<br/>(cosine vs dotproduct vs euclidean)"]
+    Q1 -->|"No"| Q2{"Scores cluster tightly<br/>with no clear winners?"}
+    Q2 -->|"Yes"| C2["Check for dimension mismatch<br/>or wrong model at query time"]
+    Q2 -->|"No"| Q3{"Relevant doc exists but<br/>in the wrong namespace?"}
+    Q3 -->|"Yes"| C3["Check namespace routing logic"]
+    Q3 -->|"No"| Q4{"Broad queries fine,<br/>specific queries fail?"}
+    Q4 -->|"Yes"| C4["Chunks likely too large<br/>reduce chunk size"]
+    Q4 -->|"No"| Q5{"Filter removes<br/>almost everything?"}
+    Q5 -->|"Yes"| C5["Filter over-restricts<br/>test without the filter"]
+    Q5 -->|"No"| C6["Query phrasing may not match<br/>document phrasing, try HyDE"]
+```
+
+*Work the table top to bottom before touching `top_k` — most retrieval failures trace to the pipeline, not the ANN algorithm.*
+
 ---
 
 ## Produce the Artifact

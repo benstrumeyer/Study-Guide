@@ -128,6 +128,12 @@ Ethernet wraps the IP packet in a **frame**. The Ethernet frame header includes:
 - **Source MAC address**: your network card's hardware address
 - **EtherType**: identifies the payload as IPv4 or IPv6
 
+```
+EtherType 0x0800 = IPv4
+EtherType 0x86DD = IPv6
+EtherType 0x0806 = ARP
+```
+
 Ethernet also adds a **trailer** (a frame check sequence, FCS) for error detection.
 
 The result is called an **Ethernet frame** and is what actually travels on the wire — or over the air if you are using Wi-Fi.

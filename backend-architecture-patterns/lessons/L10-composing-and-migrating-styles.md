@@ -119,6 +119,18 @@ The useful mental model is Jeff Bezos's "two-door" distinction: a one-way door i
 
 There is a well-worn path that successful systems travel. Not every system needs to travel the whole road, and the right stopping point depends on the system's actual characteristics. But understanding the path helps you recognize where you are and what the next move looks like.
 
+```mermaid
+stateDiagram-v2
+    [*] --> BigBallOfMud
+    BigBallOfMud --> LayeredMonolith: onboarding takes months
+    LayeredMonolith --> ModularMonolith: cross-feature changes<br/>keep colliding
+    ModularMonolith --> SelectiveServices: one module has a<br/>real scaling or team reason
+    SelectiveServices --> EventDrivenSeams: cross-service calls<br/>couple availability
+    EventDrivenSeams --> ServiceMeshCQRS: scale and audit<br/>needs justify the cost
+```
+
+*Each transition is earned by a named trigger signal, not a default progression — most systems should stop well before the last state.*
+
 **Stage 1: Big Ball of Mud**
 One process, one database, no enforced boundaries, fast to build, slow to change. The right architecture for a proof of concept or an early-stage product where the domain is not yet understood.
 

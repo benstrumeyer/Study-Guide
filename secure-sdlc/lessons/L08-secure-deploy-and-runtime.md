@@ -86,6 +86,20 @@ spec:
         key: prod/billing-service/db-url
 ```
 
+```mermaid
+sequenceDiagram
+    participant W as Workload
+    participant K as K8s Secret (synced)
+    participant O as External Secrets Operator
+    participant M as Secrets Manager
+    O->>M: fetch prod/billing-service/db-url
+    M-->>O: return secret value
+    O->>K: sync into native Secret
+    W->>K: read DATABASE_URL at startup
+    K-->>W: secret value, held in memory only
+```
+*The plaintext secret never touches a Dockerfile, an image layer, or a checked-in manifest — only the operator, the cluster secret store, and the running pod's memory see it.*
+
 **4. Define what "wrong" looks like at runtime, and route it to a human.**
 - Pick a small number of *security-relevant* signals — not "CPU is high," but "this service account just called an API it has never called before," "five failed auth attempts from one IP in ten seconds," "a process spawned inside the container that isn't in the expected binary allowlist."
 - Each signal needs: a detection query/rule, a severity, and a named routing destination (PagerDuty, Slack channel, on-call). A signal nobody reads is a checkbox, not a control.

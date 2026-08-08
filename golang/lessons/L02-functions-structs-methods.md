@@ -162,6 +162,19 @@ This is the most important judgment call in this rung. Use the following decisio
 2. You explicitly want to prevent callers from mutating the receiver through the method.
 3. You are implementing an interface where value-receiver semantics are expected (more on interfaces in L04).
 
+```mermaid
+flowchart TD
+    A["Choosing a receiver for method M on type T"] --> B{"Does M mutate the receiver?"}
+    B -->|"Yes"| C["Use pointer receiver *T"]
+    B -->|"No"| D{"Is T large<br/>(more than a handful of fields)?"}
+    D -->|"Yes"| C
+    D -->|"No"| E{"Do other methods on T<br/>already use pointer receivers?"}
+    E -->|"Yes"| C
+    E -->|"No"| F["Use value receiver T"]
+```
+
+*Value vs pointer receiver is decided once per type, not method by method — the moment any method needs a pointer, consistency pulls the rest along.*
+
 In practice, **most types whose methods mutate state end up with all pointer receivers**. Pure read-only value types (like a `Point{X, Y float64}` used only for math) are natural fits for value receivers.
 
 ```go

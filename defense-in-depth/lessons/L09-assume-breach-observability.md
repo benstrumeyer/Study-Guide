@@ -16,11 +16,49 @@ Concretely, this means three things have to exist and be wired together, not jus
 
 **1. Every layer emits a structured, correlatable signal.** Not "logs exist somewhere" — logs in a consistent schema, tagged with a correlation ID (also called a trace ID or request ID) that is generated at the edge and threaded through every hop: WAF/CDN → load balancer → API gateway → service → database. If the WAF logs `client_ip=1.2.3.4` and the auth service logs `user=alice` with no shared identifier connecting the two records, you can eyeball a correlation after the fact if you're lucky, but you can't alert on it in real time, and you definitely can't automate the join. OpenTelemetry trace context (`traceparent` header, W3C Trace Context spec) is the standard mechanism for this today; a homegrown `X-Request-Id` header works too as long as every layer actually reads it, logs it, and forwards it — which is the part that quietly breaks when a new service gets added and nobody wires it up.
 
+```javascript
+// shared/correlation.js — generate at the edge, forward on every hop
+function correlationMiddleware(req, res, next) {
+  req.correlationId = req.headers['x-correlation-id'] || crypto.randomUUID();
+  res.setHeader('x-correlation-id', req.correlationId);
+  next();
+}
+
+// A downstream call to another service must carry the same ID —
+// this is the line that silently goes missing when a new call site
+// gets added and nobody remembers to forward it.
+async function callBillingService(req, orderId) {
+  return fetch(`https://billing.internal/orders/${orderId}/eligibility`, {
+    headers: { 'x-correlation-id': req.correlationId },
+  });
+}
+```
+
 **2. Signals are aggregated somewhere queryable in near-real-time.** Logs sitting in per-instance disk files or cold S3 buckets with a six-hour ingestion lag are not observability, they're archaeology. You need a central store (a SIEM like Splunk/Elastic/Sentinel, or a logging platform like Datadog/CloudWatch Logs Insights/BigQuery) that can be queried within seconds to minutes of an event happening, because detection value decays fast — the whole point is to act before the attacker finishes what they started.
 
 **3. Correlation rules turn multi-layer noise into a single actionable signal.** This is the part most teams skip. They ship logs, they even set up alerts, but every alert fires on a single layer's event in isolation — "WAF blocked a request" — and because that happens thousands of times a day from automated scanners, the alert gets muted within a week. The move that actually works is writing rules that require agreement across layers: not "WAF blocked something" but "WAF blocked something from IP X, and within 15 minutes IP X also triggered 5 failed logins, and within the next 5 minutes an account that just logged in from IP X ran a query pattern it's never run before." Each clause alone is background noise. The conjunction, scoped to a shared IP/identity and a tight time window, is a page.
 
 The underlying reason this works is that a real attack has to touch multiple layers to accomplish anything — recon at the edge, credential abuse at auth, and value extraction at the data layer, per L01's whole premise about layered controls. If it has to cross multiple layers to succeed, it has to leave a trace at multiple layers. Assume breach just means you go collect and join those traces on purpose instead of hoping someone notices in a post-incident log dive three weeks later.
+
+```mermaid
+sequenceDiagram
+    participant Attacker
+    participant WAF
+    participant Auth as Auth Service
+    participant Data as Billing DB
+    participant SIEM
+
+    Attacker->>WAF: SQLi-shaped request, blocked
+    WAF->>SIEM: log block event, actor 203.0.113.44
+    Attacker->>Auth: 5 failed login attempts
+    Auth->>SIEM: log auth failure burst, actor 203.0.113.44
+    Attacker->>Data: anomalous query via stolen session
+    Data->>SIEM: log query event, actor svc_billing_readonly
+    SIEM->>SIEM: join events by actor within 10-minute window
+    Note over SIEM: any one event alone is noise,<br/>the joined chain pages security on-call
+```
+
+*Three single-layer events that are each background noise on their own become a page only when the SIEM joins them by actor and time window.*
 
 It's also worth separating this from a related but weaker thing organizations often mistake for it: **audit logging for compliance.** SOC 2 and ISO 27001 auditors want to see that access events are logged and retained — that's a checkbox, and it's necessary, but it is not the same claim as "we would detect an attack in progress." A system can pass a compliance audit on its logging posture and still have zero correlation rules, zero paging, and a nine-month gap between breach and discovery, because the audit only checked that the records exist somewhere, not that anyone is watching them in time to matter. Assume breach is the operational half of what compliance logging is only the paperwork half of.
 

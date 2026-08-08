@@ -43,6 +43,24 @@ React's `<Suspense>` boundary defines a unit of streaming. When React encounters
 
 The rest of the page — everything outside that `<Suspense>` boundary — is not blocked. It renders and streams normally.
 
+```mermaid
+sequenceDiagram
+    participant Browser
+    participant Server as Next.js Server
+    participant Stats as StatsWidget
+    participant Activity as RecentActivityWidget
+
+    Browser->>Server: GET /dashboard
+    Server-->>Browser: stream shell plus Suspense fallbacks
+    Server->>Stats: await fetchStats()
+    Server->>Activity: await fetchActivity()
+    Activity-->>Server: resolves first, 200ms
+    Server-->>Browser: stream Activity chunk, replace its fallback
+    Stats-->>Server: resolves second, 300ms
+    Server-->>Browser: stream Stats chunk, replace its fallback
+```
+*Two sibling Suspense boundaries stream independently — whichever resolves first reaches the browser first.*
+
 ### `loading.tsx` — the automatic Suspense wrapper
 
 Next.js provides a file-system shortcut: if you place a `loading.tsx` file in a route segment folder, it is automatically treated as the `fallback` for a `<Suspense>` boundary that wraps that segment's `page.tsx` (and its children). You get streaming without writing a single `<Suspense>` tag by hand for the page-level case.

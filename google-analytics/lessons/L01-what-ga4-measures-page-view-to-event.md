@@ -31,6 +31,22 @@ When you add GA4 to a website, you are connecting three distinct pieces:
 
 The chain of custody is: **browser fires event → gtag.js packages it → sends to Google's servers → routed to your Measurement ID → lands in your property → appears in reports.**
 
+```mermaid
+sequenceDiagram
+    participant Browser
+    participant Gtag as gtag.js
+    participant Collect as Google Collection Servers
+    participant Property as GA4 Property
+    participant Reports as Realtime / Standard Reports
+
+    Browser->>Gtag: page loads, gtag('config', 'G-XXXX')
+    Gtag->>Collect: POST /g/collect with event_name and params
+    Collect->>Property: route by Measurement ID
+    Property->>Reports: stream to Realtime within seconds
+    Property->>Reports: appear in standard reports after 24-48h
+```
+*The round trip from a fired event to a visible report, and the two speeds data travels at.*
+
 ### What an event actually is
 
 At the protocol level, a GA4 event is a JSON object with two required fields and an optional bag:

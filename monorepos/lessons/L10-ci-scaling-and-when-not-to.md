@@ -34,6 +34,17 @@ This is the compounding win that most teams underestimate. The first time you ru
 
 **Act Three: Shard remaining work.** After resolving cache hits, you have a residual set — tasks that are genuinely new and must be computed. If that residual is large enough to matter, you split it across parallel runners. Runner 1 gets tasks 1 through N/3, runner 2 gets N/3 through 2N/3, runner 3 gets the rest. All runners execute in parallel. Your CI pipeline gathers results when all are complete.
 
+```mermaid
+flowchart TD
+  A["PR opens"] --> B["Act 1: compute affected set from base ref"]
+  B --> C["Act 2: check remote cache for each affected task"]
+  C -->|Hit| D["Restore artifacts, skip execution"]
+  C -->|Miss| E["Act 3: shard remaining tasks across runners"]
+  E --> F["Run, then store new cache entries"]
+```
+
+*Affected-set computation narrows the work, the cache skips what's already proven, and sharding parallelizes whatever is genuinely left.*
+
 The key insight about sharding is that it compounds with caching, not instead of it. Sharding alone, without a remote cache, means that if you re-run CI (because a flaky test failed), all three runners repeat all their work. Caching alone, without sharding, means that uncached work runs serially on one machine. Together, they minimize both the time-to-result on first run (sharding) and the time-to-result on re-run (caching). Teams that add one without the other are leaving the most significant win on the table.
 
 ### Balancing Shards
@@ -43,6 +54,19 @@ Naive sharding divides the task list by count: runner 1 gets the first third, ru
 Better sharding strategies use historical timing data to produce time-balanced shards: each runner gets roughly equal estimated wall-clock work. Both Nx and Turborepo, in their cloud/hosted variants, track task timing and can produce time-aware distributions. If you are building your own sharding logic, you need to maintain a timing database and feed it into your shard-assignment algorithm. The goal is that all runners finish at roughly the same time, eliminating the long tail.
 
 A practical approximation for teams without timing data: sort tasks by an estimated cost proxy (number of source files, or just package size in bytes) and interleave them across shards rather than partitioning sequentially. This produces roughly balanced shards without requiring historical data.
+
+A GitHub Actions matrix is the common way to fan a sharded run across parallel runners:
+
+```yaml
+strategy:
+  matrix:
+    shard: [1, 2, 3, 4]
+steps:
+  - run: npx nx affected -t test --base=origin/main --parallel=3 \
+      --shard=${{ matrix.shard }}/${{ strategy.job-total }}
+```
+
+Each matrix job runs on its own runner and claims one slice of the affected set; the results are gathered once all jobs report back.
 
 ### Generators and the Consistency Problem
 

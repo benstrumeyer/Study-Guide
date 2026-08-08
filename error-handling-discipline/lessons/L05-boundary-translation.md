@@ -25,6 +25,15 @@ At every one of these, errors cross in **two directions**, and both need a delib
 
 2. **Outbound translation** (internal → external): your domain's rich, specific exceptions get converted into the boundary's contract — an HTTP status + error body, a gRPC status code, a queue ack/nack decision, a CLI exit code. This is the direction most teams under-invest in, and it's the focus of this lesson's artifact.
 
+```mermaid
+flowchart LR
+    Ext["External caller /<br/>third-party SDK"] -->|"inbound translation<br/>(anti-corruption layer)"| Boundary(("Boundary"))
+    Boundary -->|"internal domain call"| Domain["Domain / business logic"]
+    Domain -->|"internal exception"| Boundary
+    Boundary -->|"outbound translation<br/>(sanitized contract)"| Ext2["Client / downstream service"]
+```
+*Every boundary translates in both directions — foreign errors coming in, domain errors going out.*
+
 Why the shape actually has to *change*, not just get relabeled:
 
 | Property | Internal error | External contract |

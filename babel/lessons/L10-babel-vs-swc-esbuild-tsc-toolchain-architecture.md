@@ -89,6 +89,21 @@ TypeScript decorators are the classic example. The TypeScript decorator spec cha
 **Category 3: Configuration surface you depend on.**
 If you have a Babel config that threads through Webpack, Jest, Storybook, and a custom script, each of those integration points needs a verified equivalent in the new tool. swc integrations exist for most major tools but check version support and known issues before committing.
 
+```mermaid
+flowchart TD
+    A["Choosing a compile tool for a job"] --> B{"AST-level custom transform<br/>with no swc/esbuild equivalent?"}
+    B -->|Yes| C["Keep Babel for that transform"]
+    B -->|No| D{"Need maximum transform<br/>speed at scale?"}
+    D -->|Yes| E["Use swc or esbuild"]
+    D -->|No| F["Babel is fine"]
+    C --> G{"Need type checking<br/>or .d.ts emit?"}
+    E --> G
+    F --> G
+    G -->|Yes| H["Add tsc --noEmit as a<br/>separate, non-negotiable step"]
+    G -->|No| I["No tsc step needed<br/>(rare for a TypeScript project)"]
+```
+*The architectural decision path this lesson walks through: plugin dependency and speed decide the emitter; type safety always routes through tsc separately.*
+
 ---
 
 ## The Workflow (Copy This)

@@ -42,6 +42,31 @@ Different platforms implement workload identity differently, but the underlying 
 
 The spectrum matters here. At one end, you store a long-lived key and use it directly — maximum exposure, no automatic rotation. One step better: you store a long-lived key, but use it only to obtain a short-lived token, which you then use for actual requests — still has a stored secret, but blast radius is narrower. At the far end: pure platform identity with no stored credential whatsoever. No key file, no environment variable containing a secret, no rotation you're responsible for. The platform handles the full lifecycle.
 
+```python
+import boto3
+
+# No access key, no secret, no credentials file passed in — the SDK's
+# default credential chain finds the attached instance role or service
+# account automatically.
+client = boto3.client("secretsmanager")
+```
+
+```mermaid
+sequenceDiagram
+    participant Workload as VM or Pod
+    participant Platform as Platform Metadata Endpoint
+    participant SM as Secret Manager
+
+    Workload->>Platform: request identity token
+    Platform-->>Workload: short-lived signed token
+    Workload->>SM: GetSecretValue with token
+    SM->>SM: verify token signature and policy
+    SM-->>Workload: secret value
+    Note over Workload,SM: no long-lived credential ever stored
+```
+
+*The workload never holds a key — it presents a platform-issued token, and the manager verifies it.*
+
 ### The platform vouches: why this works
 
 The reason identity-based access is actually secure comes down to a question of trust anchors. Your code is running on hardware that the cloud provider controls. That hardware has a Trusted Platform Module or equivalent mechanism that allows the hypervisor to cryptographically attest to what's running on it. When the metadata endpoint issues a token, it's not just generating a random string — it's generating a signed assertion backed by platform-level cryptographic infrastructure. The secret manager validates that signature. If the signature is valid, the issuer (the platform) is vouching: "yes, this request came from a workload we launched with this identity."

@@ -36,6 +36,18 @@ SLSA (Supply-chain Levels for Software Artifacts) gives a name to a threat model
 
 The value of naming these three phases explicitly is that it forces you to think about handoffs. The transition from source to build is a handoff: the runner fetches source from somewhere, and "somewhere" is a trust boundary. The transition from build to distribution is a handoff: the artifact leaves the build machine and enters a registry, and that transition is also a trust boundary. Hardening means hardening the handoffs, not just the steady-state operations inside each phase.
 
+```mermaid
+flowchart TD
+    S["Source<br/>(code, pipeline definition, deps)"] -->|"checkout"| B["Build<br/>(runner executes pipeline)"]
+    B -->|"publish"| D["Distribution<br/>(registry, artifact store)"]
+    D -->|"pull / deploy"| C["Consumer"]
+
+    S -.->|"tamper: malicious commit,<br/>unreviewed workflow change"| S
+    B -.->|"tamper: unpinned action,<br/>compromised runner,<br/>install script"| B
+    D -.->|"tamper: mutable tag,<br/>overwritten artifact"| D
+```
+*Each handoff between source, build, and distribution is a trust boundary an attacker can tamper at.*
+
 ### Hardening the building blocks: digest pinning for pipeline components
 
 In rung 4 you learned to pin your application dependencies to exact versions. The same logic applies — with even greater force — to the pipeline's own building blocks.
@@ -88,7 +100,16 @@ Rung 6 named the phone-home as the primary mechanism of exfiltration: a maliciou
 
 A CI runner with unrestricted outbound internet access can reach any endpoint an attacker registers. A CI runner whose network egress is constrained to a known allowlist cannot. This is a strong control because it is largely decoupled from what the malicious code tries to do: it doesn't matter how clever the obfuscation is, how the payload was staged, or how many layers of indirection the exfiltration uses — if the runner cannot reach the attacker's endpoint, the call fails.
 
-Implementing egress control for CI typically involves running jobs in a network environment where outbound traffic passes through a proxy or firewall. The allowlist needs to include your dependency registries, your artifact stores, your cloud provider's APIs, and not much else. Unknown outbound connections can be logged and alerted on even if they are not blocked, providing visibility without the operational friction of a hard block.
+Implementing egress control for CI typically involves running jobs in a network environment where outbound traffic passes through a proxy or firewall. The allowlist needs to include your dependency registries, your artifact stores, your cloud provider's APIs, and not much else. Unknown outbound connections can be logged and alerted on even if they are not blocked, providing visibility without the operational friction of a hard block. A minimal allowlist config is nothing more than a short, named list:
+
+```yaml
+egress-policy:
+  mode: allowlist
+  allowed-endpoints:
+    - registry.npmjs.org:443
+    - github.com:443
+    - api.internal-registry.example.com:443
+```
 
 The friction of implementing egress control is real and organization-specific. The allowlist management requires ongoing work as your build's legitimate network needs change. Some organizations start with logging-only and move to blocking over time as the allowlist stabilizes. The key is directional: movement from "unrestricted" toward "constrained" reduces the attack surface at every increment, even if a full strict allowlist is a future state rather than day-one reality.
 

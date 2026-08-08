@@ -95,6 +95,15 @@ State these in advance, in writing, before you start the federation migration. I
 
 If none of these conditions is true, the honest answer is: start with a modular monolith or build-time composition, and set explicit trigger conditions that would prompt a revisit.
 
+```mermaid
+flowchart TD
+    A["Any trigger condition true?<br/>(blocked cadence, independent versioning,<br/>unmergeable acquisition, compliance isolation)"] -->|No| B["Modular monolith or<br/>build-time composition"]
+    A -->|Yes| C{"Does the org boundary<br/>match the proposed federation boundary?<br/>(Conway's Law check)"}
+    C -->|No — same team/manager/standup| B
+    C -->|Yes — genuinely separate orgs| D["Federation, with governance:<br/>shared-range owner, versioned contracts,<br/>deploy-skew testing, quarterly retro"]
+```
+*The trigger-condition check and the Conway's Law check are both required — a real trigger with a fake boundary still says no.*
+
 ### Conway's Law: The Architecture Must Match the Org
 
 Conway's Law — the observation that systems tend to mirror the communication structures of the organizations that build them — is not a suggestion. It is an architectural force. If you federate a frontend but the teams still share a sprint, a deploy pipeline, a shared Slack channel for breaking-change announcements, and a weekly cross-team sync to coordinate releases, you have not created organizational independence. You have created the paperwork of organizational independence while the reality remains tightly coupled. The federation infrastructure adds cost and risk; it buys nothing, because the coordination overhead it was supposed to eliminate is still present.

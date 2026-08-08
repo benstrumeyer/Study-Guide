@@ -68,6 +68,20 @@ Because severity and priority are independent, you get a two-by-two (really a fo
 
 This matrix is the central insight of the lesson. Once an engineer or QA person internalizes that severity and priority are genuinely different measurements, triage conversations become much cleaner. Instead of "how bad is this?" as a single question, you ask two separable questions and answer them with separate evidence.
 
+```json
+{
+  "id": "BUG-4821",
+  "summary": "PDF export silently fails for reports > 500 rows",
+  "severity": "S2-Major",
+  "priority": "P3-FixNextCycle",
+  "blastRadius": "~8% of users who export large reports",
+  "workaround": "CSV export works for all sizes",
+  "disposition": "fix-later",
+  "milestone": "v2.4"
+}
+```
+*Severity and priority are stored as two independent fields on the ticket — never derived from each other.*
+
 ### The Ranking Inputs
 
 Within a given priority tier, how do you sequence the work? Four inputs recur throughout this ladder and deserve internalization now:

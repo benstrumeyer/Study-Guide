@@ -35,6 +35,19 @@ Here is a concrete example. Suppose you are making a horror game and you write t
 2. **The player's actions must have meaningful, lasting consequences.**
 3. **Discovery should feel like archaeology — piecing together what happened rather than being told.**
 
+Ordered and ranked, so a future conflict already has a winner:
+
+```json
+{
+  "pillars": [
+    { "rank": 1, "statement": "The player must always feel unsafe, even when nothing is currently attacking them." },
+    { "rank": 2, "statement": "The player's actions must have meaningful, lasting consequences." },
+    { "rank": 3, "statement": "Discovery should feel like archaeology, piecing together rather than being told." }
+  ]
+}
+```
+*Pillars ranked so conflicts have a predetermined winner instead of a meeting.*
+
 Now a choice arrives: should the player be able to save anywhere, or only at specific save points? Let the pillars answer. Save-anywhere reduces anxiety between threats (violates pillar 1). Save points create consequential decisions about *when* to push forward (serves pillar 2). Save points also create discovery moments — the player finds the next save point and feels relief, reads the room around it, infers what it meant to the previous inhabitants (serves pillar 3). Three pillars, one answer. The designer did not have to argue for twenty minutes in a meeting. The pillars argued on their own.
 
 ### The Prototyping and Iteration Loop

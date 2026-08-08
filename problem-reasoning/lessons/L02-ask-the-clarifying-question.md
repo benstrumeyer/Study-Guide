@@ -97,6 +97,17 @@ Once you have applied the fork test, sort your gaps into three buckets:
 
 **Can-defer.** Either the question's leverage is low, or the answer will become obvious as I work, or I do not need to know until a later stage. Park it. You may never need to ask it.
 
+```mermaid
+flowchart TD
+    A["Gap identified"] --> B{"Does the answer fork my approach?"}
+    B -->|No| C["Can-defer"]
+    B -->|Yes| D{"Can I resolve it myself quickly?"}
+    D -->|Yes| E["Can-resolve-myself"]
+    D -->|No| F["Must-ask-now"]
+    F --> G["Phrase as statement-plus-default"]
+```
+*The fork test decides whether a gap needs to be asked about at all; only then does the question become how to phrase it.*
+
 The discipline here is to be honest about which bucket you are assigning a question to. "Can-resolve-myself" is not a place to hide questions you are afraid to ask. "Can-defer" is not a place to park questions that actually fork your approach. The triage is only useful if it is honest.
 
 ### Timing: the cost curve is steep

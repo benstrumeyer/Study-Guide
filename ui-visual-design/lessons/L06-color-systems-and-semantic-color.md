@@ -38,6 +38,25 @@ There are three categories of roles:
 
 **Semantic colors** carry meaning about system state. Success, warning, danger, info — these are the four canonical semantic slots, though some systems add more. A semantic color's entire job is to be immediately recognizable as its meaning. When a user sees the danger color, they should instantly feel "something is wrong here — pay attention." That recognition only works if the semantic colors are consistent and if they are not also appearing as decoration. If you use your success green on a promotional banner because it "felt fresh," you have broken your semantic system. The next time someone sees that green on a form field, their gut will say "this is probably fine" even if the form is actually in a warning state.
 
+```css
+:root {
+  /* neutral: does most of the work */
+  --neutral-100: #f3f4f6;
+  --neutral-800: #1f2937;
+
+  /* accent: sparing, interactive only */
+  --accent-500: #2563eb;
+
+  /* semantic: fixed meaning, never decoration */
+  --success-600: #16a34a;
+  --danger-600: #dc2626;
+}
+
+.button-primary { background: var(--accent-500); }
+.badge-danger   { background: var(--danger-600); }
+```
+*Three roles, three variable groups — a promo banner reaching for `--danger-600` "because red pops" is the mistake this structure is built to make visible.*
+
 ### Lightness/value as the structural axis
 
 When designers talk about building a "color ramp" or a "color scale," they are talking about systematically varying the **lightness/value** of a given hue across a range — from very light (nearly white, called a **tint**) to very dark (nearly black, called a **shade**), with the full-saturation version of the hue sitting somewhere in the middle of the range.

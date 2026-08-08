@@ -76,6 +76,24 @@ The dominant PBR workflow today is the **metallic-roughness model**, used by glT
 
 **Height/Displacement Map:** Greyscale texture used to actually displace vertex positions (tessellation displacement) or simulate depth via parallax occlusion mapping. Less commonly encountered in real-time work but used in high-quality cinematics and terrain systems.
 
+This is what those maps actually look like wired together on disk — a glTF material node, the metallic-roughness workflow expressed as data rather than prose:
+
+```json
+{
+  "pbrMetallicRoughness": {
+    "baseColorTexture": { "index": 0 },
+    "metallicRoughnessTexture": { "index": 1 },
+    "metallicFactor": 1.0,
+    "roughnessFactor": 1.0
+  },
+  "normalTexture": { "index": 2 },
+  "occlusionTexture": { "index": 3 },
+  "emissiveFactor": [0, 0, 0]
+}
+```
+
+*`metallicRoughnessTexture` packs roughness in G and metallic in B — one texture slot, two maps, per the ORM convention.*
+
 ---
 
 ### sRGB vs Linear: The Color Space Trap

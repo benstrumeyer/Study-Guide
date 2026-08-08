@@ -119,6 +119,23 @@ The toolkit for reduced-motion alternatives is smaller but sufficient:
 
 What reduced-motion variants should *not* do: replace one problematic motion with another. A full-screen slide replaced by a full-screen zoom is not an improvement. The vestibular concern with zoom is the same as with slides — rapid movement across a large spatial range.
 
+```css
+.modal {
+  transform: translateY(24px);
+  opacity: 0;
+  transition: transform 350ms ease-out, opacity 350ms ease-out;
+}
+.modal.is-open { transform: translateY(0); opacity: 1; }
+
+@media (prefers-reduced-motion: reduce) {
+  .modal {
+    transform: none;               /* no spatial travel */
+    transition: opacity 80ms ease-out;
+  }
+}
+```
+*Same "a modal appeared" information in both variants — only the spatial slide is removed under reduced motion.*
+
 ### Vestibular triggers to specifically avoid
 
 Even without a `prefers-reduced-motion` check, these patterns should prompt hard scrutiny regardless of user settings, because their potential for harm is high:

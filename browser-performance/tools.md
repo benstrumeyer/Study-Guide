@@ -107,9 +107,9 @@ The staff move is that the incident is not the time to add instrumentation — b
 
 - [Debugging at staff level](./debug.md) — the playbook that drives every instrument on this panel.
 - [The concepts ladder](./high-level-lesson.md) — the ten rungs each tool lets you observe (this guide's ladder lives in `high-level-lesson.md`; there is no separate `concepts.md`).
-- [L06 — Flame-chart profiler](./L06-flame-chart-profiler.md) — reading the Performance panel and cornering forced synchronous layout.
-- [L07 — Layer explosion](./L07-layer-explosion.md) — the Layers panel and the VRAM cost of over-promotion.
-- [L08 — RUM, INP percentiles & memory leaks](./L08-rum-inp-memory-leak.md) — field data, p75, and the three-snapshot heap technique.
+- [L06 — Flame-chart profiler](./lessons/L06-flame-chart-profiler.md) — reading the Performance panel and cornering forced synchronous layout.
+- [L07 — Layer explosion](./lessons/L07-layer-explosion.md) — the Layers panel and the VRAM cost of over-promotion.
+- [L08 — RUM, INP percentiles & memory leaks](./lessons/L08-rum-inp-memory-leak.md) — field data, p75, and the three-snapshot heap technique.
 - [Browser rendering pipeline](../browser-rendering-pipeline/_index.md) — the pipeline stages these instruments watch.
 - [Web performance](../web-performance/_index.md) — the broader delivery-and-loading view.
 - [Profiling & benchmarking](../profiling-benchmarking/_index.md) — measuring rigorously beyond a single flame chart.

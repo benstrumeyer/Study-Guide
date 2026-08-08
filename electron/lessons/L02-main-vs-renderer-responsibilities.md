@@ -137,6 +137,20 @@ For the example:
 - Main returns: `{ content: string, path: string } | null`
 - Renderer does: render `content` into a `<pre>`, show `path` in a header
 
+```mermaid
+sequenceDiagram
+  participant R as Renderer
+  participant M as Main
+
+  R->>M: send open-file-request
+  M->>M: run dialog.showOpenDialog
+  M->>M: read file with fs.promises.readFile
+  M-->>R: reply with content and path
+  R->>R: render content into pre element
+```
+
+*The temporal order behind the responsibility map above — who asks, who acts, who receives.*
+
 **5. Stub both sides without wiring them together.**
 
 Write the skeletons. Empty function bodies, `TODO` comments for the IPC channel, no actual calls across the boundary yet. The goal is to force yourself to think through the interface before implementing it.

@@ -324,7 +324,7 @@ Same three moves, different syntax: `draw()` inside `@composite` *is* `chain`, `
 - L03, [Reading the Shrink: From Failure to Minimal Counterexample](./L03-reading-the-shrink.md) — what happens when one of these generators finds a real failure, and why `chain`-heavy generators can shrink worse.
 - L04, [The Property Patterns Playbook](./L04-property-patterns-playbook.md) — now that you can generate a realistic `Order`, this is what to *assert* about it.
 - L09, [Finding the High-Value Boundary: APIs, Concurrency, and Security](./L09-high-value-fuzzing-targets.md) — where domain generators like this one pay for themselves fastest.
-- [../testing-strategy/_index.md](../testing-strategy/_index.md) — where generative tests fit relative to unit/integration/e2e investment.
-- [../domain-driven-design/_index.md](../domain-driven-design/_index.md) — the invariant-and-validation vocabulary this lesson borrows for "what makes a value valid."
-- [../api-design/_index.md](../api-design/_index.md) — request/response schemas are one of the most common generator targets in practice.
-- [../typescript/_index.md](../typescript/_index.md) and [../python/_index.md](../python/_index.md) — language-specific idioms for fast-check and Hypothesis respectively.
+- [../testing-strategy/_index.md](../../testing-strategy/_index.md) — where generative tests fit relative to unit/integration/e2e investment.
+- [../domain-driven-design/_index.md](../../domain-driven-design/_index.md) — the invariant-and-validation vocabulary this lesson borrows for "what makes a value valid."
+- [../api-design/_index.md](../../api-design/_index.md) — request/response schemas are one of the most common generator targets in practice.
+- [../typescript/_index.md](../../typescript/_index.md) and [../python/_index.md](../../python/_index.md) — language-specific idioms for fast-check and Hypothesis respectively.

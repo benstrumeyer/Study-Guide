@@ -27,6 +27,17 @@ When the browser needs to produce a frame, it walks through roughly these stages
 3. **Paint** — rasterize the actual pixels: colors, shadows, text, borders, into layers.
 4. **Composite** — take the already-painted layers and stack them on screen, positioning and blending them, ideally on the GPU.
 
+```mermaid
+flowchart TD
+    A["Property changes<br/>(animation frame)"] --> B{"Is it transform<br/>or opacity?"}
+    B -->|"No: width, top,<br/>margin, etc."| C["Layout<br/>(recompute geometry)"]
+    C --> D["Paint<br/>(rasterize pixels)"]
+    D --> E["Composite<br/>(stack layers, GPU)"]
+    B -->|"Yes"| E
+```
+
+*transform and opacity skip straight to compositing; every other property pays for layout and paint on every single frame.*
+
 Most CSS properties, when animated, force the browser back to step 2 or step 3 on every single frame. Animate `width`, `height`, `top`, `left`, `margin`, `padding` — any of these — and the browser has to redo layout every frame, because changing any of them can move other elements. That's the "re-survey the lot" cost. Do it 60 times a second on a busy page and you get **jank**: dropped frames, visible stutter, an animation that looks cheap even if the design behind it wasn't.
 
 `transform` and `opacity` are different. A `transform` (translate, scale, rotate, skew) doesn't change an element's layout box at all — as far as layout is concerned, the element never moved. It only changes where the *already-painted* layer gets composited on screen. `opacity` is similar: it doesn't require repainting the element's insides, just blending an existing layer at a different alpha. Both can be handled entirely at the **compositor** stage, frequently on the GPU, without touching layout or paint at all. That's why "GPU-friendly" and "compositor-friendly" both point at the same short list: `transform` and `opacity`. Everything smooth you've ever felt in a well-built interface is very likely built almost entirely from those two properties.

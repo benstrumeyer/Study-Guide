@@ -39,6 +39,16 @@ At the highest level, the classical steps are:
 
 Modern engines abstract most of this away. You write a **material** (which compiles to shader code) and configure **lights**, and the engine handles the pipeline orchestration. But knowing the stages matters when you hit performance problems or visual artifacts, because symptoms map directly onto stages.
 
+```mermaid
+flowchart TD
+    A[Geometry submission] --> B[Vertex shading]
+    B --> C[Rasterization]
+    C --> D[Fragment shading]
+    D --> E["Depth/stencil testing"]
+    E --> F[Output to screen or buffer]
+```
+*The classical stages of the GPU render pipeline, run once per frame.*
+
 ### Forward vs. Deferred Rendering
 
 One of the biggest architectural choices in a render pipeline is when lighting calculations happen.
@@ -63,6 +73,17 @@ Up until roughly a decade ago, game artists had to hand-tune material properties
 When an artist uses PBR correctly, a material looks believable under any lighting condition — day, night, indoors, outdoors — without needing to retune per-scene. This is why modern games can ship assets that feel consistent across wildly different environments.
 
 All three major engines (Unity, Unreal, Godot) use PBR as their standard material model. The terminology differs slightly (Unreal calls its PBR system the "physically-based material" model; Unity calls its equivalent "Standard" or "Lit"), but the underlying physics are equivalent.
+
+```json
+{
+  "material": "CrateWood",
+  "shader": "Universal Render Pipeline/Lit",
+  "albedo": "wood_basecolor.png",
+  "normalMap": "wood_normal.png",
+  "metallic": 0.0,
+  "roughness": 0.65
+}
+```
 
 ### Global Illumination: The Holy Grail
 

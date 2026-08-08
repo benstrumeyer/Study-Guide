@@ -33,6 +33,20 @@ The first fifteen minutes decide whether you spend one hour or six. The order is
 
 Why this order and not "just run strace"? Because `strace` and `perf` are expensive — they can tip a struggling process over or make timing bugs vanish — and they answer *narrow* questions. Spending them before you've narrowed the world with the free tools is how you burn twenty minutes and a false trail. Cheap-and-broad first, expensive-and-narrow last, every time.
 
+```mermaid
+flowchart TD
+    A["top header row:<br/>load average + %us/%sy/%wa/%id"] -->|"high %us"| B["CPU world:<br/>go profile"]
+    A -->|"high %wa"| C["I/O world:<br/>go to iostat"]
+    A -->|"high load, high %id"| D["ps: check state letter"]
+    D -->|"D state"| E["stuck in kernel on I/O,<br/>SIGKILL won't help"]
+    D -->|"R state, doing nothing useful"| F["strace earns its overhead"]
+    D -->|"Z state"| G["parenting/reaping bug,<br/>not a resource one"]
+    A --> H["dmesg / journal:<br/>did the kernel already kill something?"]
+    H --> I["specialist tool chosen by 1-3:<br/>ss, iostat, /proc/pid/fd, cgroup files"]
+```
+
+*Each step is free and eliminates half the remaining tree before you spend anything expensive.*
+
 ---
 
 ## Localizing the fault

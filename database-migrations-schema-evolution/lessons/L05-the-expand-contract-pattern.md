@@ -14,6 +14,19 @@ The expand-contract pattern is the fix, and it's older than "expand-contract" as
 
 Three PRs. Three deploys. Three points where you can stop, look around, and decide "yes, continue" or "no, revert this one step" instead of betting the whole rename on one shot.
 
+```mermaid
+stateDiagram-v2
+    [*] --> Expand
+    Expand --> Migrate : backfill done, dual-write proven
+    Migrate --> Contract : reads flipped, bake time passed
+    Contract --> [*] : old column dropped
+
+    Expand : add new column, dual-write, old code unaffected
+    Migrate : backfill data, verify equivalence, flip reads to new column
+    Contract : stop writing old column, then drop it
+```
+*Each phase is its own deploy that can bake or revert on its own before the next one begins.*
+
 ## What's actually happening
 
 The core insight is that a **schema change** and a **code change** are two different kinds of risk, and expand-contract refuses to let you take both at once.

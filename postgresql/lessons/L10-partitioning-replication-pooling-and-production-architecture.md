@@ -79,6 +79,17 @@ PgBouncer supports three pooling modes:
 
 The design decision at production scale is almost always: **PgBouncer in transaction mode** with a pool size tuned to the number of connections Postgres can serve efficiently (often somewhere in the dozens to low hundreds, verify with your own benchmarks and hardware). Behind that, your application connects to PgBouncer as if it were Postgres; PgBouncer handles all the multiplexing.
 
+```mermaid
+flowchart TD
+    App["Application instances<br/>(hundreds of client connections)"] --> PGB["PgBouncer<br/>(transaction pooling, ~25 backends)"]
+    PGB --> Primary["Primary<br/>(writes, strong reads)"]
+    Primary -- "async WAL stream" --> R1["Read replica 1"]
+    Primary -- "async WAL stream" --> R2["Read replica 2"]
+    PGB -- "read-heavy queries" --> R1
+    PGB -- "read-heavy queries" --> R2
+```
+*PgBouncer multiplexes many application connections onto a small backend pool, routing writes to the primary and read-heavy traffic to replicas that lag asynchronously behind it.*
+
 ### Failover and High Availability
 
 Physical replication alone does not give you automatic failover — it gives you a warm standby you can promote manually. **High availability** requires:

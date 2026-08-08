@@ -17,6 +17,16 @@ JavaScript in the browser runs on a single thread. That same thread is responsib
 
 The critical misconception to dispel early: `async`/`await` and Promises do not give you a second thread. They give you cooperative scheduling — a way to yield the thread back to the event loop between chunks of work so other tasks (including paint) can interleave. But if a single synchronous chunk is long (say, a loop summing a million numbers), `await`ing before or after it does nothing to help; the thread is still tied up for the duration. True parallel execution — work that literally proceeds at the same wall-clock time on a different CPU core — requires a second thread, which is exactly what a Web Worker provides.
 
+```js
+// Looks async. Still blocks the main thread for the full loop duration —
+// nothing inside it is ever awaited, so nothing ever yields.
+async function sumBillion() {
+  let sum = 0;
+  for (let i = 0; i < 1_000_000_000; i++) sum += i;
+  return sum;
+}
+```
+
 **Mental model:** one chef in one kitchen. The chef can decide what order to cook dishes (async scheduling), but they can only do one thing at a time. A worker is a second chef in a second kitchen.
 
 **Handle:** Write a page with a button that runs a deliberately heavy synchronous loop (e.g., summing a huge array in a tight `for` loop) on click. Add a CSS spinner animation and observe it stop dead during the computation. Then wrap the loop in `async/await` and prove the spinner *still* freezes — because async did not move the work off the thread. Write a one-paragraph explanation of why.
@@ -43,7 +53,14 @@ The worker's global scope is `DedicatedWorkerGlobalScope` — reachable as `self
 
 Workers run in a completely separate global scope with no access to `document`, `window`, or any DOM node. Attempting to reference `document` inside a worker throws a `ReferenceError`. This is not a limitation that will be lifted — it is intentional. The DOM is not thread-safe, and allowing concurrent mutation from multiple threads would require locks throughout the rendering engine.
 
-What workers *do* have access to is substantial: `fetch`, `WebSocket`, `IndexedDB`, the Cache API, `crypto`, `setTimeout`/`setInterval`, `WebAssembly`, `WebGL` via `OffscreenCanvas`, `console`, `URL`, and most of the ECMAScript standard library. The practical consequence is a clean split: **compute and I/O belong in the worker; DOM mutation belongs on the main thread.** After a worker finishes a data transformation it posts the result back, and the main thread takes that plain data and updates the UI with it. This boundary is not just a constraint — it is good architecture. Workers force you to write pure-ish data pipelines separate from rendering concerns.
+What workers *do* have access to is substantial: `fetch`, `WebSocket`, `IndexedDB`, the Cache API, `crypto`, `setTimeout`/`setInterval`, `WebAssembly`, `WebGL` via `OffscreenCanvas`, `console`, `URL`, and most of the ECMAScript standard library.
+
+```js
+// worker.js
+console.log(typeof window);   // "undefined" — window does not exist here
+console.log(typeof document); // "undefined"
+console.log(self === globalThis); // true — self is the worker's global
+``` The practical consequence is a clean split: **compute and I/O belong in the worker; DOM mutation belongs on the main thread.** After a worker finishes a data transformation it posts the result back, and the main thread takes that plain data and updates the UI with it. This boundary is not just a constraint — it is good architecture. Workers force you to write pure-ish data pipelines separate from rendering concerns.
 
 **Handle:** Take a task that mixes computation and DOM updates (e.g., filter and sort a large array, then render a list). Split it cleanly: write the worker half that does only the filter/sort and returns a plain array, and the main-thread half that does only the `innerHTML` / `appendChild` rendering. For each boundary decision, write one sentence justifying why that work lives where it does.
 
@@ -96,6 +113,15 @@ The competing alternative is *yielding* on the main thread: breaking work into s
 **Cluster: The raw `postMessage` ergonomics problem; RPC via ES Proxy; Comlink's `expose`/`wrap`/`proxy`/`transfer`; custom transfer handlers; leaky-abstraction caveats**
 
 Raw `postMessage` at scale becomes a message-switchboard nightmare: you manually assign type strings or request IDs, correlate responses, and handle errors out-of-band. Comlink (from Google Chrome Labs) solves this with a thin RPC layer built on ES `Proxy`. You `Comlink.expose(obj)` inside the worker and `Comlink.wrap(worker)` on the main thread. The returned proxy makes every property access and method call look synchronous and local — but every operation returns a `Promise`, resolved when the message round-trip completes.
+
+```js
+// worker.js
+Comlink.expose({ add: (a, b) => a + b });
+
+// main.js
+const remote = Comlink.wrap(worker);
+const total = await remote.add(2, 3); // reads like a local call; is a postMessage round-trip
+```
 
 Key API surface:
 - `Comlink.proxy(fn)` — wraps a callback function so it can cross the boundary. Without this, functions cannot be passed as arguments (they are not cloneable).
@@ -160,6 +186,12 @@ At this rung you can see the whole map:
 Worklets are not general-purpose; they exist to slot into specific rendering pipeline stages with minimal latency.
 
 **OffscreenCanvas** — a canvas that is not attached to the DOM and can be used in a worker. Call `canvas.transferControlToOffscreen()` on a main-thread `<canvas>` element to hand full rendering control to a worker. From there the worker can use `requestAnimationFrame` (in dedicated workers), WebGL, or 2D context APIs to render at full speed without touching the main thread. Available across major browsers since March 2023 (check current docs for edge-case support).
+
+```js
+// main.js — after this call the main thread can no longer draw to `canvas`
+const offscreen = canvas.transferControlToOffscreen();
+worker.postMessage({ canvas: offscreen }, [offscreen]);
+```
 
 **Composing the pieces:** a non-trivial multi-context app might use: a dedicated worker pool (Rung 8) for CPU tasks with Comlink RPC (Rung 7) for ergonomics, transferable `ArrayBuffer`s (Rung 5) for large data payloads, a `SharedArrayBuffer` ring buffer (Rung 9) for high-frequency audio or animation data, `OffscreenCanvas` in a dedicated worker for a chart or canvas-based UI element, and a service worker for network caching — each context chosen by matching the work's latency and threading requirements to the context's guarantees.
 

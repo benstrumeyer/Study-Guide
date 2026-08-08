@@ -44,6 +44,16 @@ Every `SELECT` that should see only live data must add `WHERE deleted_at IS NULL
 
 None of these is fatal. They are a tax. The question is whether the benefit — recoverability — is worth the perpetual interest payment. For some entities it clearly is: if recovering a deleted user requires no more than clearing a flag, and accidental deletions happen regularly, the tax is worth paying. For others — ephemeral events, log entries, rows that are never truly "deleted" by users but are cleaned up by automated processes — the tax is pure waste.
 
+```mermaid
+stateDiagram-v2
+    [*] --> Live
+    Live --> Deleted : soft delete<br/>sets deleted_at
+    Deleted --> Live : undelete<br/>clears deleted_at
+    Deleted --> Purged : retention job<br/>hard-deletes after N days
+    Purged --> [*]
+```
+*A soft-deleted row is not gone, just relocated to a state every query must know to exclude.*
+
 ### Append-only audit: facts inserted, never updated
 
 The audit log takes a different approach. Rather than flagging the live row, you keep a separate table that accumulates one row per change. The live table remains clean and efficient. The history table grows monotonically.

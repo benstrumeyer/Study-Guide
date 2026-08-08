@@ -52,6 +52,22 @@ Across service boundaries, you have no such luck. If `OrderService` calls `Inven
 
 The rule of thumb: **if two operations must succeed or fail together, they belong inside the same transactional boundary.** That almost always means the same service or the same database. When you are drawing a service boundary, ask: "What breaks if I can guarantee eventual consistency here but not immediate consistency?" If the answer is "the core business invariant is violated," the boundary is in the wrong place.
 
+```mermaid
+sequenceDiagram
+    participant Client
+    participant OrderFulfillment
+    participant InventoryManagement
+    participant PaymentProcessing
+    Client->>OrderFulfillment: place order
+    OrderFulfillment->>InventoryManagement: reserve stock
+    InventoryManagement-->>OrderFulfillment: reservation confirmed
+    OrderFulfillment->>PaymentProcessing: charge card
+    PaymentProcessing-->>OrderFulfillment: charge declined
+    OrderFulfillment->>InventoryManagement: release reservation, compensating action
+    OrderFulfillment-->>Client: order failed
+```
+*A saga: no distributed transaction spans the three services, so a late failure needs an explicit compensating step to undo the earlier reservation.*
+
 ### Sync vs. Async
 
 Every interaction between two components is either synchronous (the caller waits for a response) or asynchronous (the caller fires a message and continues; the response, if any, arrives later through a different channel). These are not just implementation choices — they encode fundamentally different assumptions about time and coupling.
@@ -75,6 +91,24 @@ The choice between REST, gRPC, and GraphQL is not a religious preference. Each o
 **REST** (HTTP + JSON, resource-oriented): Loose coupling, wide tooling support, human-readable payloads, easy to cache. The tradeoff is that REST has no enforced schema by default — you are relying on documentation and convention unless you add OpenAPI. Over-fetching (getting more fields than you need) and under-fetching (needing multiple requests to assemble one view) are endemic problems as systems grow. REST is the right default for external APIs where client diversity is high and you don't control the callers.
 
 **gRPC** (HTTP/2 + Protocol Buffers, procedure-oriented): Tight coupling by design — the `.proto` file *is* the contract, and both client and server are generated from it. This is a strength (schema drift is impossible) and a weakness (changing the contract requires coordinated regeneration). gRPC gives you strongly-typed, high-throughput, low-latency calls with streaming support. It is the right choice for internal service-to-service communication where both sides are owned by the same organization and performance matters. The operational cost: browser clients cannot call gRPC directly, the `.proto` files must be versioned carefully, and debugging requires tooling (the binary encoding is not human-readable).
+
+```protobuf
+service InventoryManagement {
+  rpc ReserveStock (ReserveStockRequest) returns (ReserveStockResponse);
+}
+
+message ReserveStockRequest {
+  string order_id = 1;
+  string sku = 2;
+  int32 quantity = 3;
+}
+
+message ReserveStockResponse {
+  bool reserved = 1;
+  string reservation_id = 2;
+}
+```
+*Client and server are both generated from this file — a field renamed here fails the build on both sides rather than at runtime.*
 
 **GraphQL**: The client specifies the exact shape of the data it needs. This solves over/under-fetching by design and is excellent for product APIs where many different clients (mobile, web, third-party) need to compose data differently. The tradeoff: query complexity is moved to the client, caching is harder (every query is a POST to the same endpoint), and naive resolvers produce N+1 database query problems at scale. GraphQL is not a replacement for a well-designed internal API — it is a translation layer, typically at the BFF (backend-for-frontend) level.
 

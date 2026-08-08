@@ -200,6 +200,37 @@ KEY CHOICE NOTE:
        renamed without touching post_tags.
 ```
 
+```mermaid
+erDiagram
+    USER ||--o{ POST : authors
+    POST }o--o{ TAG : "tagged with"
+    POST ||--o{ POST_TAGS : ""
+    TAG ||--o{ POST_TAGS : ""
+
+    USER {
+        int id PK
+        text email UK
+        text display_name
+        timestamptz created_at
+    }
+    POST {
+        int id PK
+        text title
+        text body
+        timestamptz published_at
+        int author_id FK
+    }
+    TAG {
+        int id PK
+        text name UK
+    }
+    POST_TAGS {
+        int post_id FK
+        int tag_id FK
+    }
+```
+*The blogging schema above: `post_tags` is the join table the many-to-many between Post and Tag actually requires.*
+
 ---
 
 ## Pitfalls

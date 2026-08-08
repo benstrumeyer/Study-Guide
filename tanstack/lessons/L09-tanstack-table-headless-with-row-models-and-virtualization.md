@@ -80,6 +80,23 @@ Each stage produces a new array of rows. Calling `table.getRowModel()` returns t
 
 This is why the import list in your table file is a direct map of which features you are paying for. No import, no work, no bundle cost.
 
+```mermaid
+flowchart TD
+  A[Raw data + columns] --> B["getCoreRowModel (mandatory)"]
+  B --> C{"getFilteredRowModel registered?"}
+  C -->|yes| D[Apply column filters]
+  C -->|no| E{"getSortedRowModel registered?"}
+  D --> E
+  E -->|yes| F[Apply sorting]
+  E -->|no| G{"getPaginationRowModel registered?"}
+  F --> G
+  G -->|yes| H[Slice to current page]
+  G -->|no| I[table.getRowModel returns these rows]
+  H --> I
+```
+
+*Every stage is opt-in; the pipeline always runs core → filter → sort → paginate in that order, skipping any stage you never registered.*
+
 ### Controlled state and `onXxxChange`
 
 TanStack Table follows the same controlled/uncontrolled pattern as React inputs. If you pass `state.sorting`, the table uses it. If you also pass `onSortingChange`, the table calls it when the user clicks a column header. You close the loop by wiring the handler to a `useState` (client-side) or a URL search param setter (as you built in rung 8).

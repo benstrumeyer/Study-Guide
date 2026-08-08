@@ -225,12 +225,12 @@ Sibling lessons in this guide build directly on the inventory habit from this le
 
 Existing corpus guides worth cross-referencing:
 
-- [../api-design/_index.md](../api-design/_index.md) — designing the shape this lesson teaches you to read from the outside in.
-- [../api-design-beyond-rest/_index.md](../api-design-beyond-rest/_index.md) — the same implicit-contract problem shows up identically in GraphQL, gRPC, and RPC-style APIs.
-- [../microservices/_index.md](../microservices/_index.md) — why independently-deployed services produce this problem in the first place.
-- [../distributed-systems/_index.md](../distributed-systems/_index.md) — the deeper failure modes (partial failure, retries, idempotency) that showed up as "behavior" rows in the inventory above.
-- [../testing-strategy/_index.md](../testing-strategy/_index.md) and [../integration-e2e-testing/_index.md](../integration-e2e-testing/_index.md) — where contract tests fit among other kinds of tests you already run.
-- [../message-queues/_index.md](../message-queues/_index.md) — background for L09's async version of this same exercise.
-- [../domain-driven-design/_index.md](../domain-driven-design/_index.md) — bounded contexts as the organizational reason implicit contracts form at team boundaries in the first place.
+- [../api-design/_index.md](../../api-design/_index.md) — designing the shape this lesson teaches you to read from the outside in.
+- [../api-design-beyond-rest/_index.md](../../api-design-beyond-rest/_index.md) — the same implicit-contract problem shows up identically in GraphQL, gRPC, and RPC-style APIs.
+- [../microservices/_index.md](../../microservices/_index.md) — why independently-deployed services produce this problem in the first place.
+- [../distributed-systems/_index.md](../../distributed-systems/_index.md) — the deeper failure modes (partial failure, retries, idempotency) that showed up as "behavior" rows in the inventory above.
+- [../testing-strategy/_index.md](../../testing-strategy/_index.md) and [../integration-e2e-testing/_index.md](../../integration-e2e-testing/_index.md) — where contract tests fit among other kinds of tests you already run.
+- [../message-queues/_index.md](../../message-queues/_index.md) — background for L09's async version of this same exercise.
+- [../domain-driven-design/_index.md](../../domain-driven-design/_index.md) — bounded contexts as the organizational reason implicit contracts form at team boundaries in the first place.
 
 A concrete next step if you want to internalize this before reading L02: pick a real integration point in a codebase you have access to, and build the nine-row table above for it. You will almost certainly find at least one "No" in the spec-coverage column you didn't expect.

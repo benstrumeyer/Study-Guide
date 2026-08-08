@@ -92,6 +92,14 @@ When you do need to invalidate, CloudFront supports two path formats:
 
 **Propagation is not instant**: after you submit an invalidation request, CloudFront must propagate it to all edge locations globally. This typically completes within seconds to a few minutes, but it is *not* atomic. During propagation, different edge locations may be serving different versions of the content. This is another argument for versioned filenames: there is no in-flight ambiguity because old filenames remain valid until they expire naturally.
 
+A single-path invalidation from a deploy script is one CLI call:
+
+```bash
+aws cloudfront create-invalidation \
+  --distribution-id E1ABCDEFGHIJKL \
+  --paths "/images/*"
+```
+
 ---
 
 ## The Workflow (copy this)

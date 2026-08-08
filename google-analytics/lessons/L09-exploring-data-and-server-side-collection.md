@@ -176,6 +176,20 @@ You can optionally also send `user_id` at the top level of the payload to use th
 
 When Reporting Identity is set to Blended or Observed, GA4 uses the `user_id` to link this event to the same user as all other events from that authenticated user, even if the `client_id` does not match (e.g., the user switched devices).
 
+```mermaid
+sequenceDiagram
+    participant Browser
+    participant GA4 as GA4 Property
+    participant Backend as Your Server
+    participant MP as Measurement Protocol
+
+    Browser->>GA4: client-side events carry client_id + ga_session_id
+    Browser->>Backend: persist client_id and session_id for this user
+    Backend->>MP: POST /mp/collect with same client_id + session_id
+    MP->>GA4: server event joins the existing session
+```
+*The client_id and session_id captured in the browser are the only thread that lets a server-fired event land in the same session as everything else the user did.*
+
 ### Preventing Double-Counting
 
 The most common MP mistake is sending an event server-side that is also fired client-side — and having both arrive. GA4 does have a deduplication mechanism based on an internal event fingerprint, but it is not reliable across client-side and server-side events because the fingerprints are generated differently.

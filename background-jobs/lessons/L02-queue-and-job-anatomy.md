@@ -52,6 +52,15 @@ Here is why. The worker will process this job later — maybe a few milliseconds
 
 Passing the ID instead solves this. The worker receives `{ "userId": 48291 }`, fetches the current user from the database at execution time, and works on the authoritative current state. If the record was deleted, the worker can detect that and handle it gracefully. If it changed, the worker processes the change that is actually there. The job's payload is a pointer, not a copy.
 
+```json
+// Good: a pointer to work
+{ "job": "SendOrderConfirmationEmail", "orderId": "ord_9f13" }
+
+// Bad: a stale snapshot smuggled into the queue
+{ "job": "SendOrderConfirmationEmail",
+  "order": { "id": "ord_9f13", "total": 4200, "status": "paid" } }
+```
+
 There is a second reason to prefer IDs. The worker cannot share the producer's database transaction. This is crucial. When a request handler enqueues a job and that enqueue happens inside a database transaction, the worker may pick up the job before the transaction commits. The worker fetches the record by ID and finds nothing, because the row does not yet exist from the worker's perspective. This is a real race condition in production systems. Passing a hydrated object would hide this problem but not solve it — the worker would have a copy, but the canonical database row might still be mid-commit or even rolled back. The right design is to enqueue outside the transaction (or handle the ordering carefully), and always fetch fresh.
 
 ### Keep payloads small
@@ -73,6 +82,16 @@ A job moves through a small number of states from birth to completion. Understan
 **Completed** means the worker finished executing the job and sent an acknowledgement to the queue. The queue can now delete the job or archive it, depending on configuration. From the system's perspective, this job is done.
 
 **Failed** means the worker's execution threw an error (or the job's visibility timeout expired without an ack, which from the queue's perspective looks identical). Most queue systems distinguish between a single failure — the job will be retried — and a job that has exhausted its retry budget, in which case it may be moved to a dead-letter queue or simply abandoned.
+
+```mermaid
+stateDiagram-v2
+    [*] --> Enqueued
+    Enqueued --> Running: worker claims
+    Running --> Completed: ack received
+    Running --> Enqueued: visibility timeout expires<br/>(no ack seen)
+    Completed --> [*]
+```
+*A job's lifecycle — the queue cannot tell "crashed" from "finished but the ack got lost," so it re-delivers.*
 
 Here is the foreshadowing that rung 3 will unpack. From the queue's perspective, "the worker crashed before acking" and "the worker ran to completion but never sent the ack" look identical. Both result in the job becoming visible again and getting re-delivered to another worker. This means that in any real system, a job can be executed more than once. The queue's default behavior is at-least-once: it will never drop a job, but it may run it more than once. This is not a failure of the system — it is the expected, correct behavior given that networks and processes are unreliable. What it means for you, the developer, is that the work your job does must be safe to repeat. That is idempotency, which rung 4 covers in depth.
 

@@ -34,6 +34,17 @@ These constants are defined on the constructor itself (`WebSocket.CONNECTING`, e
 
 The state machine is one-way: it can only move forward. A socket that has reached `CLOSED` cannot be reopened. If you need a new connection, you construct a new `WebSocket`.
 
+```mermaid
+stateDiagram-v2
+    [*] --> CONNECTING: new WebSocket(url)
+    CONNECTING --> OPEN: open event
+    CONNECTING --> CLOSED: handshake fails
+    OPEN --> CLOSING: close() called<br/>or close frame received
+    CLOSING --> CLOSED: TCP connection torn down
+    CLOSED --> [*]
+```
+*readyState only ever moves forward — there is no path back to an earlier state.*
+
 ### The four lifecycle events
 
 **`open`** — fires when `readyState` transitions from `CONNECTING` to `OPEN`. This is the gate: you must not call `send()` until after this fires. The event object passed to your handler is a plain `Event` with no interesting payload; the interesting thing is simply that it fired.

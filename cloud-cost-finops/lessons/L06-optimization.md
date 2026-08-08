@@ -29,6 +29,21 @@ Rightsizing means choosing the instance type (or memory allocation, or container
 1. Pull CloudWatch metrics for CPU utilization and memory utilization over the last 30 days (memory requires the CloudWatch agent for EC2; is available natively for RDS).
 2. Identify instances with p99 CPU < 40% and p99 memory < 60%. These are candidates for downsizing.
 3. Use AWS Compute Optimizer, which analyzes utilization and provides specific recommendations with projected savings.
+
+```json
+{
+  "instanceArn": "arn:aws:ec2:us-east-1:111122223333:instance/i-0abc123",
+  "currentInstanceType": "m5.2xlarge",
+  "finding": "Overprovisioned",
+  "recommendationOptions": [
+    {
+      "instanceType": "m5.xlarge",
+      "projectedUtilizationMetrics": [{ "name": "CPU", "statistic": "Maximum", "value": 68.4 }],
+      "estimatedMonthlySavings": { "value": 140.16, "currency": "USD" }
+    }
+  ]
+}
+```
 4. For each candidate: check the downsize target (usually the next tier in the same family, or a move to a newer/more efficient family). Verify that the workload has sufficient headroom at the smaller size.
 5. Deploy the change in a staging environment, run load testing, then apply to production with monitoring.
 
@@ -101,6 +116,17 @@ Spot instances are spare EC2 capacity available at up to 90% discount. The trade
 - **Mixed instance pools**: use an ASG with multiple instance types eligible for spot. When one type's spot price rises or capacity is unavailable, the ASG automatically uses another type. Reduces interruption risk.
 - **Spot + on-demand baseline**: run your minimum required capacity on on-demand; run additional capacity on spot. Interruptions reduce capacity below the baseline but do not drop to zero.
 - **Capacity-rebalancing**: a newer AWS feature that proactively rebalances to new spot instances before the old ones are interrupted, providing a smoother experience.
+
+```mermaid
+stateDiagram-v2
+    [*] --> Running
+    Running --> InterruptionWarning: capacity reclaimed<br/>(2-minute notice)
+    InterruptionWarning --> Terminated: notice expires,<br/>instance reclaimed
+    InterruptionWarning --> Rebalanced: capacity-rebalancing<br/>moves workload first
+    Rebalanced --> Running: new spot instance
+    Terminated --> [*]
+```
+*A spot instance is in exactly one of these states at any time — the two-minute warning is the only window to checkpoint or rebalance.*
 
 ### Lever 5: Storage tiering
 

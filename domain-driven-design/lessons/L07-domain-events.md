@@ -30,6 +30,19 @@ Compare this to a command, which requests that something happen: `PlaceOrder`, `
 
 An event typically carries a small, stable payload. At minimum it carries the identity of the aggregate involved, a timestamp, and whatever attributes the observing contexts need to do their jobs without having to call back and ask. A `PaymentCaptured` event might carry the order ID, the payment reference, the amount, and the currency. It does not need to carry the customer's full profile, the full order line items, or anything else that the downstream contexts could look up themselves if needed. Lean payloads are easier to version and harder to accidentally break.
 
+```json
+{
+  "eventId": "8f14e...c2b1",
+  "type": "PaymentCaptured.v1",
+  "occurredAt": "2026-08-07T14:02:11Z",
+  "orderId": "ORD-88213",
+  "paymentReference": "ch_3P9x2Y",
+  "amount": 4899,
+  "currency": "USD"
+}
+```
+*A lean, versioned payload — enough for any subscriber to act, nothing that ties them to `Order`'s internal shape.*
+
 ### The boundary between a domain event and an integration event
 
 Inside a single bounded context, a domain event can be anything you want it to be. You might fire an in-process event that triggers side effects within the same transaction or within the same process. If you decide to rename `OrderPlaced` to `OrderCreated` internally because your ubiquitous language evolved, you do a refactor across the context's code and you are done. Nobody else was watching.
@@ -65,6 +78,23 @@ A separate process — a relay, a background worker, a database change-data-capt
 The consequence is that delivery becomes at-least-once (the relay might publish an event, crash before marking it done, and publish it again on restart), which brings you back to requiring idempotent handlers. Idempotency is not optional in this architecture; it is the unavoidable price of reliable delivery without distributed transactions.
 
 The outbox pattern adds operational complexity: you need the relay process, you need the outbox table in your schema, and your database must support transactional writes. But for any context where a lost event causes a real business problem, this complexity is the correct price to pay.
+
+```mermaid
+sequenceDiagram
+    participant Order as Order aggregate
+    participant DB as Orders DB (outbox table)
+    participant Relay as Outbox relay
+    participant Broker as Message broker
+    participant Inv as Inventory handler
+
+    Order->>DB: commit state change and outbox row, same transaction
+    Relay->>DB: poll for unpublished rows
+    Relay->>Broker: publish OrderPlaced.v1
+    Broker->>Inv: deliver OrderPlaced.v1
+    Inv->>Inv: check event ID against processed-events table
+    Inv->>Inv: skip if already seen, else apply and record ID
+```
+*State change and event write are atomic in one transaction; delivery downstream is at-least-once, so the handler dedupes by event ID.*
 
 ### The spectrum: synchronous request/response versus asynchronous events
 

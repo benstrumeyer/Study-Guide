@@ -62,6 +62,34 @@ The owner is not the person who has to personally execute the response. They are
 
 The status column, combined with the last-reviewed date, is what lets you distinguish a genuinely quiet risk from a forgotten one.
 
+```mermaid
+stateDiagram-v2
+  [*] --> Active
+  Active --> Watching: re-rated to lower priority
+  Watching --> Active: re-rated to higher priority
+  Active --> Retired: threat window passed
+  Watching --> Retired: threat window passed
+  Retired --> [*]
+```
+*A risk is in exactly one status at a time; re-rating moves it between Active and Watching, retirement ends its life in the register.*
+
+If you're storing the register somewhere queryable rather than a plain table, one row looks like this:
+
+```json
+{
+  "id": "R03",
+  "description": "Because our payment processor's API has had three breaking changes in two years, there is a chance they release another during our integration sprint, which would require an unplanned two-week re-integration and push the launch date.",
+  "category": "dependency",
+  "likelihood": "medium",
+  "impact": "high",
+  "priority": "P1",
+  "response": "mitigate: weekly changelog check + adapter layer",
+  "owner": "priya",
+  "status": "active",
+  "lastReviewed": "2026-06-09"
+}
+```
+
 **Last-reviewed date.** This is the column that exposes a dead register. If every entry in the register shows the same date — the date the register was first created — you know immediately that the register has never been updated. The last-reviewed date is not the date the risk was originally identified. It is the date someone last looked at this specific entry, considered whether its likelihood, impact, and response were still accurate, and decided the entry was still correct as written (or updated it if not).
 
 When you see a last-reviewed date that is more than two review cycles old, that entry should be treated with suspicion. The world moved; the entry may not have.

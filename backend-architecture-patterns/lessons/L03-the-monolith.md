@@ -65,6 +65,15 @@ In a distributed system with separate services each owning their own database, t
 
 For the checkout example: in a monolith, the checkout is one database transaction. In a distributed system, it is an orchestrated multi-service saga with compensating transactions. The monolith version is not "worse" just because it is simpler.
 
+```sql
+BEGIN;
+  UPDATE inventory SET quantity = quantity - 2 WHERE product_id = 'sku-123';
+  INSERT INTO orders (user_id, total, status) VALUES (42, 59.98, 'pending');
+  INSERT INTO outbox (event_type, payload) VALUES ('OrderPlaced', '{"orderId": 9001}');
+COMMIT;
+-- if the payment charge in step 3 fails before this COMMIT, none of the above is ever visible
+```
+
 ### The well-structured monolith vs. the big ball of mud
 
 The big ball of mud is what happens when a monolith grows without discipline. Every module imports every other module. Business logic leaks into controllers. The database schema grows without any governing principle. Adding a feature requires understanding the whole system because the whole system is one tangled dependency graph. This is genuinely painful.

@@ -21,6 +21,17 @@ The workflow is always the same loop:
 3. **Fix** — make one targeted change.
 4. **Measure again** — let benchstat say whether the change was real.
 
+```mermaid
+flowchart LR
+    A["Measure<br/>baseline benchmark"] --> B["Profile<br/>pprof / trace"]
+    B --> C["Fix<br/>one targeted change"]
+    C --> D["Measure again<br/>benchstat"]
+    D -->|"improvement confirmed"| E["Ship"]
+    D -->|"not significant"| A
+```
+
+*The loop only advances past "measure again" on a benchstat-confirmed win — a positive-looking number with p ≥ 0.05 sends you back to profiling, not forward to shipping.*
+
 That loop, repeated with discipline, is what separates master-level Go from clever-but-unreliable Go.
 
 ---

@@ -40,6 +40,24 @@ The branches that kill products are:
 
 **Unauthenticated forks.** This is the "what if they don't have an account yet" fork that gets discovered in production. A user sees a shared link to a specific piece of content. They click it. They do not have an account. The app shows them... the login screen, with no path back to the content they were trying to reach. After they sign up, they land on the empty dashboard. The content they wanted is gone from their view. This is not a hypothetical. It is one of the most common post-launch bugs because the team drew the flow starting from the logged-in state and never asked what happens when the entry point is a direct link.
 
+```mermaid
+flowchart TD
+    A[Entry point] --> B{"Has an account?"}
+    B -->|Yes| C[Login screen]
+    B -->|No| D[Sign-up screen]
+    C --> E{"Credentials correct?"}
+    E -->|Yes| F[Dashboard]
+    E -->|No| G["Error: incorrect password"]
+    D --> H{"Form submitted?"}
+    H -->|Valid| I[Account created]
+    H -->|Invalid - blank name| J["Inline error: name required"]
+    H -->|User navigates away| K["Interruption - is the draft saved?"]
+    I --> L{"Project has content?"}
+    L -->|No| M["Empty state: add your first item"]
+    L -->|Yes| F
+```
+*The happy path is one line through this diagram — the other branches are the ones production traffic actually hits.*
+
 Drawing a user flow well means forcing every branch into existence on paper before it appears in production.
 
 **The zoom level of a user flow** can vary. You can draw a macro flow — the overall navigation structure of the whole product, where each node is a major section. You can draw a micro flow — every screen and micro-interaction within a single feature, where each node is a specific UI state. Most useful flows live at the task level: one flow per meaningful task a user is trying to accomplish, detailed enough to show all branches, not so detailed that it includes every animation state.

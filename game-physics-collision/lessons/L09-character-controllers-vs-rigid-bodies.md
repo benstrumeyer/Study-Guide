@@ -87,6 +87,19 @@ function moveAndSlide(startPos, velocity, deltaTime, maxIterations):
     return position
 ```
 
+```mermaid
+flowchart TD
+    A["remaining = velocity * dt"] --> B{"remaining ≈ 0, or<br/>max iterations reached?"}
+    B -->|Yes| G["Stop: return final position"]
+    B -->|No| C["Shapecast collider<br/>along remaining"]
+    C --> D{"Hit found?"}
+    D -->|No| E["Move the full<br/>remaining distance"]
+    E --> G
+    D -->|Yes| F["Move to hit.fraction - epsilon,<br/>project remaining onto surface"]
+    F --> B
+```
+*Each iteration shortens the remaining displacement until it is exhausted or the loop hits its cap.*
+
 This is the skeleton. The rest of a character controller is all the special cases you add on top.
 
 ### Swept Tests: Why Raycasts Aren't Enough
@@ -169,6 +182,18 @@ Building a full-featured character controller from scratch takes weeks and is fu
 **Unreal Engine** provides both `UCharacterMovementComponent` (a high-level kinematic controller with networking, full movement mode state machine, wall-walking, and root motion) and the ability to write a custom `UPawnMovementComponent`. The built-in component is enormous — many thousands of lines — and covers edge cases you'd never think of, including replication lag compensation and predictive movement correction for multiplayer.
 
 **Godot 4** has `CharacterBody2D` / `CharacterBody3D` with `move_and_slide()` built in. The implementation is in C++ (GDExtension-level), performs multiple iterations of swept movement, and exposes `get_floor_normal()`, `is_on_floor()`, `is_on_wall()`, and `get_platform_velocity()`. It's a well-designed mid-level abstraction: you control velocity, the engine handles the geometry.
+
+```gdscript
+extends CharacterBody3D
+
+func _physics_process(delta: float) -> void:
+    velocity.y -= gravity * delta
+    velocity.x = input_dir.x * speed
+    velocity.z = input_dir.z * speed
+    move_and_slide()   # collide-and-slide, slope limit, step, floor snap — all built in
+    if is_on_floor():
+        coyote_timer = coyote_time
+```
 
 **Box2D** (for 2D) doesn't have a built-in character controller, but its `b2World::ShapeCast()` (added in Box2D v3) and existing `b2World::LinearCast()` give you all the primitives you need. The Catto-era blog posts on platformer physics are still canonical reading for this.
 

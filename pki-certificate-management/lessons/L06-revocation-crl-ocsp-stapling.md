@@ -56,6 +56,28 @@ This is smaller and fresher than a CRL. It should have solved revocation. It did
 
 **The privacy leak.** Every OCSP request tells the CA (or its responder operator, e.g. a CDN in front of it) exactly which site you're visiting and when, in plaintext HTTP, correlated with your IP address. For a protocol whose entire purpose is guaranteeing confidentiality and integrity of a connection, leaking browsing history to a third party on every single new TLS session is a real privacy defect — and it was a major driver in browsers de-prioritizing OCSP.
 
+```mermaid
+sequenceDiagram
+    participant Client
+    participant Server
+    participant Responder as CA OCSP responder
+
+    rect rgb(240,240,240)
+    Note over Client,Responder: Client-queried OCSP
+    Client->>Server: TLS handshake, Certificate message
+    Client->>Responder: OCSP request for this serial
+    Responder-->>Client: Signed status, good or revoked
+    end
+
+    rect rgb(230,245,230)
+    Note over Server,Responder: OCSP stapling
+    Server->>Responder: Periodic OCSP request, cached hourly
+    Responder-->>Server: Signed OCSP response
+    Client->>Server: TLS handshake, Certificate plus stapled response
+    end
+```
+*Client-queried OCSP leaks every visited hostname to the CA and depends on a live third party at connection time; stapling moves that dependency onto the server, which the client already trusts.*
+
 ### OCSP Stapling: shift the check to the server
 
 OCSP stapling (RFC 6066, the `status_request` TLS extension) fixes both problems by moving who does the OCSP lookup. Instead of the *client* calling the CA's OCSP responder on every connection, the *server* periodically calls it (say, every hour), caches the signed OCSP response, and "staples" that pre-fetched response directly onto the TLS handshake it sends to clients.
@@ -122,6 +144,22 @@ Revoking a certificate isn't a bare on/off flag — RFC 5280 defines a `reasonCo
 | `superseded` | Replaced by a newer certificate (e.g. routine renewal) | Routine, often not even worth revoking the old one if it's about to expire anyway |
 | `cessationOfOperation` | Domain/service permanently decommissioned | Routine |
 | `certificateHold` | Temporary suspension — reversible, unlike the others | Useful when investigating a suspected-but-unconfirmed compromise |
+
+The decoded shape of the OCSP response carrying that reason code (fields per RFC 6960, not the raw DER on the wire):
+
+```yaml
+responseStatus: successful
+certID:
+  hashAlgorithm: sha256
+  issuerNameHash: 3f2a9c11e6b8...
+  issuerKeyHash: 8b1e77a04dc2...
+  serialNumber: 5e3a9c11
+certStatus: revoked
+revocationTime: 2026-06-14T09:12:00Z
+revocationReason: keyCompromise
+thisUpdate: 2026-08-06T00:00:00Z
+nextUpdate: 2026-08-07T00:00:00Z
+```
 
 The reason code matters because `keyCompromise` and `cACompromise` are the two categories most likely to actually get curated into a browser's pushed revocation list (CRLSet, OneCRL) given their limited capacity — a `superseded` or `affiliationChanged` revocation is far less likely to be prioritized. When writing an incident response runbook (see L10 and [[../incident-response/_index.md]]), get the reason code right, not just the revocation call itself — it affects both audit trail accuracy and the odds of broader propagation.
 

@@ -34,6 +34,17 @@ The rule of thumb is: automate when the check is **stable, repetitive, and high-
 
 **Core user flows that must not regress.** Login, checkout, user creation, data save-and-load, authentication tokens expiring and refreshing. These flows are touched by nearly every change (because they touch foundational plumbing), they run every day in production, and a failure is felt immediately by everyone. A regression suite covering these flows pays for itself in days if the team ships frequently.
 
+```javascript
+test("login: valid credentials reach the dashboard", async ({ page }) => {
+  await page.goto("/login");
+  await page.fill("#email", "alice@example.com");
+  await page.fill("#password", "SecurePass1!");
+  await page.click("text=Log In");
+  await expect(page).toHaveURL("/dashboard");
+});
+```
+*A stable, high-frequency flow like this is exactly what the automation investment pays off on.*
+
 **Calculations and contracts that must not drift.** Tax calculations, pricing rules, data transformations, API response shapes, database migrations, mathematical functions. These have no ambiguity: the output is either correct or it isn't. There is no judgment call. Automating a unit check against "the tax rate for a Louisiana purchase with $47.00 subtotal should be $3.85" gives you a permanent safety net that runs in milliseconds.
 
 **Repetitive confirming checks.** If you find yourself checking the same thing manually every sprint because it is adjacent to frequently-changed code, automate it. The signal is: "I have checked this exact thing more than four times and it has not changed." Your time is now the limiting factor, not the check's complexity.

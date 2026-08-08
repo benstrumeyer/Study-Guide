@@ -220,6 +220,19 @@ OrderCancelled   { orderId, customerId, reason, cancelledAt }
 OrderConfirmed   { orderId, customerId, confirmedAt }
 ```
 
+What `OrderPlaced` actually looks like on the in-process event bus:
+
+```json
+{
+  "eventType": "OrderPlaced",
+  "orderId": "ord_8f2a1c",
+  "customerId": "cus_4471",
+  "lineItems": [{ "sku": "sku-123", "qty": 2, "unitPrice": 29.99 }],
+  "totalAmount": 59.98,
+  "placedAt": "2026-08-07T14:02:11Z"
+}
+```
+
 DTOs crossing the boundary:
 ```
 OrderSummaryDTO  { orderId, status, totalAmount, lineItemCount, placedAt }
@@ -301,6 +314,25 @@ Now describe how these three modules talk to each other:
 5. When `PaymentFailed` is published, Notifications sends the failure alert.
 
 At no point does Orders call `billingRepository.findByOrder()`. At no point does Notifications call `emailTemplateEngine.render()` externally. Every cross-module interaction goes through a public API or event.
+
+```mermaid
+sequenceDiagram
+    participant Client
+    participant Orders
+    participant Bus as Event Bus
+    participant Billing
+    participant Notifications
+
+    Client->>Orders: PlaceOrder(customerId, lineItems)
+    Orders->>Bus: publish OrderPlaced
+    Bus->>Billing: OrderPlaced
+    Billing->>Billing: charge card
+    Billing->>Bus: publish PaymentSucceeded
+    Bus->>Notifications: PaymentSucceeded
+    Notifications->>Notifications: render and send email
+```
+
+*Each module reacts only to events it subscribes to — no module calls another module's internals directly.*
 
 ---
 

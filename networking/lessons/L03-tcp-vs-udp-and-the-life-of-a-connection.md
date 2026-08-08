@@ -159,6 +159,24 @@ After the final ACK, the client enters **TIME_WAIT** for roughly twice the maxim
 
 An alternative is **RST** (reset): either side can send RST at any time to abruptly terminate the connection without the polite four-way dance. This appears in captures when a server crashes, a firewall kills a session, or a process crashes with open sockets. The other side gets "connection reset by peer."
 
+```mermaid
+stateDiagram-v2
+    [*] --> CLOSED
+    CLOSED --> SYN_SENT: client connect - sends SYN
+    CLOSED --> LISTEN: server listen
+    LISTEN --> SYN_RCVD: SYN received - sends SYN-ACK
+    SYN_SENT --> ESTABLISHED: SYN-ACK received - sends ACK
+    SYN_RCVD --> ESTABLISHED: ACK received
+    ESTABLISHED --> FIN_WAIT_1: local close - sends FIN
+    ESTABLISHED --> CLOSE_WAIT: FIN received - sends ACK
+    FIN_WAIT_1 --> FIN_WAIT_2: ACK received
+    FIN_WAIT_2 --> TIME_WAIT: FIN received - sends ACK
+    CLOSE_WAIT --> LAST_ACK: local close - sends FIN
+    LAST_ACK --> CLOSED: ACK received
+    TIME_WAIT --> CLOSED: timer expires after 2xMSL
+```
+*The state machine underneath the SYN/ACK and FIN/ACK exchanges shown above — this is what "ESTABLISHED" and "TIME_WAIT" actually refer to.*
+
 ---
 
 ## The Workflow (Copy This)

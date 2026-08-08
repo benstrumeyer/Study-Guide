@@ -66,6 +66,25 @@ Consider what a **man-in-the-middle on signaling** can do:
 5. Mallory, having also intercepted Bob's SDP and replaced his fingerprint, does the same toward Alice.
 6. Mallory now sits between Alice and Bob, decrypting both streams and re-encrypting toward each party. Alice and Bob each see a valid DTLS handshake. Neither detects anything wrong.
 
+```mermaid
+sequenceDiagram
+    participant Alice
+    participant Mallory as Mallory (on the signaling path)
+    participant Bob
+
+    Alice->>Mallory: SDP offer, fingerprint = Alice's
+    Mallory->>Bob: SDP offer, fingerprint substituted for Mallory's
+    Bob->>Mallory: SDP answer, fingerprint = Bob's
+    Mallory->>Alice: SDP answer, fingerprint substituted for Mallory's
+    Note over Alice,Bob: Each side's DTLS handshake completes<br/>against Mallory, not against each other
+    Alice->>Mallory: encrypted media
+    Mallory->>Bob: media, decrypted and re-encrypted
+    Bob->>Mallory: encrypted media
+    Mallory->>Alice: media, decrypted and re-encrypted
+```
+
+*Both DTLS handshakes succeed. The break happened earlier, in an unauthenticated signaling channel.*
+
 This is a classical MITM. The encryption worked perfectly; the trust establishment was poisoned.
 
 The defense is simple and non-negotiable: **always use WSS (WebSocket Secure) or HTTPS for signaling**. TLS on the signaling channel means an attacker on the network cannot modify the SDP in transit. Your signaling server must present a valid certificate. This is not belt-and-suspenders security — it is the load-bearing structure.

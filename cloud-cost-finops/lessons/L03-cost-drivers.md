@@ -103,6 +103,51 @@ Panelist submits response
   → API Gateway returns 201 (egress: ~200 bytes)
 ```
 
+```mermaid
+sequenceDiagram
+    participant Panelist
+    participant APIGW as API Gateway
+    participant Handler as Lambda Handler
+    participant DDB as DynamoDB
+    participant Notify as Notification Lambda
+    participant Analytics as Analytics Lambda
+    participant Update as Update Lambda
+
+    Panelist->>APIGW: POST /api/responses
+    APIGW->>Handler: invoke, 200ms, 256 MB
+    Handler->>DDB: write response, 1 WRU
+    DDB-->>Handler: stream event emitted
+    Handler->>Notify: trigger, send confirmation email
+    Handler->>Analytics: trigger, write 2 KB to S3
+    Handler->>Update: trigger, update Redis count
+    Handler-->>APIGW: 201 Created
+    APIGW-->>Panelist: 201 Created, ~200 bytes
+```
+*One survey response fans out into three billed downstream invocations before the request even returns.*
+
+Each of the three downstream Lambdas is invoked with a stream record shaped like this:
+
+```json
+{
+  "Records": [
+    {
+      "eventName": "INSERT",
+      "eventSource": "aws:dynamodb",
+      "dynamodb": {
+        "Keys": { "responseId": { "S": "resp_8f2a1c" } },
+        "NewImage": {
+          "responseId": { "S": "resp_8f2a1c" },
+          "studyId": { "S": "study_4471" },
+          "panelistId": { "S": "pnl_90231" },
+          "submittedAt": { "N": "1754582400" }
+        },
+        "SequenceNumber": "8901234567890123456789"
+      }
+    }
+  ]
+}
+```
+
 Total cost per survey response: $0.0000058 in Lambda + $0.00000125 in DynamoDB + $0.0000001 in S3 + $0.00000035 in API Gateway + API call costs for SES, Redis. At 1 million survey responses/month, these add up to roughly $6–12/month depending on the exact volumes. That is fine at this scale. At 100 million responses/month — which is not unusual for a large panel — the same chain costs $600–1,200/month.
 
 Modeling the driver chain for your core user actions, before you build them, is what cost-aware engineering looks like in practice.

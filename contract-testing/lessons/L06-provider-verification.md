@@ -24,6 +24,26 @@ Mechanically, provider verification is a test — but an unusual one, because it
 
 6. **Report and publish results.** Pass/fail per interaction, rolled up per pact. If pulled from a broker, the verification result — pass, provider version, git commit — is published back to the broker, which is what later powers `can-i-deploy` (L08).
 
+```mermaid
+sequenceDiagram
+    participant CI as Provider CI
+    participant Broker as Broker
+    participant App as Real provider (test mode)
+    participant State as State handler
+
+    CI->>Broker: fetch pending pacts for this provider
+    Broker-->>CI: pact interactions, incl. provider states
+    loop each interaction
+        CI->>State: resolve provider state
+        State->>App: seed real data/stubs
+        CI->>App: replay recorded request
+        App-->>CI: real response
+        CI->>CI: diff response against recorded expectation
+    end
+    CI->>Broker: publish pass/fail result
+```
+*Provider verification replays a consumer's recorded pact against the real, running provider — not a stub of it.*
+
 The critical inversion to hold onto: in a normal integration test, you write both the request and the assertions — you're testing your own beliefs about your own system. In provider verification, the request and the expected response are *data you don't control*, authored by someone else's test run, sometimes someone on another team. You're not asserting what you think should happen. You're asserting what someone else is depending on actually happening. That's why it catches things ordinary tests miss: it's an assertion your team never thought to write, because your team doesn't know every way it's being consumed.
 
 Here's what a real mismatch looks like when step 5 fails — this is the actual signal a provider engineer sees on a red PR:
@@ -141,6 +161,15 @@ Not every provider state needs the same setup mechanism. Picking the wrong one i
 | Feature-flagged behavior | Set the flag in the test environment before the request | "new pricing engine is enabled for user 123" | Cheap, but can mask flag-interaction bugs that only show up with multiple flags combined |
 | Time-dependent state | Freeze/inject clock (e.g. `sinon.useFakeTimers`) | "subscription renewed within the last 24h" | Necessary for determinism; forgetting this is a top cause of flaky verification |
 | Auth/identity | Real token issued by a test-mode auth stub, not a bypass header | "request is from an authenticated premium user" | Slower but catches auth-layer regressions; a bypass header verifies nothing about auth |
+
+A network-boundary stub for the "downstream service response" row above, using `nock`, inside a state handler:
+
+```javascript
+// stateHandlers["payment gateway approves the charge"]
+nock('https://payments.internal')
+  .post('/charge')
+  .reply(200, { status: 'approved', chargeId: 'ch_9f81' });
+```
 
 ## Produce the artifact
 

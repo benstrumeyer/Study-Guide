@@ -63,6 +63,25 @@ When a New Relic APM agent (Java, Node, Python, Ruby, Go, .NET, PHP) instruments
 
 When you use OpenTelemetry instead of a New Relic agent, the OTel SDK handles the same W3C headers via its propagator API. Both paths produce the same span structure in NRDB, and the New Relic UI renders them identically. This is what "OTLP as a first-class ingestion path" means in practice.
 
+```mermaid
+sequenceDiagram
+    participant Client
+    participant Gateway as api-gateway<br/>(agent A)
+    participant Order as order-service<br/>(agent B)
+    participant DB as MySQL
+
+    Client->>Gateway: POST /checkout
+    Note over Gateway: root span created<br/>trace.id = 4bf9...4736
+    Gateway->>Order: POST /orders<br/>traceparent header 00-4bf9...4736-00f0...02b7-01
+    Note over Order: child span created<br/>parent.id = 00f0...02b7
+    Order->>DB: SELECT * FROM orders
+    DB-->>Order: rows (4501 ms)
+    Order-->>Gateway: 200 OK
+    Gateway-->>Client: 200 OK
+```
+
+*The `traceparent` header is the only thing that ties the child span in order-service back to the root span in api-gateway.*
+
 ### Head-based vs. tail-based sampling
 
 Not every span from every request reaches NRDB. There are two sampling strategies:

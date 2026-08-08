@@ -50,6 +50,18 @@ When Babel compiles a file, it also walks **up the directory tree from that file
 
 The key rule: `.babelrc` is scoped to the package it lives in and applies only to files within that package. A `.babelrc` in `packages/ui/` does not affect files in `packages/server/`.
 
+```mermaid
+flowchart TD
+    A["Babel is about to compile a file"] --> B["Check current directory<br/>for .babelrc / .babelrc.json"]
+    B --> C{"Found here?"}
+    C -->|Yes| D["Merge onto the root<br/>babel.config.json and stop walking"]
+    C -->|No| E{"Does this directory<br/>contain a package.json?"}
+    E -->|Yes| F["Stop: package boundary reached<br/>(no .babelrc applies)"]
+    E -->|No| G["Move up one directory"]
+    G --> B
+```
+*File-relative `.babelrc` resolution: Babel walks up from the file until it finds a `.babelrc` or hits a `package.json` boundary, whichever comes first.*
+
 **Why both exist**
 
 In a simple single-package app, the difference barely matters. But in a monorepo with multiple packages, `babel.config.json` at the root sets shared defaults, and each package's `.babelrc` adds or overrides rules specific to that package — without one package's rules bleeding into another.

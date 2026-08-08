@@ -99,6 +99,18 @@ Your dedup store covers your system. It knows about job attempts that arrive at 
 
 Many production-grade payment and messaging APIs do support idempotency keys: you pass a header or body parameter (often `Idempotency-Key` or `X-Idempotency-Key`) with a stable identifier, and the provider guarantees that if they have already processed that key, they will return the cached result without executing the operation again. This is the provider's dedup store. When the provider supports this, you must use it. Pass the same idempotency key you derived for the job — or a derivative of it scoped to the specific external call — as the provider's idempotency key. Do not generate a new random key on each attempt. That would defeat the purpose entirely.
 
+```mermaid
+sequenceDiagram
+    participant Wk as Worker
+    participant P as Payment Provider
+    Wk->>P: POST /charges (Idempotency-Key charge:ord_9f13)
+    P-->>Wk: 200 charged
+    Note over Wk: response lost in transit, worker retries
+    Wk->>P: POST /charges (Idempotency-Key charge:ord_9f13)
+    P-->>Wk: 200 cached result, no second charge
+```
+*The provider's own idempotency key covers the boundary your dedup store cannot reach.*
+
 When the provider does not support idempotency keys, you must implement a read-before-write check using your own records: "do I have a row in my orders_charges table showing this order was already charged?" This trades the provider's dedup for a local dedup of your own record of the external call. It is imperfect (the charge might have succeeded at the provider but your record write might have failed), which is why provider-supplied idempotency keys are strongly preferable and worth checking for before assuming they don't exist.
 
 **Downstream consumers.** Your job publishes a message to another queue, emits an event, or writes to a topic. The downstream system consumes your output. Here is the boundary: your at-least-once output is their at-least-once input. Your dedup store covered the work your worker did. It did not deduplicate the messages you published. If your job ran twice (before your dedup store caught it), the downstream consumer received two messages. If your job ran once but published two messages due to a crash between publishes, the downstream consumer still received two messages.

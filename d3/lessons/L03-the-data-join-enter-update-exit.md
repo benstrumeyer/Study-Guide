@@ -59,6 +59,18 @@ This single decision — index-join vs. key-join — is the source of most confu
 
 ### The three selections in detail
 
+```mermaid
+stateDiagram-v2
+    [*] --> NoNode: datum not yet bound to any element
+    NoNode --> Entering: key matches a new datum only
+    Entering --> Present: .append() creates the real element
+    Present --> Present: key matches a datum on every render<br/>(update selection)
+    Present --> Exiting: key no longer present in new data
+    Exiting --> [*]: .remove()
+```
+
+*A DOM node's life across repeated data joins — enter creates it, update keeps it in sync, exit removes it.*
+
 **Enter selection**
 
 Each enter placeholder is a virtual node. It does not exist in the DOM yet. You call `.append("elementType")` on it to create the real element:

@@ -46,6 +46,33 @@ This is the solution to what Rung 6 called the "secret-zero problem" in the CI c
 
 The trust conditions matter a great deal. A well-configured OIDC trust relationship on AWS might say: "I will issue credentials to tokens from GitHub Actions, but only for the repository `acme-corp/payments-api`, only for the `main` branch, and only for the `production` deployment environment." A badly configured one might say: "I will issue credentials to any token from GitHub Actions." The latter means any GitHub Actions job anywhere on GitHub — from any public repository — could obtain your cloud credentials. Always scope the trust conditions as tightly as the claim structure allows.
 
+```mermaid
+sequenceDiagram
+    participant Job as CI Job
+    participant OIDC as CI OIDC Provider
+    participant Cloud as Cloud IAM
+
+    Job->>OIDC: request identity token
+    OIDC-->>Job: signed JWT with repo, branch, environment claims
+    Job->>Cloud: exchange JWT for credentials
+    Cloud->>Cloud: verify signature and trust conditions
+    Cloud-->>Job: short-lived access credentials
+    Note over Job,Cloud: no long-lived key stored in CI settings
+```
+
+*The pipeline's identity is the credential — nothing durable sits in CI configuration to steal.*
+
+```yaml
+permissions:
+  id-token: write
+
+steps:
+  - uses: aws-actions/configure-aws-credentials@v4
+    with:
+      role-to-assume: arn:aws:iam::123456789012:role/ci-deploy-role
+      aws-region: us-east-1
+```
+
 ### The image-layer trap: secrets baked into construction
 
 A Docker image is a stack of layers. Each layer is the filesystem diff produced by one instruction in the Dockerfile. `RUN`, `COPY`, and `ADD` instructions create new layers. Those layers are immutable — once created, they are part of the image's history, addressable by content hash, and readable by anyone with pull access to the registry.

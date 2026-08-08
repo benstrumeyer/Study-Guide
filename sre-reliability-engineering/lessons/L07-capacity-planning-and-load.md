@@ -92,6 +92,26 @@ Load testing is **deliberately driving synthetic traffic at your system to find 
 
 Tooling is generic and interchangeable — there's a whole category of load generators (k6, Locust, Gatling, JMeter, Vegeta, and cloud-hosted equivalents). Pick one that speaks your protocol and that you can script the critical path in. The tool matters far less than testing the *right path* with *realistic* traffic shape (real auth, real payload sizes, realistic think-time between requests — a tight loop of identical cached requests will lie to you and report capacity you don't have).
 
+A ramping load test against the checkout path, in k6:
+
+```javascript
+import http from 'k6/http';
+
+export const options = {
+  stages: [
+    { duration: '2m', target: 100 },  // ramp to expected peak
+    { duration: '5m', target: 100 },  // hold, watch for the knee
+    { duration: '2m', target: 0 },    // ramp down
+  ],
+};
+
+export default function () {
+  http.get('https://staging.example.com/api/checkout', {
+    headers: { Authorization: `Bearer ${__ENV.TEST_TOKEN}` },
+  });
+}
+```
+
 One safety note: load-test against a staging/pre-prod environment that mirrors production, or against production only with deliberate care and a kill switch. A stress test *is* a self-inflicted incident; run it on purpose, not by accident.
 
 ## Produce the artifact

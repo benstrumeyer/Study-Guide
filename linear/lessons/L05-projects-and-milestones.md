@@ -47,6 +47,23 @@ An issue belongs to **at most one project** at a time. The sanctioned workaround
 
 Inside a project, **milestones** mark meaningful stages of completion (e.g., "API complete," "internal beta," "GA"). You assign issues to milestones and can then filter and track progress against each stage, so "how close is the beta?" is answerable directly rather than by eyeballing a list.
 
+```json
+{
+  "id": "proj-mobile-onboarding",
+  "name": "Mobile onboarding v2",
+  "lead": "priya@example.com",
+  "startDate": "2026-Q3",
+  "targetDate": "2026-10-15",
+  "milestones": [
+    { "name": "API complete",  "targetDate": "2026-09-01" },
+    { "name": "Internal beta", "targetDate": "2026-09-20" },
+    { "name": "GA",            "targetDate": "2026-10-15" }
+  ]
+}
+```
+
+*`startDate` at quarter granularity, `targetDate` at day granularity — precision matched to actual certainty, tightening as the project nears.*
+
 ### Project updates and health
 
 **Project updates** are short posted statuses, each carrying a **health** signal — on-track, at-risk, or off-track — plus a written note. They're the mechanism for keeping stakeholders aligned *asynchronously*, replacing the weekly status meeting. The discipline is that the health you post should be defensible from the data: don't say "on-track" when the progress graph says otherwise.

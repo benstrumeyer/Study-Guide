@@ -33,6 +33,24 @@ Both shapes eventually need to answer the same four questions before they're all
 
 That last row is where most teams quietly lose the value of their fuzzing investment. Hypothesis, for example, caches failing examples in a local `.hypothesis/examples/` SQLite database — which is almost always gitignored. It genuinely will replay that example on your machine tomorrow. It will not replay it on a teammate's machine, or in CI after a cache eviction, or after anyone runs `hypothesis database` cleanup. That cache is a convenience, not a source of truth. The source of truth is a literal value checked into a `.py`/`.ts`/`.go` file, or (Go's native fuzzing does this automatically) a byte-for-byte corpus file under version control. **Seed reproducibility means the reproduction lives in git, not in a local cache directory or an ephemeral CI artifact.**
 
+```mermaid
+flowchart TD
+    A["New failure captured<br/>(shrunk value or crash artifact)"] --> B["Fingerprint it<br/>(dedup hash or invariant key)"]
+    B --> C{"Fingerprint already<br/>in the crash ledger?"}
+    C -->|"Yes, fixed"| D["Confirm regression test<br/>still passes, stop"]
+    C -->|"Yes, still open"| E["Add as evidence,<br/>don't re-triage from scratch"]
+    C -->|"No, unknown"| F["Minimize if not<br/>already minimal"]
+    F --> G{"Root cause?"}
+    G -->|"Real bug, in scope"| H["Fix the code"]
+    G -->|"Oracle bug"| I["Fix the property<br/>or reference, not the code"]
+    G -->|"Outside trust boundary"| J["File as won't-fix guard"]
+    H --> K["Freeze as permanent<br/>regression test"]
+    I --> K
+    J --> K
+    K --> L["Feed input back into<br/>seed corpus, log in ledger"]
+```
+*The triage decision path from a new failure to a permanent, ledger-logged regression test.*
+
 ## The workflow
 
 1. **Capture** the failure completely before doing anything else. For a property test, that's the shrunk value plus the assertion that failed. For a fuzzer, that's the crash artifact file plus the full stack trace / sanitizer report, saved somewhere durable — don't let it live only in a CI log that rotates out in 30 days.

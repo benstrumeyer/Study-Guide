@@ -33,6 +33,19 @@ You load raw source material into memory. This might be plain text files, PDFs, 
 
 Nothing clever happens here. The only decision is what metadata to capture, because metadata is the only way to show citations at the end.
 
+A `Document` object at this stage is nothing more than the text plus that metadata dict:
+
+```json
+{
+  "page_content": "Refunds for enterprise customers are processed within 10 business days of the cancellation request being confirmed in writing.",
+  "metadata": {
+    "source": "refund_policy_v3.md",
+    "page": null,
+    "date": "2025-06-01"
+  }
+}
+```
+
 ### Stage 2 — Chunk
 
 A language model's embedding is computed over a fixed-length window. A full 40-page PDF cannot be embedded as one unit — it would have to be truncated, and the resulting vector would smear meaning across too many topics to be useful for retrieval. You split each document into smaller passages (chunks) that are semantically coherent enough to stand alone as evidence.

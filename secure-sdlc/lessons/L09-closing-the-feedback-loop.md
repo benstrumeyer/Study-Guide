@@ -168,6 +168,16 @@ tag: authz-missing-ownership-check
 
 The `phase` and `tag` fields are what make recurrence tracking (workflow step 10) queryable instead of anecdotal — six months in, "how many `authz-missing-ownership-check` postmortems have we had" should be a one-line query, not a research project.
 
+```mermaid
+stateDiagram-v2
+    [*] --> open: action item written<br/>with owner and due date
+    open --> merged: fix PR merged
+    merged --> verified_closed: replay confirms<br/>the new control catches it
+    verified_closed --> open: recurrence detected,<br/>same root-cause tag fires again
+    verified_closed --> [*]
+```
+*An action item isn't done at merge — it only reaches verified-closed after a replay proves the control works, and recurrence reopens it.*
+
 Put side by side, the two examples are the same mechanism run against opposite outcomes: INC-2026-014 is a control that was *missing*, traced back to the earliest phase where adding one would generalize; NM-2026-009 is a control that *worked*, but the trace still found two real gaps the working control was masking. A loop-closing postmortem asks the backward-trace questions every time, regardless of whether the incident is embarrassing or the near-miss is a quiet non-event — the questions don't change; only the severity and notification path do.
 
 ---

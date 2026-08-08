@@ -82,6 +82,22 @@ Debug IDs eliminate the URL dependency entirely. Here is how they work:
 
 No URL alignment needed. No release name synchronization. The map and the bundle are paired by a shared identity that was baked in at build time.
 
+```mermaid
+sequenceDiagram
+    participant Bundler as Bundler + Sentry Plugin
+    participant Files as dist/ output
+    participant Sentry as Sentry (Artifact Bundles)
+    participant Browser as Browser (SDK)
+
+    Bundler->>Files: Emit bundle.js and bundle.js.map
+    Bundler->>Files: Inject the same debugId UUID into both
+    Bundler->>Sentry: Upload artifact bundle, keyed by debugId
+    Browser->>Browser: Error thrown, SDK reads the debugId comment
+    Browser->>Sentry: Event includes the debugId
+    Sentry-->>Browser: Match debugId to stored source map, resolve stack trace
+```
+*Pairing happens by shared identity baked in at build time, not by matching URLs or release names.*
+
 ### Releases still matter — for a different job
 
 With Debug IDs handling the pairing problem, you might wonder whether releases are still needed. They are, for two separate jobs:

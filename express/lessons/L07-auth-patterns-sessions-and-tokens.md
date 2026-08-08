@@ -49,6 +49,25 @@ The credential that travels over the wire is the session ID, which means nothing
 
 The costs are real, though. Every authenticated request requires a store lookup. In a horizontally scaled system with multiple server instances, all instances must share the same session store — you cannot simply keep sessions in the server's local memory. You need Redis or a similar shared service, which is another thing to operate. And because the session ID travels in a cookie, the classic CSRF attack surface applies: a malicious site can trick a victim's browser into making credentialed requests. You defend this with the `SameSite` cookie attribute and explicit CSRF tokens (more on this in Pitfalls).
 
+```mermaid
+sequenceDiagram
+    participant Client
+    participant Server
+    participant Store as Session Store
+
+    Client->>Server: POST /login (username, password)
+    Server->>Server: verify credentials
+    Server->>Store: create session record
+    Server->>Client: Set-Cookie sessionId=abc123
+
+    Client->>Server: GET /profile (Cookie sessionId=abc123)
+    Server->>Store: look up sessionId
+    Store->>Server: session data (user)
+    Server->>Server: req.user = session.user
+    Server->>Client: 200 profile data
+```
+*The server is the source of truth — revoking access means deleting the store record.*
+
 The `express-session` package handles the session store abstraction. You configure it once as application-level middleware and it takes care of reading, writing, and signing the session cookie automatically.
 
 #### Pattern 2: Stateless Tokens (JWT)
@@ -63,6 +82,23 @@ In token-based auth, the client owns the truth. Here is the flow:
 The killer feature here is **statelessness**: the server holds no session state. Any server instance in a cluster can validate any token independently, because validation is pure cryptography — it only needs the secret key. This makes horizontal scaling trivially easy.
 
 The cost that trips up many teams is **revocation**. A JWT is valid until its `exp` claim passes. If you need to invalidate a token before it expires — the user changes their password, the account is suspended, an admin revokes a session — you have no clean mechanism. The token is valid, and every server will accept it, because "invalid" is not a concept in a stateless system. The workarounds (a token blocklist in Redis, short expiry times plus refresh tokens) introduce exactly the kind of server-side state you were trying to avoid. Teams that need instant revocation often end up with the worst of both worlds: the complexity of token management *and* a server-side blocklist lookup on every request.
+
+```mermaid
+sequenceDiagram
+    participant Client
+    participant Server
+
+    Client->>Server: POST /login (username, password)
+    Server->>Server: verify credentials
+    Server->>Server: sign JWT with secret
+    Server->>Client: 200 token eyJ...
+
+    Client->>Server: GET /profile (Authorization Bearer eyJ...)
+    Server->>Server: verify signature and expiry
+    Server->>Server: req.user = decoded payload
+    Server->>Client: 200 profile data
+```
+*No store lookup on the second request — validation is pure cryptography, which is what makes tokens stateless.*
 
 The other surface to understand is where the token is stored on the client. `localStorage` is simple but accessible to JavaScript, making it vulnerable to XSS attacks. A `HttpOnly` cookie avoids XSS but reintroduces CSRF exposure. There is no free lunch; the right choice depends on your threat model.
 

@@ -52,6 +52,17 @@ These were originally articulated as a list of false assumptions that developers
 
 **The concrete failure:** Your service calls the inventory service to check stock before completing a purchase. It waits. And waits. And waits. Because there's no timeout, the calling thread (or goroutine, or event loop slot) sits blocked. Eventually every worker in your thread pool is blocked waiting for inventory. Your service is now unresponsive — not because your code is broken, but because the network was unreliable and you assumed it wasn't.
 
+```mermaid
+sequenceDiagram
+    participant Caller as OrderService
+    participant Callee as InventoryService
+    Caller->>Callee: POST /reserve, check stock
+    Note over Callee: GC pause, then crash before responding
+    Callee--xCaller: response lost
+    Note over Caller: No timeout set, thread blocks forever
+```
+*The caller cannot tell "never received" apart from "received, processed, response lost" — both look identical without a timeout.*
+
 **The counter:** Rung 7 — timeouts, retries, circuit breakers. The pattern is: treat every remote call as if the network might swallow it.
 
 ---
@@ -111,6 +122,15 @@ These were originally articulated as a list of false assumptions that developers
 **What actually happens:** In a microservices system, teams deploy independently. This is the whole point. Service A is on version 3 of the shared schema. Service B, owned by a different team, is still on version 2 because they haven't had time to upgrade. Service C is using a slightly different serialization library that interprets a null field differently than the reference implementation.
 
 **The concrete failure:** Team A renames a field in the order event schema from `customerId` to `customer_id` (switching from camelCase to snake_case) because they're standardizing. They deploy. Service B, which was parsing `customerId`, now receives events where that field is missing, interprets the customer as null, and silently writes null to its database for every order processed in the next four hours.
+
+```json
+// Before — what Service B's parser expects
+{ "eventType": "OrderPlaced", "customerId": "cus_8841", "total": 42.50 }
+
+// After — Team A's independent deploy
+{ "eventType": "OrderPlaced", "customer_id": "cus_8841", "total": 42.50 }
+```
+*Nothing threw an exception — `customerId` was simply absent, and the field silently defaulted to null.*
 
 **The counter:** Backward-compatible schema evolution. Consumer-driven contract testing. Explicit versioning of interfaces. Additive-only changes: add new fields, never remove or rename old ones until all consumers have migrated. This touches Rung 5 (communication contracts) and Rung 8 (event schema evolution).
 

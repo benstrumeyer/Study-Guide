@@ -21,6 +21,15 @@ The mental model to carry through this lesson:
 4. **Cache** — teach CI to reuse the content-addressable store so installs are near-instant after the first cold run.
 5. **Deploy** — produce a self-contained artifact (pruned package or published workspace package) that carries exactly its own dependency closure.
 
+```mermaid
+flowchart TD
+    A["Import<br/>(seed pnpm-lock.yaml<br/>from the old lockfile)"] --> B["Audit<br/>(fix phantom<br/>dependencies)"]
+    B --> C["Configure<br/>(node-linker, hoisting,<br/>build script approval)"]
+    C --> D["Cache<br/>(CI store caching)"]
+    D --> E["Deploy<br/>(pnpm deploy or publish)"]
+```
+*The five phases run in this order — each one assumes the previous phase's fallout has already been cleaned up.*
+
 ---
 
 ## What's actually happening

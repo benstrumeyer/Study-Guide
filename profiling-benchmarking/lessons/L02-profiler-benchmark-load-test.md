@@ -110,6 +110,19 @@ Literally write it down. "Why is the checkout page slow for some users?" is a di
 
 Most real performance questions are one of these three. If it seems to straddle two categories, ask whether you need to answer them in sequence (profile first to locate, then benchmark to verify).
 
+```mermaid
+flowchart TD
+    A["What is the one-sentence question?"] --> B{"What kind of question is it?"}
+    B -- "I know something is slow, need to find where" --> C[Profiler]
+    B -- "I know which operation, want a repeatable number" --> D[Benchmark]
+    B -- "I need capacity / behavior under concurrent traffic" --> E[Load test]
+    C --> F["Locates the hot path within one run"]
+    D --> G["Compares implementations in isolation"]
+    E --> H["Reveals throughput, latency, and saturation"]
+```
+
+*Classifying the question — locating, comparing, or capacity — picks the instrument before any tool is opened.*
+
 **Step 3: Pick the instrument.**
 
 Given your classification, name the instrument explicitly. Don't just "run some performance tests." Say "I am going to profile this endpoint's request handling with a representative workload."

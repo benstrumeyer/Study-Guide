@@ -512,6 +512,11 @@ Fix: host the image on the same server as your sketch, or use a server that send
 
 **Explore further in the p5 docs.** The `p5.Image` reference covers `resize()`, `mask()`, `filter()` (built-in pixel effects like `BLUR`, `THRESHOLD`, `GRAY`), and `save()`. The `p5.Graphics` reference covers `remove()` (cleans up GPU memory when you're done with a buffer). Check the current docs for the most up-to-date method signatures — the API has evolved across versions.
 
+```js
+photo.filter(BLUR, 4);        // blur radius 4, applied in place
+photo.filter(THRESHOLD, 0.5); // 1-bit black/white at midpoint brightness
+```
+
 **Push the pixel loop harder.** Try rendering to the main canvas's `pixels[]` array directly using `loadPixels()` and `updatePixels()` instead of drawing shapes. This is the fastest path to full per-pixel effects like custom blur kernels, edge detection, or reaction-diffusion simulations.
 
 **Study blend modes systematically.** Spend time with each mode using simple colored rectangles before applying them to complex imagery. `MULTIPLY` darkens (useful for shadows), `SCREEN` lightens (useful for glow), `OVERLAY` does both depending on base brightness. Understanding them opens up the full Photoshop-style layering toolkit inside p5.

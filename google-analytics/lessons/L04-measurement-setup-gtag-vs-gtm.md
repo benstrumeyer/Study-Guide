@@ -186,6 +186,22 @@ window.dataLayer.push({ event: 'article_read_complete' });             // trigge
 
 The `event` key in a dataLayer push is a special GTM convention. Its value is the string GTM matches against Custom Event triggers. It is separate from — though you will often make identical to — the GA4 event name you configure in your tag.
 
+```mermaid
+sequenceDiagram
+    participant Code as Page Code
+    participant DL as window.dataLayer
+    participant GTM as GTM Container
+    participant Tag as GA4 Event Tag
+    participant Collect as google-analytics.com/g/collect
+
+    Code->>DL: push({event: 'article_read_complete', article_title, read_time_seconds})
+    DL->>GTM: array update observed
+    GTM->>GTM: evaluate all triggers against current state
+    GTM->>Tag: Custom Event trigger matches, fire tag
+    Tag->>Collect: POST event with parameters read from dataLayer
+```
+*One dataLayer push fans out through GTM's trigger evaluation before reaching the same collection endpoint gtag.js would have hit directly.*
+
 ### The Google Tag vs. GA4 Event tags: the config split
 
 People new to GTM often wonder why there are two tag types for GA4 instead of one. The reason is that GA4 needs two separate things:

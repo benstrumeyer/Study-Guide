@@ -136,6 +136,22 @@ Compare total round-trip time to your current main-thread blocking time. The wor
 
 Record which path you chose and why, with numbers. This protects future engineers from re-litigating the decision without data.
 
+```mermaid
+flowchart TD
+    A["Profile the task"] --> B{"Touches DOM or<br/>main-thread-only API?"}
+    B -->|Yes| C["Main thread — no offload possible"]
+    B -->|No| D{"Compute time<br/>vs serialization cost?"}
+    D -->|"Serialization >> compute"| E["Keep on main thread,<br/>redesign the data flow"]
+    D -->|"Similar"| F{"Sequential and chunkable?"}
+    F -->|Yes| G["Yield with scheduler.yield()"]
+    F -->|No| H["Measure worker round-trip anyway"]
+    D -->|"Compute >> serialization"| I{"Round-trip time <<br/>current blocking time?"}
+    I -->|Yes| J["Offload to a worker"]
+    I -->|No| E
+```
+
+*The rubric table below is the same decision, worked as questions instead of a flow — use whichever reads faster for the case at hand.*
+
 ---
 
 ## Produce the artifact

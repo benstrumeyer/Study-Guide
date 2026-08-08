@@ -57,6 +57,21 @@ The flag value is a row in a table. Your application reads it on each evaluation
 **Flag-management service.**  
 A dedicated system — running either as a self-hosted service or as a vendor offering — stores flag definitions, evaluates targeting rules, streams updates to your application's in-process SDK, and records every evaluation for audit. Changes take effect in milliseconds. You can target by user, account, geography, or any attribute. You get a history of who changed what and when. The cost is an additional dependency: if the service is unavailable, your SDK falls back to cached values and then to defaults.
 
+A flag definition stored in a service like this is a small record, not a bare boolean:
+
+```json
+{
+  "key": "checkout.new-flow-enabled",
+  "kind": "release-toggle",
+  "defaultVariant": false,
+  "owner": "checkout-team",
+  "createdAt": "2026-01-15",
+  "removalTrigger": "100% for 14 days with zero P1s"
+}
+```
+
+The `defaultVariant` is what your SDK falls back to if the service is unreachable — this is the fail-safe default made concrete as a field on the record, not just a convention in your head.
+
 The important thing at Rung 2 is to understand the conceptual shape, not to pick a vendor or memorize any specific API. Every approach boils down to: named value, read from outside the binary, with a default if the read fails.
 
 ### Evaluation: where does the decision happen?

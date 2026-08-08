@@ -76,6 +76,15 @@ AWS Cost Explorer is the primary tool for decomposing a bill. Key operations:
 
 **Group by service first.** The default view shows total spend. Switch "Group by" to "Service" to see which service drove the change. This is step 1 of the diagnostic filter.
 
+```bash
+aws ce get-cost-and-usage \
+  --time-period Start=2026-07-01,End=2026-08-01 \
+  --granularity DAILY \
+  --metrics "UnblendedCost" \
+  --group-by Type=DIMENSION,Key=SERVICE
+```
+This is the exact call behind "group by service, daily granularity" — the response is a list of daily `Groups`, each keyed by service name (e.g. `AmazonDynamoDB`) with an `UnblendedCost.Amount` for that day.
+
 **Compare against a prior period.** Set the date range to the current month and the prior month side by side. Services with significant MoM growth are candidates for investigation.
 
 **Drill into a service.** Click on a service to filter the view. Then switch "Group by" to "Usage type" to see which dimension within that service is growing. For EC2, usage types include `BoxUsage` (instance hours), `DataTransfer-Out-Bytes`, `EBS:VolumeUsage`. This is step 3 of the filter.
@@ -95,6 +104,21 @@ When a cost alert fires:
 5. Hypothesize the cause. Does a deployment on that date explain the usage type that spiked? Could a traffic event explain the egress increase? Could a configuration change explain the storage growth?
 6. Validate the hypothesis by checking application metrics (request rate, error rate, data volume) for the same period.
 7. Fix the cause, not the symptom. If the cause is a missing lifecycle policy on an S3 bucket, add the policy. If the cause is a Lambda that logs too verbosely, reduce the log level. If the cause is a traffic spike you did not expect, model the cost at the new traffic level and decide whether it is acceptable.
+
+```mermaid
+flowchart TD
+    A["Cost alert fires"] --> B["Cost Explorer: group by service,<br/>daily granularity, vs. prior month"]
+    B --> C["Find service with sharpest inflection"]
+    C --> D["Drill in: group by usage type"]
+    D --> E{"Tags available?"}
+    E -->|Yes| F["Filter by tag to find the workload"]
+    E -->|No| G["Correlate inflection date with<br/>deploy/config logs"]
+    F --> H["Hypothesize the cause"]
+    G --> H
+    H --> I["Validate against app metrics"]
+    I --> J["Fix the cause, not the symptom"]
+```
+*The spike diagnosis protocol as a decision path — tag coverage determines whether step 4 is a filter or a manual correlation.*
 
 ---
 

@@ -50,6 +50,22 @@ The right mental model is: native HTML first, ARIA only where native falls short
 
 There are real ARIA use cases in component work. You might use `aria-expanded` on a button that toggles a disclosure widget, because HTML has no native `expanded` state. You might use `aria-describedby` to link an input to its helper text. You might use `aria-live` on a status region that should be read aloud when it updates. These are legitimate gaps. What is not legitimate is using `role="button"` on a div to avoid the "unstyled button" CSS overhead of resetting browser defaults.
 
+A disclosure button using the native element plus the one ARIA attribute HTML has no equivalent for:
+
+```html
+<button type="button" aria-expanded="false" aria-controls="filters-panel" onclick="toggleFilters(this)">
+  Filters
+</button>
+```
+
+```js
+function toggleFilters(btn) {
+  const expanded = btn.getAttribute('aria-expanded') === 'true';
+  btn.setAttribute('aria-expanded', String(!expanded));
+  document.getElementById('filters-panel').hidden = expanded;
+}
+```
+
 ### Every state the mock didn't show
 
 A spec for a button showed you: default. Maybe hover. Possibly disabled. Here is the full state surface of almost any interactive control:
@@ -69,6 +85,24 @@ A spec for a button showed you: default. Maybe hover. Possibly disabled. Here is
 **Error.** Something went wrong. The control (or a nearby message) needs to communicate what happened and what the user can do. For form inputs, this means the error message is programmatically associated with the input — typically via `aria-describedby` — so a screen reader user hears the error without having to hunt for it.
 
 **Selected / checked / pressed (toggle states).** A button that toggles, a checkbox, a radio, a tab. These need `aria-pressed`, `aria-checked`, `aria-selected`, or — better — the native element that carries that state semantically (`<input type="checkbox">`, `<input type="radio">`).
+
+```mermaid
+stateDiagram-v2
+  [*] --> Idle
+  Idle --> Hover: pointer enters
+  Hover --> Idle: pointer leaves
+  Idle --> Focus: keyboard tab
+  Focus --> Idle: blur
+  Focus --> Active: Enter or Space
+  Hover --> Active: mousedown
+  Active --> Loading: action triggered
+  Loading --> Idle: success
+  Loading --> Error: request fails
+  Error --> Idle: retried
+  Idle --> Disabled: control unavailable
+  Disabled --> Idle: control re-enabled
+```
+*A control occupies exactly one interaction state at a time; the mock usually shows only Default.*
 
 When you enumerate states, you are also enumerating questions. If the mock didn't show a loading state, you need to ask the designer or make a defensible decision. If it didn't show an error state, same question. Rung 8 is specifically about that negotiation. For now, know that your job is to enumerate what the mock omitted and fill the gaps — either by asking or by applying sensible defaults from the design system.
 

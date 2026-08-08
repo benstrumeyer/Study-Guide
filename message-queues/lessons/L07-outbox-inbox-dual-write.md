@@ -115,6 +115,19 @@ There are two main ways to implement the relay, and they involve a genuine trade
 
 **Polling publisher**: The relay queries the outbox table on a fixed interval — say, every hundred milliseconds or every second. It selects unsent rows, publishes them, and updates the rows. This is simple to build and reason about. The database and the relay code are fully in your control. The drawback is added load on the database from constant polling, and latency that is bounded below by the poll interval. If you need sub-second event delivery, polling at one-second intervals is a floor you cannot get below without shortening the interval, which increases the polling load proportionally.
 
+```javascript
+setInterval(async () => {
+  const rows = await db.query(
+    `SELECT * FROM outbox WHERE sent_at IS NULL ORDER BY created_at LIMIT 100`
+  );
+  for (const row of rows) {
+    await producer.send({ topic: row.event_type, messages: [{ value: row.payload }] });
+    await db.query(`UPDATE outbox SET sent_at = NOW() WHERE id = $1`, [row.id]);
+  }
+}, 500);
+```
+*A minimal polling relay — the failure mode to guard against is marking a row sent before the broker actually confirms it.*
+
 **Change Data Capture (CDC)**: Most relational databases maintain a transaction log — a persistent, append-only record of every change applied to every table. CDC tools tail this log and emit events for every row-level change. A CDC relay watches the outbox table's log stream and publishes to the broker whenever a new row appears — typically with much lower latency than polling, often in the tens of milliseconds.
 
 CDC is powerful but introduces its own complexity. The CDC tool must be configured against your specific database version and replication setup. It introduces a dependency on the internal structure of the database's transaction log, which means database version upgrades or changes to the outbox table schema can require coordination with the CDC configuration. If the outbox table's schema changes — adding a column, renaming a field — the CDC pipeline may need to be updated in lockstep. For teams already running a CDC pipeline for other purposes, adding the outbox table is low marginal cost. For teams who would be standing up CDC from scratch solely for the outbox, polling is often the more pragmatic starting point.
@@ -146,6 +159,30 @@ COMMIT
 The uniqueness constraint on `message_id` means that concurrent or duplicate delivery of the same message will result in only one successful insert into the inbox table, and therefore only one execution of the business logic within that transaction. The duplicate delivery hits the constraint, the transaction rolls back the duplicate processing attempt, and the consumer acks the message without side effects.
 
 The inbox is the outbox's mirror: the outbox records the intention to send before sending; the inbox records the fact of processing before the side effects take hold. Together they form a complete solution.
+
+```mermaid
+sequenceDiagram
+    participant S as Order Service
+    participant DB as Local DB (orders + outbox)
+    participant R as Relay
+    participant Br as Broker
+    participant Cn as Consumer
+    participant Ib as Inbox Table
+
+    S->>DB: BEGIN, insert order + outbox row, COMMIT
+    R->>DB: poll for unsent outbox rows
+    R->>Br: publish event
+    R->>DB: mark outbox row sent
+    Br->>Cn: deliver event (at-least-once)
+    Cn->>Ib: check message_id in inbox
+    alt not yet processed
+        Cn->>Cn: apply business logic
+        Cn->>Ib: insert message_id
+    else already processed
+        Cn->>Cn: skip, ack anyway
+    end
+```
+*The outbox guarantees at-least-once publishing; the inbox is what turns that into exactly-once processing.*
 
 ### What we have actually achieved
 

@@ -41,6 +41,16 @@ Even when the network is available, real network calls slow tests down substanti
 **Leaked shared state and order dependence.**
 This is the sharpest diagnostic and the most commonly missed culprit. Consider a test suite where test A inserts a row into a database, test B queries all rows and asserts there is exactly one, and test C deletes all rows. If they run in that order everything is fine. If they run in the order B, A, C then test B fails because there are zero rows. If they run A, B, A, C then test B fails because there are two rows.
 
+```javascript
+test("insert user", () => {
+  db.users.insert({ id: 1, name: "Alice" });
+}); // no teardown — leaves the row behind
+
+test("count is exactly one", () => {
+  expect(db.users.count()).toBe(1); // passes only if the test above ran first
+});
+```
+
 None of these three tests is individually wrong. They each do something reasonable. The problem is that they share the same database and none of them cleans up after themselves. Test B does not set up the world it needs. It depends on test A having run first. Test A does not clean up the world it created. It depends on test C running eventually.
 
 This kind of suite feels fine during normal development because the tests always run in the same order — the order they were written, the order they appear in the file. The dependence is invisible until you run them in a different order (which you rarely do deliberately) or until two tests that used to be sequential start running in parallel (which the suite cannot handle).

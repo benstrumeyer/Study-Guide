@@ -38,6 +38,18 @@ Disagreement in a group decision has three phases, and each phase has its own fa
 
 Disagree and commit is an intervention that operates in all three phases simultaneously, but it does so by working backward: you can only get genuine phase-three commitment if phases one and two were handled honestly. Trying to skip to "commit" without earning it in phases one and two is not disagree and commit — it is coercion with a polite name.
 
+```mermaid
+stateDiagram-v2
+    [*] --> DissentHeard: must-be-heard round run,<br/>positions paraphrased
+    DissentHeard --> CallMade: decider chooses path
+    CallMade --> Committed: explicit commit statement
+    Committed --> Executing
+    Executing --> Reopened: review trigger fires
+    Reopened --> DissentHeard
+    Executing --> [*]: decision resolved
+```
+*A contested decision is in exactly one phase at a time — commitment is a state you earn, not a formality you announce.*
+
 ### Who must agree vs. who must be heard
 
 One of the most clarifying moves a decision process can make is distinguishing two different asks that get routinely conflated.

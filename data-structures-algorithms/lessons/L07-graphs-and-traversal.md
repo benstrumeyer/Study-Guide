@@ -70,6 +70,21 @@ BFS starts at a source node and explores the graph in order of increasing distan
 
 The mechanics: push the source onto the queue. Mark it visited. Then loop: dequeue the front node, look at all its neighbors, and enqueue any neighbor that has not yet been visited (marking it visited as you enqueue it). Repeat until the queue is empty.
 
+```python
+from collections import deque
+
+def bfs(graph, source):          # graph: dict of node -> list of neighbors
+    visited = {source}
+    queue = deque([source])
+    while queue:
+        node = queue.popleft()
+        for neighbor in graph[node]:
+            if neighbor not in visited:
+                visited.add(neighbor)
+                queue.append(neighbor)
+    return visited
+```
+
 Why does this give shortest paths in an unweighted graph? Because you always process nodes in the order you discovered them. All nodes at distance 1 from the source are enqueued before any node at distance 2 (because they are discovered first). All distance-2 nodes are enqueued before any distance-3 nodes. The queue preserves that arrival order. So the first time you reach a destination node, you reached it by the shortest possible route — any longer path would have arrived later.
 
 The visited set is critical. Without it, you would keep re-enqueuing nodes you have already seen. In a graph with cycles, that turns into an infinite loop. In a dense acyclic graph, it turns into exponential blowup — you explore the same nodes via dozens of redundant paths.
@@ -109,6 +124,16 @@ Weighted shortest path is a separate problem. The classic algorithm for it uses 
 Similarly, topological sort is not something you typically hand-roll with raw DFS for production code — there are well-understood algorithms that extend DFS cleanly. Recognizing that your problem requires topological ordering is the key skill; the implementation follows from that recognition.
 
 The general lesson: BFS and DFS are the two fundamental traversals. Named algorithms — weighted shortest path, topological sort, cycle detection — are extensions that add structure on top of those traversals. Recognizing which extension your problem needs is more valuable than memorizing algorithm implementations.
+
+```mermaid
+flowchart TD
+    Q{"What does the question ask?"}
+    Q -->|"Does a path exist at all?"| DFS["DFS (stack)"]
+    Q -->|"Shortest path by hop count?"| BFS["BFS (queue)"]
+    Q -->|"Minimum-cost path, weighted edges?"| PQ["Priority-queue shortest path"]
+    Q -->|"Valid order respecting dependencies?"| TOPO["DFS post-order (topological sort)"]
+```
+*Naming the question first — reachability, hop count, cost, or ordering — picks the traversal; the traversal never has to be guessed.*
 
 ### Disconnected components
 

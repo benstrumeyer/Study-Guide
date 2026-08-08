@@ -93,6 +93,22 @@ If both requests execute step 1 before either executes step 2, both queries retu
 
 There is no shared mutable memory here. The two threads are not racing to write to the same variable. Each thread talks to a database over a network. And yet the program is wrong because correctness depended on each check-then-act completing atomically — which it did not.
 
+```mermaid
+sequenceDiagram
+    participant R1 as Request 1
+    participant R2 as Request 2
+    participant D as Database
+    R1->>D: SELECT username alice
+    R2->>D: SELECT username alice
+    D-->>R1: not found
+    D-->>R2: not found
+    R1->>D: INSERT alice
+    R2->>D: INSERT alice
+    Note over D: duplicate row, or a unique-constraint error surfaces to one caller
+```
+
+*No shared memory anywhere in this exchange, yet the outcome depends entirely on the arrival order of two network round-trips.*
+
 This pattern is called **check-then-act**: read some condition, then act on it, assuming the condition is still true. The assumption is only safe if nothing can change the condition between the check and the act. In a concurrent system, that assumption is almost always wrong unless you explicitly enforce it.
 
 The one-sentence distinction: **a data race is a formal, low-level synchronization violation between threads sharing memory; a race condition is any timing-dependent incorrectness, including scenarios with no shared memory at all.**

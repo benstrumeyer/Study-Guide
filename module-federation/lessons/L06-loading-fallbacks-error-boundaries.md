@@ -40,6 +40,25 @@ Fifth, the module evaluates. The JavaScript executes. If the remote has a bug th
 
 Only after all five steps succeed do you get a working module. Every one of these steps happens asynchronously, after your host has already rendered. This is why the async boundary matters: the host can't render synchronously with a federated import the way it can with a local one.
 
+```mermaid
+sequenceDiagram
+    participant Host
+    participant Remote as Remote server / CDN
+
+    Host->>Remote: fetch remoteEntry
+    Note right of Remote: Layer 1 failure zone —<br/>unreachable, 404, timeout
+    Remote-->>Host: remoteEntry.js
+    Host->>Host: initialize share scope
+    Note right of Host: Layer 4 failure zone —<br/>version negotiation mismatch
+    Host->>Remote: fetch module chunk
+    Note right of Remote: Layer 2 failure zone —<br/>stale entry, chunk 404
+    Remote-->>Host: chunk.js
+    Host->>Host: evaluate module
+    Note right of Host: Layer 3 failure zone —<br/>throws on evaluation
+    Host->>Host: render component
+```
+*Five sequential steps, four distinct failure zones — each one needs its own fallback and its own alert.*
+
 ### Why `async/await` alone is not enough
 
 A common first instinct is to wrap the dynamic import in a try/catch and handle the error that way. This works for some failure modes — specifically, anything that causes the promise to reject. But it leaves you exposed in a critical way: a module that evaluates and then throws during React rendering does not reject the promise. It throws synchronously inside the React render cycle, which propagates up the component tree as an unhandled error. Without an error boundary in the React tree, that propagation reaches the root and unmounts the entire application. Try/catch around the dynamic import does not catch errors that happen inside the component after the import resolves.

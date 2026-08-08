@@ -143,6 +143,25 @@ Protected branches are the enforcement mechanism for your policy. On most Git pl
 - **Disallow force pushes.** After a commit is on main, it cannot be rewritten. This protects history integrity.
 - **Disallow direct pushes.** All changes must go through the PR process; no one can bypass review by pushing directly.
 
+On GitHub, this policy is a real API resource, not just a checkbox — it can be read and set programmatically:
+
+```json
+{
+  "required_status_checks": {
+    "strict": true,
+    "contexts": ["ci/tests", "ci/lint"]
+  },
+  "enforce_admins": true,
+  "required_pull_request_reviews": {
+    "required_approving_review_count": 1,
+    "dismiss_stale_reviews": true
+  },
+  "restrictions": null,
+  "allow_force_pushes": false,
+  "allow_deletions": false
+}
+```
+
 These are not suggestions. They are the difference between a policy and a wish. A workflow document that says "we always review before merging" but does not enforce it via branch protection will erode under deadline pressure. Someone will push directly to main "just this once" for a hotfix and it will happen again and again.
 
 **Required status checks** deserve a specific call-out. The CI gate is your automated reviewer. It should:

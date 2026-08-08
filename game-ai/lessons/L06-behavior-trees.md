@@ -112,6 +112,22 @@ This is the core claim about behavior trees: **reactivity is structural, not pro
 
 The cost of this reactivity is that you must be careful about what happens to a preempted action. If MoveTowardPlayer was Running and gets interrupted, does it clean up properly? (Cancel the pathfinding request, clear the blackboard entry for the planned path?) Most BT frameworks address this with an **on-abort** callback that runs when a Running node is preempted. Getting those callbacks right is one of the main sources of bugs in behavior tree implementations.
 
+```mermaid
+sequenceDiagram
+    participant Root as Selector
+    participant Atk as Attack Sequence
+    participant Chase as Chase Sequence
+    Root->>Atk: tick
+    Atk->>Root: Failure, out of range
+    Root->>Chase: tick
+    Chase->>Root: Running, MoveToward
+    Note over Root: next tick, player enters attack range
+    Root->>Atk: tick
+    Atk->>Root: Running, FireWeapon
+    Root->>Chase: on_abort
+```
+*The Selector re-checks Attack from the top every tick, so a newly-succeeding higher branch preempts the Running Chase branch without any transition being written.*
+
 ### BT vs FSM: The Tradeoff Map
 
 Behavior trees did not replace FSMs because FSMs are wrong. They replaced them for a specific class of problem: complex NPC logic that would require dozens of states and hundreds of explicit transitions in an FSM.

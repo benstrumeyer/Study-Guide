@@ -70,6 +70,24 @@ The reasoning is natural: your backend services have migrated to gRPC for perfor
 
 This pattern works well. Its cost is that the gateway becomes a piece of infrastructure you operate and tune. It adds a network hop, it adds a layer where errors can originate, and its failure modes are distinct from both GraphQL and gRPC. You must instrument it carefully so you can distinguish "this resolver is slow" from "the gRPC service it calls is slow."
 
+```typescript
+// Gateway resolver — a GraphQL field backed by a downstream gRPC call
+const resolvers = {
+  Query: {
+    account: async (_parent, { id }, { loaders }) => {
+      // Batched across the request; see rung 4's DataLoader pattern
+      return loaders.accountById.load(id);
+    },
+  },
+};
+
+// One gRPC unary call per batch, not one per resolver invocation
+async function batchGetAccounts(ids, grpcClient) {
+  const { accounts } = await grpcClient.batchGetAccounts({ ids });
+  return ids.map(id => accounts.find(a => a.accountId === id));
+}
+```
+
 ### GraphQL federation — teams own subgraphs, a gateway composes a supergraph
 
 When a single GraphQL schema grows large enough that multiple teams are contributing to it, you hit a coordination problem. Everyone is editing the same file (or the same codebase), naming conflicts emerge, and the team that owns the User type is blocking the team that owns the Order type.

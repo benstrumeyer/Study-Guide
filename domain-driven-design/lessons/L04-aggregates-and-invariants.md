@@ -42,6 +42,41 @@ In an `Order` aggregate, `Order` is the root. `LineItem` objects are inside the 
 
 This sounds strict, and it is. The payoff is that the root can look at any change request, verify whether it would violate the invariant, and reject it with a domain error if it would. The root is the single place where "can this change happen?" is answered. There is no scattered defensive checking. There is one gate.
 
+```mermaid
+classDiagram
+    class Order {
+        +OrderId id
+        +CustomerId customerId
+        -LineItem[] items
+        +addItem(product, quantity)
+        +applyDiscount(coupon)
+    }
+    class LineItem {
+        +ProductId productId
+        +int quantity
+        +Money unitPrice
+    }
+    Order "1" *-- "many" LineItem : cluster member, no repository of its own
+```
+*The aggregate boundary: `Order` is the only object external code may hold a reference to; `LineItem` is internal, and `CustomerId` crosses the boundary as an identity, not an object.*
+
+```typescript
+class Order {
+  private items: LineItem[] = [];
+  constructor(readonly id: OrderId, readonly customerId: CustomerId) {}
+
+  addItem(productId: ProductId, quantity: number, unitPrice: Money) {
+    this.items.push(new LineItem(productId, quantity, unitPrice));
+    // total is derived, never set directly — the invariant can't be bypassed
+  }
+
+  get total(): Money {
+    return this.items.reduce((sum, i) => sum.add(i.unitPrice.multiply(i.quantity)), Money.of(0, "USD"));
+  }
+}
+```
+*`customerId`, not a `Customer` object — the order references its customer by identity, so saving an order never risks saving someone else's aggregate.*
+
 ### Invariants: the reason the cluster exists
 
 An aggregate does not exist because a group of tables seems related. It exists because there is a specific invariant that requires those objects to be consistent with each other at the same moment in time.

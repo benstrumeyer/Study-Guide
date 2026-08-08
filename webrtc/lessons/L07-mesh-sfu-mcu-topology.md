@@ -16,6 +16,42 @@ The SFU is the arrival of a professional conference moderator with a PA system: 
 
 Understanding these three topologies at a mechanical level — not just their names, but the exact resource consumption they generate at each participant count — is the skill that separates engineers who copy a conference demo from architects who can say, with numbers behind them, *when* to change the structure of a system.
 
+```mermaid
+flowchart TD
+    subgraph Mesh["Mesh — every peer connects to every peer"]
+        A1((A)) --- B1((B))
+        A1 --- C1((C))
+        A1 --- D1((D))
+        B1 --- C1
+        B1 --- D1
+        C1 --- D1
+    end
+
+    subgraph SFU_["SFU — one upload each, server forwards"]
+        A2((A)) --> S1[SFU]
+        B2((B)) --> S1
+        C2((C)) --> S1
+        D2((D)) --> S1
+        S1 --> A2
+        S1 --> B2
+        S1 --> C2
+        S1 --> D2
+    end
+
+    subgraph MCU_["MCU — server decodes, mixes, re-encodes"]
+        A3((A)) --> M1[MCU]
+        B3((B)) --> M1
+        C3((C)) --> M1
+        D3((D)) --> M1
+        M1 -->|one composite stream| A3
+        M1 -->|one composite stream| B3
+        M1 -->|one composite stream| C3
+        M1 -->|one composite stream| D3
+    end
+```
+
+*Mesh's edge count grows with the square of participants; SFU and MCU both collapse every peer down to one connection, but only MCU collapses the stream count too.*
+
 ---
 
 ## What's actually happening

@@ -82,7 +82,7 @@ The mental model: **an outage is a fire, not a puzzle.** You put the fire out fi
 
 - [Tools](./tools.md) — the instrument panel these techniques drive
 - [API Management — the full course](./high-level-lesson.md) — the eight-level lifecycle map and glossary (this folder's overview and concept index)
-- [L06 — Observability & analytics](./L06-observability-analytics.md) · [L08 — Traffic management & resilience](./L08-traffic-management-resilience.md)
+- [L06 — Observability & analytics](./lessons/L06-observability-analytics.md) · [L08 — Traffic management & resilience](./lessons/L08-traffic-management-resilience.md)
 - [incident-response](../incident-response/_index.md) — the broader mitigate-first / evidence-preservation discipline
 - [resilience-failure-handling](../resilience-failure-handling/_index.md) — retries, circuit breakers, and backpressure in depth
 - [slos-and-alerting](../slos-and-alerting/_index.md) — error budgets as the signal for when to stop shipping and stabilize

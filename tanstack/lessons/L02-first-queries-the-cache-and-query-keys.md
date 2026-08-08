@@ -67,6 +67,22 @@ Each entry contains:
 - Timestamps for when data was last fetched and when it will become stale
 - A count of active observers (components currently subscribed to this key)
 
+```ts
+// Roughly what one cache entry looks like internally
+{
+  queryKey: ['todos', 42],
+  queryHash: '["todos",42]',
+  state: {
+    data: { id: 42, title: 'Buy milk', completed: false },
+    status: 'success',
+    fetchStatus: 'idle',
+    dataUpdatedAt: 1733600000000,
+    error: null,
+  },
+  observers: 2, // two mounted components watching this key
+}
+```
+
 When a component mounts and calls `useQuery`, it registers an **observer** on the matching cache entry. When the component unmounts, that observer deregisters. An entry with zero observers is **inactive** — the Devtools will shade it differently. After a configurable idle period (`gcTime`, covered in L03) the entry is garbage-collected from the cache entirely.
 
 ### Array Query Keys

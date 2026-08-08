@@ -72,6 +72,27 @@ This is a subtle but important distinction introduced in Next.js 15/16:
 
 Think of it this way: `revalidateTag` is "please refresh this shelf when you get a chance," while `updateTag` is "this shelf is wrong right now, lock it and restock before letting anyone see it."
 
+```mermaid
+sequenceDiagram
+    participant User
+    participant Action as Server Action
+    participant Cache as Data Cache
+    participant Webhook
+    participant Handler as Route Handler
+
+    User->>Action: submit edit to own data
+    Action->>Cache: updateTag(tag)
+    Cache-->>Action: entry expired immediately
+    Action-->>User: next read blocks, then shows fresh data
+
+    Webhook->>Handler: POST event, external change
+    Handler->>Cache: revalidateTag(tag)
+    Cache-->>Handler: entry marked stale, not purged
+    Handler-->>Webhook: 200 OK
+    Note over Cache: next request serves stale, refreshes in background
+```
+*Same cache, two different urgencies — read-your-own-writes needs the blocking version, a webhook does not.*
+
 ### revalidatePath — the blunt instrument
 
 `revalidatePath(path, type?)` invalidates by URL rather than by tag. It is useful for a quick "reload this page," but it is less precise than tag-based invalidation:

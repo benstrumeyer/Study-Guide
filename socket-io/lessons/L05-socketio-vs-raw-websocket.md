@@ -171,6 +171,24 @@ Is your application message-frequency high (hundreds of messages per second per 
 
 Produce the artifact described in the next section. The act of writing it catches assumptions you did not know you were making.
 
+```mermaid
+flowchart TD
+    A["Step 1: WebSocket-hostile proxies/firewalls likely?"] -->|"yes or unsure"| B["+1 Socket.IO<br/>(fallback is load-bearing)"]
+    A -->|"no, controlled network"| C["+1 raw WebSocket<br/>(fallback is waste)"]
+    B --> D["Step 2: count needed features<br/>(rooms, reconnect, acks, fallback)"]
+    C --> D
+    D -->|"3 or more needed"| E[Socket.IO likely cheaper]
+    D -->|"0-1 needed"| F[raw WebSocket likely cleaner]
+    E --> G["Step 3: third-party/external clients?"]
+    F --> G
+    G -->|yes| H["lock-in cost high<br/>lean raw WebSocket"]
+    G -->|"no, you control all clients"| I["lock-in cost low<br/>lean Socket.IO"]
+    H --> J["Step 4: measure performance profile<br/>before ruling anything out"]
+    I --> J
+    J --> K["Step 5: write the Decision Matrix"]
+```
+*The mental procedure above, laid out as a decision path — score accumulates left to right, and Step 5 always produces a written artifact.*
+
 ---
 
 ## Produce the Artifact

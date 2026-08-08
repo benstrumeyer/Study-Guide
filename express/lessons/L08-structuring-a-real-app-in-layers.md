@@ -59,6 +59,17 @@ async function insert(item) {
 }
 ```
 
+```mermaid
+flowchart TD
+    Req["HTTP Request"] --> Ctrl["Controller / Route<br/>(req, res)"]
+    Ctrl --> Svc["Service<br/>(plain values in/out)"]
+    Svc --> Repo["Repository<br/>(storage calls)"]
+    Repo --> DB[("Database")]
+    Ctrl -.->|"never"| DB
+    Svc -.->|"never"| Ctrl
+```
+*Dependencies point one way — a service never imports Express, and a repository never sees `req`/`res`.*
+
 ### App vs. server bootstrap
 
 Every Express tutorial starts the same way:

@@ -51,6 +51,22 @@ This is the only direction that originates in main. The renderer cannot initiate
 
 Because the renderer is listening with `ipcRenderer.on`, cleanup matters. If a component mounts, registers a listener, and unmounts without removing it, each remount adds another listener — memory leaks and ghost callbacks result. Always return a cleanup function from your effect, or call `ipcRenderer.removeListener` explicitly.
 
+```mermaid
+sequenceDiagram
+  participant R as Renderer
+  participant M as Main
+
+  R->>M: invoke do-thing
+  M-->>R: resolve with result
+
+  R->>M: send log-event
+  Note right of M: no reply sent back
+
+  M->>R: push sync-update via webContents.send
+```
+
+*The three shapes of conversation — ask-and-wait, tell-and-forget, and unsolicited push — side by side.*
+
 ### The preload contract
 
 As established in rung 3, you never expose `ipcRenderer` itself to the renderer page. You wrap each channel in a named function in the preload script and expose only that function through `contextBridge`. This is important here because it means:

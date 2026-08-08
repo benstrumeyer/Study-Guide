@@ -54,6 +54,20 @@ When webpack's parser sees `import('./HeavyChart')` it:
 
 From your code's perspective you write `await import(...)` and get a module. From the network's perspective that module does not exist until you ask for it.
 
+```mermaid
+sequenceDiagram
+    participant Code as App code
+    participant Runtime as webpack runtime
+    participant Net as Browser network
+
+    Code->>Runtime: import("./HeavyChart")
+    Runtime->>Runtime: rewrite call as __webpack_require__.e(chunkId)
+    Runtime->>Net: inject script tag for the async chunk file
+    Net-->>Runtime: chunk file downloaded and executed
+    Runtime-->>Code: resolve Promise with module namespace
+```
+*What actually happens on the wire between the `import()` call and the resolved module.*
+
 ### The three splitting mechanisms in detail
 
 **1. Multiple entry points**

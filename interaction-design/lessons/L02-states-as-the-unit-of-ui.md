@@ -96,6 +96,24 @@ Other transitions should be earned. A loading state transitioning to a success s
 
 The transition does not have to be elaborate. It does not have to involve animation at all, at the beginner stage. The transition just has to exist, be perceptible, and be matched to the weight of the moment. We will get much deeper into how to tune transitions with timing and easing in Rung 5. For now, the rule is simpler: every state change is a communication, and you are the one responsible for deciding what it communicates.
 
+```mermaid
+stateDiagram-v2
+    [*] --> Idle
+    Idle --> Hover: cursor enters
+    Hover --> Idle: cursor leaves
+    Idle --> Focus: tab lands on button
+    Focus --> Idle: tab away
+    Idle --> Pressed: mouse-down / touch-start
+    Pressed --> Loading: mouse-up on enabled button
+    Loading --> Error: server returns error
+    Loading --> Success: server returns success
+    Error --> Idle: user edits field / retries
+    Success --> Idle: auto-revert after 1.5s
+    Idle --> Disabled: required fields empty
+    Disabled --> Idle: all required fields valid
+```
+*The primary submit button's full transition graph — the table lists each state, this shows how they actually connect.*
+
 ---
 
 ## The workflow (copy this)

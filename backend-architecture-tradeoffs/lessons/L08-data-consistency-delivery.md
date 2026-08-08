@@ -129,6 +129,32 @@ Implementation requirements:
 
 This gives you guaranteed at-least-once delivery without a two-phase commit: either the business write and the outbox entry both commit, or neither does. The outbox poller will retry until the message is acknowledged. Combined with idempotency on the consumer, the system achieves end-to-end exactly-once semantics in practice.
 
+```sql
+-- same transaction as the business write, so both commit or neither does
+INSERT INTO outbox (id, aggregate_id, event_type, payload, created_at)
+VALUES (gen_random_uuid(), 'order_123', 'order.confirmed',
+        '{"order_id": "order_123", "total_cents": 4599}', now());
+```
+
+```mermaid
+sequenceDiagram
+    participant App
+    participant Database
+    participant OutboxPoller
+    participant Kafka
+    participant Consumer
+    App->>Database: write business row and outbox row, one transaction
+    Database-->>App: commit confirmed
+    OutboxPoller->>Database: poll unprocessed outbox rows
+    Database-->>OutboxPoller: outbox row returned
+    OutboxPoller->>Kafka: publish event
+    Kafka-->>OutboxPoller: ack
+    OutboxPoller->>Database: mark outbox row processed
+    Kafka->>Consumer: deliver event, at least once
+    Consumer->>Consumer: check idempotency key before processing
+```
+*The publish step is decoupled from the write, so a crashed poller only delays delivery — it never loses the event or the business row.*
+
 ---
 
 ## The workflow (copy this)

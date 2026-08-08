@@ -129,6 +129,17 @@ You then feed each arc descriptor into `d3.arc()` to produce the path string. Th
 
 `d3.stack` follows the same pattern for stacked area charts. It takes an array of objects (each representing one time point) and a list of keys (each representing one series), and returns a stacked array where each series has been offset by the sum of the series below it. You feed the output into `d3.area` per series. This lesson does not build a full stacked chart, but the pattern is identical — configure a layout function, call it with data, draw with a generator.
 
+```js
+const stack = d3.stack().keys(["direct", "referral", "organic"]);
+
+stack(salesByMonth);
+// → [
+//     [[0, 120], [0, 95], ...],      // "direct" series: [y0, y1] per row
+//     [[120, 210], [95, 160], ...],  // "referral" stacked on top of direct
+//     [[210, 340], [160, 300], ...]  // "organic" stacked on top of referral
+//   ]
+```
+
 ---
 
 ## The Workflow (Copy This)

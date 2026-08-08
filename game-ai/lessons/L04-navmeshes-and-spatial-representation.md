@@ -84,6 +84,21 @@ The result is a "shrunken" walkable region. When you later pathfind on this regi
 
 This is why **you must bake a separate navmesh for each meaningfully different agent size**. A tank and a soldier have very different radii. Using the soldier's tight navmesh for the tank will let the tank squeeze through corridors where it physically cannot fit. Using the tank's wider navmesh for the soldier wastes passable routes.
 
+In Unity, the bake parameters described above map directly onto `NavMeshBuildSettings`, and a path query at runtime returns the already funnel-smoothed corners:
+
+```csharp
+var settings = new NavMeshBuildSettings {
+    agentRadius = 0.4f,   // erosion distance from Step 3
+    agentHeight = 1.8f,
+    agentSlope  = 45f,    // max slope angle from Step 2
+    agentClimb  = 0.4f    // step height from Step 2
+};
+
+NavMeshPath path = new NavMeshPath();
+if (NavMesh.CalculatePath(transform.position, target.position, NavMesh.AllAreas, path))
+    agent.SetPath(path);  // path.corners are string-pulled, not polygon centers
+```
+
 #### Step 4: Region Segmentation
 
 Recast now divides the eroded walkable area into regions — contiguous blobs of walkable cells separated by gaps or obstacles. It uses a watershed or monotone partitioning algorithm to break the heightfield into regions that can each be cleanly converted to a polygon. The exact algorithm is a tuning parameter; different strategies favor either baking speed or polygon quality.

@@ -205,6 +205,21 @@ if (storedChoice === 'granted') {
 
 In practice, a real CMP (Cookiebot, OneTrust, Consent Magic, etc.) handles this restoration automatically. The pattern above is what those CMPs do under the hood.
 
+```mermaid
+sequenceDiagram
+    participant Page as Page head
+    participant GA as gtag / GA4 tag
+    participant CMP as Consent Banner
+    participant Google as Google Collection Servers
+
+    Page->>GA: gtag('consent', 'default', all denied)
+    Page->>GA: load GTM/gtag snippet
+    GA->>Google: cookieless ping, denied state, no client_id
+    CMP->>GA: gtag('consent', 'update', granted signals)
+    GA->>Google: full event with cookies once granted
+```
+*Defaults must land before the tag loads, so the first ping is already denied — the update call only upgrades what happens after the user decides.*
+
 ---
 
 **Step 4: Verify the default state in DebugView and Network**

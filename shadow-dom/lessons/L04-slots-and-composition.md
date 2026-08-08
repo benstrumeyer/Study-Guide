@@ -26,6 +26,33 @@ Every shadow host maintains two conceptually separate trees at once:
 
 Neither tree is visible to the other's CSS or JavaScript queries by default. But the browser needs to produce a single thing to render. It does this by computing the **flattened tree**: it walks the shadow tree, and wherever it finds a `<slot>`, it substitutes the slot's assigned nodes in place. The result is what you see in DevTools under "Computed" layout, and what the browser paints. No node moved; the flattened tree is a virtual view, not a structural change.
 
+```mermaid
+flowchart TD
+  subgraph light["Light DOM - owned by the page"]
+    H2["h2, slot=header"]
+    P["p, default child"]
+    BTN["button, slot=actions"]
+  end
+  subgraph shadow["Shadow Tree - owned by the component"]
+    SH["slot name=header<br/>fallback: h2 Dialog"]
+    SD["slot, unnamed"]
+    SA["slot name=actions"]
+  end
+  subgraph flat["Flattened Tree - what the browser renders"]
+    FH["header area shows H2"]
+    FD["body area shows P"]
+    FA["actions area shows BTN"]
+  end
+  H2 -. assigned .-> SH
+  P -. assigned .-> SD
+  BTN -. assigned .-> SA
+  SH --> FH
+  SD --> FD
+  SA --> FA
+```
+
+*Light-DOM children are assigned to shadow slots; neither tree changes structurally — only the flattened tree, used for rendering, merges them.*
+
 ### Declarative (automatic) slot assignment
 
 The default mode. You create a shadow root with `attachShadow({ mode: 'open' })` — the `slotAssignment` defaults to `"named"`. Assignment then follows two rules:

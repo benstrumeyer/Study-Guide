@@ -195,6 +195,22 @@ Filed as SEC-1842, severity Medium, SLA 30 days per remediation policy.
 
 - **Scanning production with an active policy.** Active scans inject real payloads — SQLi probes can write garbage rows, XSS probes can trigger real outbound emails if reflected into a notification template, and a full active scan can look indistinguishable from a fraud attack to downstream systems (rate limiters, WAFs, even law enforcement integrations). Active DAST runs against staging. Only passive/header checks are safe to point at production.
 - **Auth drift mid-scan.** The scanner's session expires 20 minutes into a 90-minute crawl, silently downgrades to unauthenticated requests, and the crawl "completes successfully" — except three-quarters of the app was scanned as an anonymous user. The report shows zero findings behind login and nobody notices, because a clean report looks identical to a report that never reached the interesting parts. Fix: script-based re-authentication (as in the config above), and alert if the percentage of 401/403 responses spikes mid-run.
+
+```mermaid
+sequenceDiagram
+    participant Scanner
+    participant App
+    Scanner->>App: POST /login, scanner credentials
+    App-->>Scanner: session token
+    Scanner->>App: GET /orders, with token
+    App-->>Scanner: 200 OK
+    Note over Scanner,App: 20 minutes into a 90-minute crawl
+    App-->>Scanner: session expires
+    Scanner->>App: GET /admin/settings, stale token
+    App-->>Scanner: 401 Unauthorized
+    Note over Scanner: naive crawler logs this as "endpoint rejects the input,"<br/>not "my session died" — scans the rest of the app as anonymous
+```
+*A clean-looking report and a report that silently stopped being authenticated look identical unless something watches the 401/403 rate mid-crawl.*
 - **CSRF tokens and one-time nonces break naive crawlers.** A scanner that fills out a login form once and reuses the same CSRF token on every subsequent POST will get rejected by the app's own CSRF protection — and some scanners silently treat that rejection as "endpoint doesn't accept this input" rather than "my token is stale," undercounting real findings. Use a scripted auth handler that fetches a fresh token per request, not a static form-fill.
 - **False positives from a WAF or CDN in front of staging.** The scanner attacks the WAF's block page, not your app — a 403 with a generic "blocked" HTML body can get flagged as a reflected-XSS finding because the scanner's own payload appears in the WAF's diagnostic response. Either scan an internal, un-fronted target, or explicitly allowlist the scanner's IP/user-agent at the WAF so it's actually reaching the app.
 - **JS-heavy SPA coverage gaps.** A classic link-following spider against a React/Vue SPA sees one HTML shell and nothing else — every route the client renders after JS execution is invisible. Traffic-driven seeding (proxy-recorded clicks, or feeding it your Playwright suite's network log) or a headless-browser-based crawler is required, otherwise the "scan" only ever covers the login page.

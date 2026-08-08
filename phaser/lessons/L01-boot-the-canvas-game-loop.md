@@ -59,6 +59,23 @@ The loop is driven by the browser's `requestAnimationFrame` (rAF). Every time th
 
 Your `update(time, delta)` function is called inside step 2. The `time` argument is the total elapsed milliseconds since the game started; `delta` is the milliseconds since the last frame. Using `delta` to scale movement is essential for frame-rate-independent motion (covered in rung 3).
 
+```mermaid
+sequenceDiagram
+    participant Browser
+    participant rAF as requestAnimationFrame
+    participant Time as Time subsystem
+    participant Scenes as Scene Manager
+    participant Renderer
+
+    Browser->>rAF: ready to paint next frame
+    rAF->>Time: advance(delta)
+    Time->>Scenes: update(time, delta)
+    Scenes->>Renderer: draw display list
+    Renderer->>Browser: pixels committed
+    Renderer->>rAF: schedule next frame
+```
+*One tick of Phaser's game loop — driven entirely by the browser's own paint cycle, not a fixed timer.*
+
 ### The scene and the function-set shorthand
 
 Phaser organizes all game content into **Scenes**. A Scene is a self-contained context with its own display list, input handlers, physics world, and cameras. A full game might have a `PreloaderScene`, a `MenuScene`, a `GameScene`, and a `GameOverScene`.

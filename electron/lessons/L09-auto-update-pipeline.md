@@ -41,6 +41,19 @@ When `electron-updater` checks for updates, it fetches a **feed** — a structur
 - A SHA-512 hash of the installer file (this is what verifies integrity)
 - A cryptographic signature of the YAML itself (this is what verifies authenticity — and it only exists if you code-sign)
 
+A minimal `latest.yml` for a plain (non-staged) release looks like:
+
+```yaml
+version: 2.1.0
+files:
+  - url: MyApp-2.1.0.exe
+    sha512: Z2VuZXJhdGVkLWhhc2gtZ29lcy1oZXJl...
+    size: 78643200
+path: MyApp-2.1.0.exe
+sha512: Z2VuZXJhdGVkLWhhc2gtZ29lcy1oZXJl...
+releaseDate: '2026-02-03T09:15:00.000Z'
+```
+
 When the running app fetches this YAML and sees a version newer than its own `app.getVersion()`, it proceeds to download. Before it applies the update it verifies the SHA-512 hash of what it downloaded against the hash declared in the YAML. If code signing is configured, it also verifies the YAML's signature. This chain — signed YAML points to hashed binary — is how you know the update you're applying is genuinely from you and has not been tampered with.
 
 **This is why code signing is not optional for auto-update.** Without signing, an attacker who can intercept the YAML response (or who can write to your S3 bucket) can push arbitrary code to every installed user. The signature on the YAML ties the update to your private key. Rung 8 covered signing and notarization; rung 9 depends on it.
@@ -66,13 +79,35 @@ When `autoUpdater.checkForUpdatesAndNotify()` runs (or you call `checkForUpdates
 
 1. `checking-for-update` event fires.
 2. The library fetches the feed YAML over HTTPS.
-3. If the remote version is newer: `update-available` fires with an `UpdateInfo` object.
+3. If the remote version is newer: `update-available` fires with an `UpdateInfo` object, roughly:
+   ```json
+   { "version": "2.1.0", "releaseDate": "2026-02-03T09:15:00.000Z", "releaseNotes": "Fixes crash on save" }
+   ```
 4. Download begins silently in the background. `download-progress` fires periodically with bytes-per-second and percent complete.
 5. When the download finishes and passes hash verification: `update-downloaded` fires.
 6. At this point the update is staged. Nothing has been installed yet.
 7. When you call `autoUpdater.quitAndInstall()` — either immediately on `update-downloaded` or after user confirmation — the app quits, the installer runs, and the app relaunches at the new version.
 
 If no update is available, `update-not-available` fires. If anything goes wrong (network error, hash mismatch, signature failure), `error` fires.
+
+```mermaid
+sequenceDiagram
+  participant App as Running app
+  participant Feed as Update feed
+  participant User as User
+
+  App->>Feed: checkForUpdates
+  Feed-->>App: update-available with UpdateInfo
+  App->>App: downloadUpdate begins in background
+  App->>App: download-progress events fire
+  App->>App: SHA-512 verification passes
+  App->>App: update-downloaded fires
+  App->>User: show restart to update prompt
+  User->>App: click Restart Now
+  App->>App: quitAndInstall relaunches at new version
+```
+
+*The check-download-apply loop, with the events each step actually fires.*
 
 ### Delta Updates
 

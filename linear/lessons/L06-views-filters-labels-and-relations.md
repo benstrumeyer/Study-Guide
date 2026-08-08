@@ -31,6 +31,20 @@ A **view** is a saved set of filters over the same underlying issues. The critic
 
 Standard views ship built-in: Backlog, Active, All, and the personal **My Issues** collection (issues assigned to you, created by you, and ones you're subscribed to). You can save any filter as a **custom view** and scope its visibility to just yourself, a team, or the whole workspace. Views can even be scoped down inside a single project as tabs, and every view has an overview sidebar (`Cmd/Ctrl-I`) summarizing the set and offering quick filters.
 
+```json
+{
+  "name": "My urgent, unstarted",
+  "scope": "personal",
+  "filters": {
+    "assignee": "me",
+    "priority": 1,
+    "stateCategory": "unstarted"
+  }
+}
+```
+
+*A saved view is just a stored filter — this is what "dynamic" cashes out to: it's re-evaluated every time you open it, not curated by hand.*
+
 ### Labels: the taxonomy views depend on
 
 Good filtering depends entirely on clean inputs, which is why **labels** are load-bearing at this level. A useful taxonomy is a consistent, shared set of labels organized by *dimension* — for example a **type** dimension (bug / feature / chore), an **area** dimension (auth / billing / mobile), and maybe an **effort** or **risk** dimension. Consistency is the whole game: "all frontend bugs" is only a possible view if "frontend"/"bug" are applied the same way every time.
@@ -46,6 +60,17 @@ The failure mode is **label sprawl**: dozens of one-off tags nobody filters on, 
 - **Duplicate** — marks one issue as a duplicate of another; merges attachments/customer requests into the canonical issue and cancels the duplicate (`MM`).
 
 The key discipline: relations only help later if you capture them *now*. A blocker you didn't record can't show up in a "blocked work" view or be reasoned about by an agent.
+
+```json
+{
+  "issue": "ENG-501",
+  "blockedBy": ["ENG-498"],
+  "relatedTo": ["ENG-512"],
+  "labels": ["type:bug", "area:billing", "risk:high"]
+}
+```
+
+*The blocking relation and the labels are what a "what's blocked and why" view actually filters on — nothing here is inferred.*
 
 ### Sub-issues: decomposition
 

@@ -68,6 +68,23 @@ After the body is fully sent, Node sets `res.finished = true` (the exact propert
 **8. The request object lingers briefly**  
 `req` and `res` are JavaScript objects — they stick around in memory until garbage collected. Any async callbacks that close over them (timers, database callbacks, event listeners) can still reference them after the response has been sent. This is a common bug source: a callback fires after `res.finished`, tries to call `res.json()`, and throws `Error: Cannot set headers after they are sent to the client`.
 
+```mermaid
+sequenceDiagram
+    participant Client
+    participant Express as Express App
+    participant MW as Middleware Stack
+    participant Route as Route Handler
+
+    Client->>Express: GET /hello
+    Express->>MW: walk pipeline in registration order
+    MW->>MW: attach req.startTime, log request
+    MW->>Route: next()
+    Route->>Route: res.status(200)
+    Route->>Client: headers, then body (res.json)
+    Route-->>MW: "finish" event fires on res
+```
+*Status and headers commit the instant body bytes start flowing — nothing after that point can be revised.*
+
 ### Headers: the point of no return
 
 HTTP/1.1 requires headers to precede the body. This is a wire-protocol constraint, not an Express opinion. Once Node begins writing body bytes to the socket, the headers section of the HTTP response is physically behind those bytes on the wire. There is no way to go back and insert or change a header.

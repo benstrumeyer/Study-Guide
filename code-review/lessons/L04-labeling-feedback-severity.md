@@ -111,6 +111,18 @@ Say what you notice, what you expect, what the impact is. Don't worry about the 
 - If yes, it is at most a suggestion. If it is truly preference-only, it is a nit.
 - If no, it is a blocker. Confirm by asking: can I write a sentence explaining concretely why? If you can't, you are not certain enough to block.
 
+```mermaid
+flowchart TD
+    A["Comment drafted"] --> Q1{"Do I understand why the code does this?"}
+    Q1 -->|"No"| Question["question: ask, don't assert"]
+    Q1 -->|"Yes"| Q2{"Acceptable to ship unfixed?"}
+    Q2 -->|"No"| Blocker["blocker: state the reason"]
+    Q2 -->|"Yes"| Q3{"Worth doing, not just my taste?"}
+    Q3 -->|"Yes"| Suggestion["suggestion: weigh on merit"]
+    Q3 -->|"No"| Nit["nit: take or leave"]
+```
+*Which severity label a comment earns, worked through in order.*
+
 **Step 3: Prepend the label.**
 Start the comment with its severity: `nit:`, `question:`, `suggestion:`, `blocker:` (or your team's equivalent). Do not soften blockers into suggestions to seem collegial. Do not inflate nits into suggestions to seem thorough. Use the label that honestly represents your view.
 

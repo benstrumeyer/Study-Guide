@@ -28,6 +28,14 @@ SLI = (count of good events) / (count of valid events)
 
 The result is a number between 0 and 1, usually expressed as a percentage. 99.3% means 99.3 out of every 100 valid events were good. Simple arithmetic — but the precision lives entirely in how carefully you defined "good" and "valid." Get either wrong and the number is lying to you, and you will not know it.
 
+In a metrics system, that ratio is usually one query over another query, both scoped to the same window:
+
+```promql
+sum(rate(http_requests_total{job="search-api", code=~"2.."}[5m]))
+  /
+sum(rate(http_requests_total{job="search-api"}[5m]))
+```
+
 ### Step one: define the event
 
 The event is the atomic unit of user interaction you are measuring. This sounds obvious and turns out to be surprisingly easy to get wrong.

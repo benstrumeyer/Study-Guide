@@ -44,11 +44,33 @@ Now you're running on CI against the integrated codebase. This is where the bulk
 
 This is where you put tests that are too slow, too resource-hungry, or too environmental to run on every merge: full end-to-end user journey tests, load and performance tests, tests against third-party sandboxes, long-running fuzz runs, tests that spin up production-representative infrastructure. The feedback latency is high — if a nightly test catches something, the offending commit may already be twelve hours in the past. That's fine as long as you're clear about what the tier is for: it's a canary net for slow-moving regressions, not a blocker for daily work.
 
+```mermaid
+flowchart TD
+    A["Save<br/>(fast unit tests, ms)"] -->|pass| B["Commit / pre-push<br/>(wider unit + fastest integration)"]
+    A -->|fail| A1["Fix locally before continuing"]
+    B -->|pass| C["Merge to main<br/>(integration + contract + fast e2e)"]
+    B -->|fail| B1["Fix before push"]
+    C -->|pass| D["Nightly<br/>(full e2e, load, fuzz)"]
+    C -->|fail| C1["Block the merge"]
+    D -->|fail| D1["File issue, investigate next day"]
+```
+
+*Each tier only runs once the cheaper tier upstream is green — fail fast on the signal that's cheapest to produce.*
+
 ### The slide toward "too slow to run"
 
 The slow slide is the most insidious failure mode in suite design. It happens incrementally, over months, as new tests are added without old ones being pruned or tiered. One week the merge check takes 11 minutes; nobody minds. Six months later it's 40 minutes. By then, developers have stopped running tier-2 checks locally because "CI catches it anyway." But CI is now so slow that the queue is always backed up, so people stop waiting for green and start merging anyway. Tier-3 failures start getting treated as tier-4 (known, investigate later). Eventually bugs reach production that the suite theoretically covered — they just weren't caught in time.
 
 The root of the slide is a missing budget. If you don't write down "tier-3 must complete in under 12 minutes," nobody has grounds to push back on the test that adds four minutes. The budget is the forcing function for every other discipline: it makes you parallelize, it makes you tier correctly, it makes you prune.
+
+```yaml
+# ci-budgets.yml — enforced by the pipeline, not aspirational
+tiers:
+  save:    { max_seconds: 5,    suite: unit-fast }
+  commit:  { max_seconds: 180,  suite: unit-full+integration-fast }
+  merge:   { max_seconds: 900,  suite: integration+contract+e2e-smoke }
+  nightly: { max_seconds: 7200, suite: e2e-full+load+fuzz }
+```
 
 ### Flakiness as a first-class defect
 
@@ -73,6 +95,19 @@ When a test goes flaky, the worst response is to retry it automatically and move
 Diagnosing flakiness is detective work. Run the test in isolation — does it still fail? Run it in random order many times — does it fail only after certain other tests? Introduce artificial load — does it fail more? Each answer narrows the source.
 
 **Step 3: Deflake or delete.** If you can fix the root cause (replace the sleep with a proper wait, add a setup/teardown that resets shared state, inject a fake clock), deflake it and move it back to the main suite. If the test is testing something that a higher-level test already covers, or if the cost of making it deterministic exceeds its bug-catching value, delete it. Don't leave it in the quarantine suite as permanent resident. Quarantine is a hospital, not a retirement home.
+
+```mermaid
+stateDiagram-v2
+    [*] --> Flaky: fails without a code change
+    Flaky --> Quarantined: moved to non-blocking tier
+    Quarantined --> RootCausing: investigate nondeterminism
+    RootCausing --> Deflaked: cause found and fixed
+    RootCausing --> Deleted: not worth fixing
+    Deflaked --> [*]: rejoins the blocking suite
+    Deleted --> [*]
+```
+
+*A flaky test is in exactly one state at a time — quarantine stops the bleeding, it never substitutes for root-causing.*
 
 ### Isolation and determinism as prerequisites for parallelism
 

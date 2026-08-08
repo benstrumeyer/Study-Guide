@@ -104,6 +104,18 @@ Write "TBD — pending investigation" or a similar phrase. Do not assign a numbe
 **Step 8: Count and review.**
 Look at how many U tasks you have. If more than a third of your list is uncertain, the project needs significant investigation before any schedule commitment is meaningful. This isn't a failure of decomposition — it's the list telling you true things about your current state of knowledge.
 
+The tag-and-note pattern from steps 4–7 is small enough to hold as a type:
+
+```typescript
+type TaskAnnotation = {
+  task: string;
+  tag: "K" | "U";
+  note: string;       // reason for U; brief rationale for K
+  estimate?: string;  // present only when tag is "K"
+};
+```
+*A knowable task always carries an estimate; an uncertain one never does — the shape enforces the discipline.*
+
 ---
 
 ## Produce the Artifact

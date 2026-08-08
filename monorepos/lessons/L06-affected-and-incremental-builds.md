@@ -68,6 +68,20 @@ Consider two kinds of packages in a typical monorepo:
 
 This asymmetry is not a flaw in the affected algorithm. It is the correct behavior. A change to `core-utils` *genuinely might* break everything that depends on it, and the only way to be confident is to run those builds and tests. The asymmetry is the system working as designed.
 
+```mermaid
+flowchart TD
+  subgraph Leaf change
+    L1["apps/marketing-site changes"] --> L2["Affected set: apps/marketing-site only"]
+  end
+  subgraph Shared library change
+    S1["packages/core-utils changes"] --> S2["8 direct dependents"]
+    S2 --> S3["5 apps downstream of those"]
+    S3 --> S4["Affected set: 14 packages"]
+  end
+```
+
+*A leaf change terminates the graph walk immediately; a shared-library change fans out through every transitive dependent.*
+
 But the asymmetry has a practical implication for how you design the graph. A shared package that everything depends on is a high-blast-radius package. Every change to it is expensive. If `core-utils` is a sprawling grab-bag of unrelated utilities — date formatting, HTTP helpers, string manipulation, color constants — then a change to one utility needlessly triggers rebuilds of everything that only uses the other utilities. The correct response is not to game the affected algorithm. It is to factor `core-utils` into smaller, more focused packages with smaller, more honest dependency sets. Then a change to `date-utils` only fans out to packages that actually use dates. This is one of the strongest practical arguments for good package boundary hygiene.
 
 ### Correctness depends on honest inputs

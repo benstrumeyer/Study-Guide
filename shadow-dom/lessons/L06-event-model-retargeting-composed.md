@@ -40,6 +40,21 @@ document.addEventListener('click', (e) => {
 
 There is one important caveat: if the shadow root that contains the originating node was created with `{ mode: 'closed' }`, then `composedPath()` returns an empty array to any listener outside that root. Closed mode enforces strict encapsulation even at the path-inspection level. Open mode (the default in most codebases) leaves `composedPath()` fully readable.
 
+```mermaid
+sequenceDiagram
+  participant Btn as internal button
+  participant Root as shadow root boundary
+  participant Host as host element
+  participant Doc as document listener
+
+  Btn->>Root: click fires, event.target = Btn
+  Root->>Host: event crosses boundary, target retargeted to Host
+  Host->>Doc: bubbling continues, composed true
+  Doc->>Doc: reads event.target (Host) vs composedPath()[0] (Btn)
+```
+
+*The event's target is rewritten at each shadow boundary it crosses; composedPath() alone preserves the true origin.*
+
 ### The `composed` property
 
 Every event carries a boolean `composed` property. When `composed` is `false`, the event stops at the shadow root — it never exits the shadow tree, so no listener outside the host element ever sees it. When `composed` is `true`, the event crosses all shadow boundaries it encounters on its way to the document root.

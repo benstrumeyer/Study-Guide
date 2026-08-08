@@ -66,6 +66,20 @@ npx playwright merge-reports --reporter html ./all-blob-reports
 
 This produces the standard HTML report in `./playwright-report/` as if a single runner had done everything. The merge step itself is fast — it is just file stitching, not re-running tests.
 
+```mermaid
+flowchart TD
+    A["Shard 1/4 worker pool"] --> B1["blob-report-1.zip"]
+    C["Shard 2/4 worker pool"] --> B2["blob-report-2.zip"]
+    D["Shard 3/4 worker pool"] --> B3["blob-report-3.zip"]
+    E["Shard 4/4 worker pool"] --> B4["blob-report-4.zip"]
+    B1 --> M["merge-reports job"]
+    B2 --> M
+    B3 --> M
+    B4 --> M
+    M --> H["single HTML report"]
+```
+*Each shard runs and reports independently; the merge job is the only step that needs all of them.*
+
 You can also produce other output formats at merge time:
 
 ```

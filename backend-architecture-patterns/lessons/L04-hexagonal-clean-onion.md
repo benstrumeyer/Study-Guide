@@ -143,6 +143,16 @@ Every driven adapter implements a port owned by the domain. Every driving adapte
 
 The hexagon in the name is not meant to be taken literally — it just conveys the idea that there are multiple sides through which external things can interact with the core. You could draw it as a circle with any number of entry and exit points.
 
+```mermaid
+flowchart LR
+    HTTP["HTTP Controller<br/>(driving adapter)"] --> UC["get_user_display_name<br/>(use case)"]
+    UC --> PORT["UserRepository<br/>(port, owned by domain)"]
+    PG["PostgresUserRepository<br/>(driven adapter)"] -.implements.-> PORT
+    UC -.injected at runtime.-> PG
+```
+
+*Import arrows point only toward the domain; the concrete adapter is handed in, never imported.*
+
 ### Three Names, One Idea
 
 You will encounter three architecture names that all express the same core insight with slightly different visual metaphors.

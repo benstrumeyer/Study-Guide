@@ -34,6 +34,19 @@ reliability = good events / total events
 
 This is it. Everything else in this guide is an elaboration of this one idea.
 
+Concretely, computing that ratio from raw logs is just a filtered count over a count:
+
+```sql
+SELECT
+  COUNT(*) FILTER (WHERE status_code < 500 AND duration_ms <= 300) AS good_events,
+  COUNT(*) AS total_events,
+  COUNT(*) FILTER (WHERE status_code < 500 AND duration_ms <= 300)::float
+    / COUNT(*) AS reliability
+FROM request_log
+WHERE endpoint = '/api/checkout'
+  AND user_agent != 'HealthChecker/1.0';
+```
+
 "Events" can be whatever unit of work your service performs: HTTP requests, page loads, checkout attempts, background job runs, database queries, file uploads, WebSocket messages. The unit does not matter as long as it represents one discrete attempt by a user or system to get something done.
 
 "Good" means the event satisfied whatever the user actually needed. A response that returned HTTP 200 but contained an empty body where data was expected is not a good event. A response that returned in 30 seconds when your page needs to be interactive in under 3 is not a good event even if the status code was fine. Goodness is defined by the user's experience, not by your server's internal bookkeeping.

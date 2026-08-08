@@ -61,6 +61,17 @@ The discipline is two heuristics and one bridge.
 
 **Heuristic 2 — Automate in priority order: frequency × time × risk.** When you have more toil than time (you will), rank by how often it occurs, how long it takes each time, and how risky it is to do by hand. The task you do weekly, that eats 30 minutes, and that can take down production if you fat-finger it — that's your first target. The task you do twice a year that takes five minutes — leave it manual, or just runbook it.
 
+The stuck-import-worker task from the worked example below, once it's earned automation, is a small, boring, observable script — not a platform:
+
+```bash
+#!/usr/bin/env bash
+# restart-stuck-worker.sh — run every 5 min via cron/systemd timer
+if ! curl -sf http://localhost:9000/healthz; then
+  systemctl restart import-worker
+  curl -s -X POST "$ALERT_WEBHOOK" -d "restarted stuck import-worker at $(date -u)"
+fi
+```
+
 The full loop:
 
 1. **Run a toil audit** (the artifact below) — make the invisible visible. You can't burn down what you haven't named.

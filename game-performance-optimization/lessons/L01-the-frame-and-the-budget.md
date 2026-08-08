@@ -137,6 +137,23 @@ These two pipelines run somewhat in parallel, but they share the same frame budg
 
 A game is described as **CPU-bound** when the CPU is the bottleneck — the GPU finishes first and waits. It is **GPU-bound** when the GPU is the bottleneck — the CPU finishes first and waits. Knowing which one you are bound by is the first diagnostic question in any performance investigation. (This is the subject of L02.)
 
+```mermaid
+sequenceDiagram
+    participant CPU
+    participant GPU
+    CPU->>CPU: Update game logic, frame N
+    CPU->>GPU: Submit draw calls, frame N
+    par CPU moves on to the next frame
+        CPU->>CPU: Update game logic, frame N+1
+    and GPU renders the submitted frame
+        GPU->>GPU: Execute draw calls, frame N
+    end
+    GPU-->>CPU: Frame N presented, ready signal
+    CPU->>GPU: Submit draw calls, frame N+1
+```
+
+*CPU and GPU overlap across frames but still share one budget — the frame can only present once both sides finish.*
+
 ### What "Hitting the Budget" Means
 
 A game "hits its budget" when the frame time stays at or below the target on every frame. In practice:

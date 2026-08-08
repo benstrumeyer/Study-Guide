@@ -29,6 +29,19 @@ An incident has a lifecycle, and naming the stages keeps you oriented when adren
 
 **Learn.** The incident isn't truly closed until you've extracted what it's worth: the postmortem. This is where a one-time outage becomes a permanent system improvement. Skip it and you've paid the cost of the incident without buying anything with it.
 
+```mermaid
+stateDiagram-v2
+    [*] --> Detect
+    Detect --> Triage
+    Triage --> Mitigate
+    Mitigate --> Mitigate: not yet stable, try next lever
+    Mitigate --> Resolve
+    Resolve --> Learn
+    Learn --> [*]
+```
+
+*Exactly one stage is active at a time, and the rule is fixed: Mitigate always comes before understanding root cause, never after.*
+
 ### Roles — even when it's just you
 
 In a mature org these are separate humans. In a founding role, they're often *hats you put on and take off* — but naming them still helps, because it tells you which job you're doing right now.

@@ -77,6 +77,25 @@ What to extract from the manifest:
 
 **Workspaces.** In a monorepo, the manifest often lists the workspace packages — either inline or by glob pattern. This is your map to all the sub-packages and their relative paths.
 
+```json
+{
+  "name": "acme-api",
+  "scripts": {
+    "dev": "node --watch src/server.js",
+    "test": "jest --coverage",
+    "build": "tsc -p tsconfig.json",
+    "migrate": "knex migrate:latest",
+    "lint": "eslint src --ext .ts"
+  },
+  "dependencies": {
+    "express": "^4.19.2",
+    "knex": "^3.1.0",
+    "pg": "^8.11.5"
+  }
+}
+```
+*A manifest's `scripts` and `dependencies` in one glance: how to run/test/build/migrate this project, and that it's an Express + Knex + Postgres service.*
+
 ### Entry points
 
 Once you know the top-level layout and the manifest, your next job is to find where execution starts. This is different in every kind of project, and there are often several entry points rather than one.

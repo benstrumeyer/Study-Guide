@@ -79,8 +79,8 @@ But you preserve evidence *while* you stabilize, because a rollback that destroy
 
 - [Tools for this domain](./tools.md) — the instrument panel: curl, the Network panel, contract-test snapshots, trace IDs, and when to reach for each.
 - [The full API Design course](./high-level-lesson.md) — the ten-level concept map this playbook debugs against (this guide has no separate `concepts.md`; the high-level lesson is its concepts spine).
-- [Idempotency keys](./L04-idempotency-keys.md) — the mechanism behind the duplicate-side-effect and retry-storm bugs above.
-- [Resource modeling & pagination](./L03-resource-modeling.md) — the offset-vs-cursor correctness gap behind the ghost-row heisenbug.
+- [Idempotency keys](./lessons/L04-idempotency-keys.md) — the mechanism behind the duplicate-side-effect and retry-storm bugs above.
+- [Resource modeling & pagination](./lessons/L03-resource-modeling.md) — the offset-vs-cursor correctness gap behind the ghost-row heisenbug.
 - [API design beyond REST](../api-design-beyond-rest/_index.md) — deeper on the gRPC/GraphQL/federation surfaces whose query-plan and N+1 failures appear here.
 - [Rate limiting & quotas](../rate-limiting-and-quotas/_index.md) — the token-bucket and sliding-window internals behind the clock-boundary burst bug.
 - [Webhooks](../webhooks/_index.md) — reliable outbound delivery, retries, and signature verification for the realtime-delivery failure mode.

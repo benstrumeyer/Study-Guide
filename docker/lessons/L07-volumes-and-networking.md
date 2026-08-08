@@ -47,6 +47,18 @@ The fix is a **user-defined bridge network**. When you create a network with `do
 
 The embedded DNS is per-network and scoped. A container on network A cannot resolve names from network B. This is a security feature: services are isolated by default, and you explicitly connect a container to a network to grant it access.
 
+```mermaid
+sequenceDiagram
+    participant Web as web container
+    participant DNS as embedded DNS
+    participant DB as db container
+    Web->>DNS: resolve "db"
+    DNS-->>Web: return db container's current IP
+    Web->>DB: open TCP connection
+```
+
+*Name-based discovery survives restarts because the lookup happens fresh each time, not because the IP is stable.*
+
 ### Port publishing vs. exposure
 
 There is a widespread confusion between two related but distinct concepts:

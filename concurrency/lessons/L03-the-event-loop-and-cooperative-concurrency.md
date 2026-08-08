@@ -269,6 +269,27 @@ The synchronous lines A, D, H run first in order — they are all in the initial
 
 Output: `A D H C E F B G`
 
+```mermaid
+sequenceDiagram
+    participant S as Initial script
+    participant M as Microtask queue
+    participant T as Macrotask queue
+    S->>S: log A, D, H synchronously
+    S->>M: enqueue then callback C
+    S->>M: enqueue then callback E
+    S->>T: schedule timeout callback B
+    S->>T: schedule timeout callback G
+    Note over S,M: script ends, microtask queue drains fully before any macrotask
+    M->>M: run C
+    M->>M: run E, which enqueues F
+    M->>M: run F, drain complete
+    Note over M,T: only now does the loop advance to the next macrotask
+    T->>T: run B
+    T->>T: run G
+```
+
+*Microtasks enqueued during the drain still run in that same drain, before any macrotask gets a turn.*
+
 If you predicted `A D H C E B F G` — the classic mistake — you treated F as belonging to the next macrotask turn because it was scheduled from inside a microtask. But microtasks enqueued *during* the microtask drain still run *in that same drain*, before any macrotask. That is the rule: drain until the microtask queue is empty, not just until the original batch is done.
 
 ---

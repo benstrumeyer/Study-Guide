@@ -18,7 +18,12 @@ SAST and DAST are the two techniques most teams meet first, and they leave a gap
 
 **IAST: instrumentation + taint tracking, live.**
 
-An IAST agent is injected into your application process the same way an APM agent (Datadog, New Relic) is — a Java agent on the JVM, a `sitecustomize.py`/import hook in Python, the .NET Profiler API, a Node.js require hook. It doesn't send any traffic itself. Instead it hooks two categories of code:
+An IAST agent is injected into your application process the same way an APM agent (Datadog, New Relic) is — a Java agent on the JVM, a `sitecustomize.py`/import hook in Python, the .NET Profiler API, a Node.js require hook. It doesn't send any traffic itself.
+
+```bash
+# Java: the agent attaches at JVM startup, no code changes to the app itself
+java -javaagent:/opt/contrast/contrast.jar -jar app.jar
+``` Instead it hooks two categories of code:
 
 - **Sources** — places untrusted data enters: HTTP request params, headers, cookies, file uploads, query strings, deserialized request bodies.
 - **Sinks** — places that data could do damage if unsanitized: SQL execution, shell exec, file path construction, deserialization calls, HTML output, LDAP/XPath queries, redirect URLs.
@@ -46,6 +51,12 @@ Fuzzing feeds a target — a function, a file parser, a network protocol handler
 There's a third flavor worth knowing: **structure-aware / grammar fuzzing**, which mutates inputs while respecting a known format (valid JSON shape, valid protobuf, a file's magic-byte header) so the fuzzer doesn't waste all its time getting rejected at the parser's front door. And **API/property-based fuzzing** — tools like RESTler or Schemathesis — walk an OpenAPI/Swagger spec and mutate parameter values, header combinations, and call sequences against a live API, which is the closest fuzzing gets to looking like DAST.
 
 Pair fuzzing with **sanitizers** (AddressSanitizer, UndefinedBehaviorSanitizer, MemorySanitizer in C/C++; Go's race detector) and silent memory corruption becomes a loud, immediate crash instead of a subtle heap-corruption bug that surfaces three requests later. Without a sanitizer, a fuzzer can walk right past a use-after-free that happens not to crash on this particular run.
+
+```bash
+# Compile the harness with ASan built in, so memory corruption crashes loudly
+clang -fsanitize=address,fuzzer harness.c -o harness_fuzzer
+./harness_fuzzer -max_total_time=60
+```
 
 Fuzzing routinely finds bug classes that neither SAST nor DAST catch well: unbounded recursion and stack exhaustion, catastrophic-backtracking regexes (ReDoS), integer overflow that leads to out-of-bounds access, parser differentials (two components disagreeing on what a malformed input means — classic request-smuggling root cause), and deserialization edge cases that only misbehave on a specific malformed byte sequence a human would never think to write by hand.
 

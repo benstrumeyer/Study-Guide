@@ -45,6 +45,18 @@ Binary formats (images, PDFs, compiled artifacts) are a third complication: git 
 4. **Every subsequent run compares, never overwrites, by default.** The test binary/CI runner should have no ambient way to rewrite golden files during a normal `test` invocation — regeneration is a separate, explicitly-invoked mode (`UPDATE_GOLDEN=1 pytest`, `go test -update`, `jest -u`), and that mode must never run automatically in CI.
 5. **On an intentional output change**, the developer runs the update mode locally, then — critically — reviews the diff between old and new golden themselves before staging it, the same way they'd review their own code diff. The updated golden file is committed as part of the same PR as the code change that caused it.
 6. **A second human reviews the golden diff as part of code review**, not as a rubber-stamped side effect of "tests pass." The PR description should say *why* the output changed. Some teams enforce this with a CODEOWNERS entry on the golden directory, or a CI check that flags "this PR touches `__golden__/` — confirm the diff was reviewed" as a required checklist item rather than silently allowing it.
+```mermaid
+stateDiagram-v2
+    [*] --> NoGolden
+    NoGolden --> Approved: capture baseline,<br/>human reviews line by line
+    Approved --> Comparing: test runs
+    Comparing --> Approved: output matches
+    Comparing --> PendingReview: output differs
+    PendingReview --> Approved: human approves diff,<br/>promotes received to approved
+    PendingReview --> Comparing: human rejects diff,<br/>fixes the code instead
+```
+*A golden file is in exactly one state at a time — the workflow's whole job is making sure only a human moves it out of PendingReview.*
+
 7. **Audit periodically for drift.** A golden file that hasn't been touched in a year while the code path around it has changed six times is a red flag in either direction — either the behavior genuinely hasn't changed (fine) or the test has stopped being exercised/normalized correctly and is quietly passing on autopilot (not fine). A lightweight scheduled job comparing `git log -1 --format=%ct <golden-file>` against the last-modified time of the source files in the same feature directory surfaces this without much machinery — flag any pair where the source has moved on by, say, 90+ days more recently than its golden.
 
 | Signal | Likely meaning | Action |

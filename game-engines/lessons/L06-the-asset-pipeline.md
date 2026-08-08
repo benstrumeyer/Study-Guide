@@ -20,6 +20,17 @@ That is the asset pipeline in a game engine.
 
 Understanding this chain lets you debug "why is my texture blurry," "why did my model import upside-down," and "why does changing one prefab update fifty enemies at once" — questions that stump beginners and waste hours.
 
+```mermaid
+flowchart TD
+    A["Raw file on disk<br/>(.png, .fbx, .wav)"] --> B["Import<br/>(compression, mip maps, transcoding)"]
+    B --> C["Internal engine asset<br/>+ meta/import settings file"]
+    C --> D["Reusable template<br/>(Prefab / Scene / Blueprint Class)"]
+    D --> E1["Instance in Scene A"]
+    D --> E2["Instance in Scene B"]
+    D --> E3["Instance in Scene C"]
+```
+*One template, many linked instances — editing the template updates every instance.*
+
 ---
 
 ## What's Actually Happening
@@ -63,6 +74,19 @@ Getting these settings right at import time is one of the most impactful optimiz
 Every engine needs to remember how you configured the import. Each engine does this differently, but the concept is universal.
 
 **Unity** generates a `.meta` file alongside every asset file. `rock.png.meta` contains the GUID Unity uses to reference the asset internally, and all the import settings as YAML. **These `.meta` files must be committed to version control alongside the assets they describe.** If a teammate adds `rock.png` but not `rock.png.meta`, Unity will assign it a new GUID on their machine and generate default import settings — potentially breaking every prefab that referenced it.
+
+```yaml
+# rock.png.meta
+fileFormatVersion: 2
+guid: 8f3a2c9e1b4d4a2eaa12ffabcf120001
+TextureImporter:
+  serializedVersion: 12
+  mipmaps:
+    enableMipMap: 1
+  textureFormat: 1
+  maxTextureSize: 2048
+  textureShape: 0
+```
 
 **Godot** stores import settings in `.import` files (Godot 3) or inside `.godot/imported/` (Godot 4). The import metadata for each resource is a companion file next to the original. Like Unity's `.meta` files, these should be tracked in version control.
 

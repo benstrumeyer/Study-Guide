@@ -83,9 +83,9 @@ Preserve evidence *while* you stabilize, because the mitigation often destroys t
 
 - [./tools.md](./tools.md) — the instrument panel these techniques operate; every view and setting named here lives there.
 - [./high-level-lesson.md](./high-level-lesson.md) — the 10-level course and glossary; the concept ground truth (this guide's overview file; there is no separate concepts.md).
-- [./L03-normalization-n-plus-one.md](./L03-normalization-n-plus-one.md) — the N+1 anti-pattern and its fix in depth.
-- [./L07-deadlock-mvcc.md](./L07-deadlock-mvcc.md) — deadlocks, MVCC, and lock-holding sessions.
-- [./L08-replication-lag-ryw.md](./L08-replication-lag-ryw.md) — stale reads, vacuum, and bloat.
+- [./L03-normalization-n-plus-one.md](./lessons/L03-normalization-n-plus-one.md) — the N+1 anti-pattern and its fix in depth.
+- [./L07-deadlock-mvcc.md](./lessons/L07-deadlock-mvcc.md) — deadlocks, MVCC, and lock-holding sessions.
+- [./L08-replication-lag-ryw.md](./lessons/L08-replication-lag-ryw.md) — stale reads, vacuum, and bloat.
 - [../database-migrations-schema-evolution/_index.md](../database-migrations-schema-evolution/_index.md) — safe, reversible schema change under load.
 - [../query-optimization/_index.md](../query-optimization/_index.md) — plan regressions and index tuning at depth.
 - [../distributed-systems/_index.md](../distributed-systems/_index.md) — replication consistency in the broader distributed context.

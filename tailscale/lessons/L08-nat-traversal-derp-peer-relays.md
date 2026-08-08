@@ -81,6 +81,21 @@ The connection flow for every new peer pair is:
 
 This "start on DERP, upgrade to direct" pattern means you never wait for NAT traversal to succeed before getting connectivity. The worst case is slower; the best case is fast. You are never stuck waiting.
 
+```mermaid
+sequenceDiagram
+    participant A as Device A
+    participant D as DERP relay
+    participant B as Device B
+    A->>D: WireGuard packet, encrypted, via TLS/443
+    D->>B: forward packet, still encrypted
+    Note over A,B: magicsock disco path discovery in background
+    A->>B: disco ping to candidate endpoint
+    B-->>A: disco pong, path confirmed
+    Note over A,B: magicsock switches to the direct path
+    A->>B: WireGuard packet, direct UDP
+```
+*Every connection starts on DERP for instant connectivity, then silently upgrades to direct once disco confirms a working path.*
+
 ### Peer relays: your own infrastructure as a relay tier
 
 Introduced in October 2025, **Tailscale Peer Relays** add a middle tier between direct connections and DERP. A peer relay is a node in your own tailnet that you designate to relay traffic for other nodes. When a direct connection between A and B fails, magicsock tries any available peer relays in the tailnet *before* falling back to DERP.

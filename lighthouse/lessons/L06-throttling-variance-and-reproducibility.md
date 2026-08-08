@@ -31,7 +31,21 @@ When you run Lighthouse from the CLI without flags, from DevTools with the "Simu
 2. Lighthouse hands that trace to an internal model called **Lantern**. Lantern replays the dependency graph of every network request and every CPU task, then mathematically re-times each one as if the network had the target RTT and throughput, and as if the CPU were running at the throttled speed.
 3. The metrics (LCP, TBT, etc.) are computed from this re-timed simulation, not from the real browser timeline.
 
-The default throttling targets emulate a mid-tier mobile device on a slow 4G connection. The exact parameters are documented in the Lighthouse source (`docs/throttling.md`) and include target values for request latency, download throughput, upload throughput, and a CPU slowdown multiplier. **Check current docs for exact figures** — they have been revised between major versions, and PageSpeed Insights adjusted its own defaults in December 2024 (the PSI CPU multiplier was lowered from 4x to approximately 1.2x to better reflect the real-world CPU performance of the machines PSI runs on; Lighthouse CLI itself still defaults to 4x as of this writing). The important point is that the multiplier is applied *to the duration of CPU task nodes in the trace*, not by throttling the OS scheduler.
+The default throttling targets emulate a mid-tier mobile device on a slow 4G connection. The exact parameters are documented in the Lighthouse source (`docs/throttling.md`) and include target values for request latency, download throughput, upload throughput, and a CPU slowdown multiplier — the same settings object Lantern reads when it re-times the trace:
+
+```javascript
+// Lighthouse config: the throttling settings simulated mode reads
+throttling: {
+  rttMs: 150,
+  throughputKbps: 1638.4,
+  cpuSlowdownMultiplier: 4,
+  requestLatencyMs: 562.5,
+  downloadThroughputKbps: 1474.6,
+  uploadThroughputKbps: 675
+}
+```
+
+**Check current docs for exact figures** — they have been revised between major versions, and PageSpeed Insights adjusted its own defaults in December 2024 (the PSI CPU multiplier was lowered from 4x to approximately 1.2x to better reflect the real-world CPU performance of the machines PSI runs on; Lighthouse CLI itself still defaults to 4x as of this writing). The important point is that the multiplier is applied *to the duration of CPU task nodes in the trace*, not by throttling the OS scheduler.
 
 Because the real page load runs at full speed, simulated throttling is fast (typically 15–20 seconds total versus 45+ for a fully throttled run) and **highly deterministic** — the same trace, put through the same model, produces the same answer. That determinism is why it's the default. The cost is modeling error: Lantern cannot perfectly replicate every browser behavior under real network pressure, so the absolute numbers diverge from a true slow-network experience.
 

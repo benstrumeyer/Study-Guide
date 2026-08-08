@@ -79,6 +79,15 @@ This is enormously useful. A car can be one parent object; the wheels, doors, st
 
 The propagation is recursive. If the wheel has a hubcap child, and the car moves, then car moves → wheel moves with car → hubcap moves with wheel. The hubcap never needed to know anything about the car.
 
+```mermaid
+flowchart TD
+    Car["Car<br/>(root, world space)"] --> Wheel["Wheel<br/>local offset from Car"]
+    Wheel --> Hubcap["Hubcap<br/>local offset from Wheel"]
+    Car --> Door["Door<br/>local offset from Car"]
+```
+
+*Each node only stores its offset from its direct parent — world position is the whole chain combined, top to bottom.*
+
 ### An Object's Own Basis Vectors: Forward, Right, Up
 
 Every object carries its own local coordinate axes embedded in its transform. In most engines these are exposed as convenience properties:

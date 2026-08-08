@@ -12,6 +12,19 @@
 
 - **Unstructured (plaintext) logs** — Emit JSON (or your platform's structured format) so fields are queryable without regex archaeology. At minimum: `timestamp`, `level`, `service`, `message`, and one correlation field. Tools like Pino, structlog, and zerolog make this the default.
 
+```json
+{
+  "timestamp": "2026-08-07T14:32:01Z",
+  "level": "error",
+  "service": "checkout-api",
+  "message": "payment capture failed",
+  "trace_id": "4bf92f3577b34da6a3ce929d0e0e4736",
+  "request_id": "req_9f2a",
+  "resource_id": "order_88213"
+}
+```
+*Every field here is queryable directly — no regex archaeology needed to find failed checkouts.*
+
 - **No correlation/trace IDs across services** — Propagate a `trace_id` (W3C `traceparent` header or OpenTelemetry span context) at the edge and thread it through every downstream call and log line. Without it, cross-service debugging is manual grep-and-guess.
 
 - **No dashboard a non-engineer can read during an incident** — Maintain one incident-time dashboard per service with user-facing metrics front and center (error rate, p99 latency, request volume). If only the author can interpret it, it will not be open when it is needed most.

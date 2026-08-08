@@ -131,6 +131,19 @@ Here is the repeatable procedure for choosing and applying the right variant. Do
 - One → plain variant (`getBy`, `queryBy`, `findBy`).
 - Multiple → `All` variant (`getAllBy`, `queryAllBy`, `findAllBy`).
 
+```mermaid
+flowchart TD
+  A["Element you're asserting on"] --> B{"When does it exist?"}
+  B -->|"Right now, synchronously"| C{"One match or many?"}
+  B -->|"Should be absent"| D["queryBy / queryAllBy"]
+  B -->|"Appears asynchronously"| E{"One match or many?"}
+  C -->|"One"| F["getBy"]
+  C -->|"Many"| G["getAllBy"]
+  E -->|"One"| H["await findBy"]
+  E -->|"Many"| I["await findAllBy"]
+```
+*Two questions — existence timing, then match count — settle every variant choice.*
+
 **Step 3 — Write the assertion, not just the query.**
 
 `getBy` queries are self-asserting — the throw *is* the failure. But for `queryBy`, you still need an explicit matcher:

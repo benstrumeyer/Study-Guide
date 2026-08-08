@@ -46,6 +46,22 @@ The conceptual leap: **the error budget is a resource you are supposed to spend.
 
 **Burn rate.** How fast you're consuming the budget relative to "even" consumption. Burn rate of 1 means you'll use exactly 100% of your budget by the end of the window — sustainable. Burn rate of 10 means you're spending ten times faster than allowed; at that pace you'll exhaust a 28-day budget in under 3 days. Burn rate is the signal that turns a budget into alerting — fast burn pages a human, slow burn opens a ticket. (The exact multi-window burn-rate alerting math is the heart of [../slos-and-alerting/_index.md](../../slos-and-alerting/_index.md); here just hold the intuition: *rate*, not *level*, is what you alert on.)
 
+A reliability contract, once you've filled in the fill-in-the-blanks version above, is really just this shape underneath:
+
+```json
+{
+  "service": "checkout-api",
+  "sli": {
+    "good": "http_requests{status<500,latency_ms<400}",
+    "total": "http_requests{}"
+  },
+  "slo": { "target": 0.999, "windowDays": 28 },
+  "errorBudget": { "totalPct": 0.001, "remainingPct": 0.00062, "burnRate1h": 3.1 }
+}
+```
+
+*The SLO's four moving parts — what's measured, the target, the window, and the live remaining budget — as one object.*
+
 ## The workflow (copy this)
 
 This is the sequence for defining the contract for one service. Do it in this order — picking the SLI before you understand the user journey is the classic mistake.

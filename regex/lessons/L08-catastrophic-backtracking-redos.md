@@ -159,6 +159,17 @@ The decision tree is:
 - Is the input untrusted (user-supplied strings, network data)? Use an RE2-family engine if your language supports it and your patterns don't need backreferences. If you must use a backtracking engine, enforce a length bound, review all patterns for catastrophic structure, and never run user-supplied patterns directly.
 - Is the pattern itself user-supplied (a search filter feature)? RE2 is strongly preferred. If you must use a backtracking engine, run the pattern compilation in a separate process with a strict timeout so it cannot take down your main service.
 
+```mermaid
+flowchart TD
+    A{"Is the input trusted?<br/>(internal, developer-written)"} -->|Yes| B["Backtracking engine is fine;<br/>fix catastrophic patterns if spotted"]
+    A -->|No, untrusted network/user input| C{"Does the pattern need<br/>backreferences or lookbehind?"}
+    C -->|No| D["Prefer an RE2-family engine<br/>(linear time, guaranteed)"]
+    C -->|Yes| E["Enforce a strict length bound<br/>and audit for catastrophic structure"]
+    A -->|"Yes, and the PATTERN itself<br/>is user-supplied"| F["Strongly prefer RE2;<br/>else compile in an isolated worker<br/>with a hard timeout"]
+```
+
+*Engine choice is driven by who controls the input and who controls the pattern, not by feature preference.*
+
 ---
 
 ## The workflow (copy this)
@@ -170,6 +181,17 @@ The decision tree is:
 3. **Construct the pathological input manually.** Take the character(s) the inner quantifier matches. Build a string of twenty to forty of them. Append a character that cannot possibly match the token that follows the quantified group. For `(a+)+b`, the payload is `"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa!"`. For `(\w+)+@`, the payload is `"abcdefghijklmnopqrstuvwxyzabcde?"`.
 
 4. **Test the pathological input.** Run your pattern against it. If it returns in under a millisecond, the pattern is probably safe (or N=30 is not yet long enough to be visible — try N=50). If it hangs for a second or more, you have confirmed catastrophic backtracking.
+
+```python
+import re, time
+
+pattern = re.compile(r'(a+)+b')
+payload = "a" * 30 + "!"   # 30 a's, no trailing 'b' — never matches
+
+start = time.perf_counter()
+pattern.match(payload)
+print(f"{time.perf_counter() - start:.3f}s")   # climbs toward "forever" as N grows
+```
 
 5. **Rewrite.** Eliminate the nesting by collapsing redundant quantifiers, separating alternation branches so they cover disjoint character sets, or restructuring the pattern so the first part matches as much of the structure as possible and the rest matches only what the first part cannot.
 

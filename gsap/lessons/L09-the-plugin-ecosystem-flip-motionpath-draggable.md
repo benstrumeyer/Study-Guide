@@ -59,6 +59,14 @@ The FLIP technique (First, Last, Invert, Play) is a UI pattern coined by Paul Le
 
 The browser only does one layout pass (at step 2). The animation runs entirely in the compositor via transforms. This is why FLIP is fast — it converts expensive layout animation into cheap transform animation.
 
+```mermaid
+flowchart TD
+  First["First<br/>record positions<br/>Flip.getState()"] --> Last["Last<br/>mutate the DOM<br/>(reorder, reparent, resize)"]
+  Last --> Invert["Invert<br/>offset elements back to their<br/>old position via transform"]
+  Invert --> Play["Play<br/>animate the transform offset to zero<br/>Flip.from()"]
+```
+*One real layout pass at "Last"; everything from "Invert" onward is transform-only and compositor-friendly.*
+
 GSAP's Flip plugin mechanizes all four steps. You never manually calculate pixel offsets. Flip records positions via `Flip.getState()`, you do your DOM mutation, then `Flip.from(state, options)` runs the invert-and-play automatically.
 
 ```js

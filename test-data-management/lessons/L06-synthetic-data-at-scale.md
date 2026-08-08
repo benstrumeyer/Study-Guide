@@ -20,6 +20,14 @@ Four ideas do all the work here.
 
 **Referential integrity at scale.** With a single fixture you write the parent, then the child, and eyeball that the FK matches. At 10 million rows you cannot eyeball it, so integrity has to be true *by construction*: generate parents first, keep their ID pools in memory, and only ever sample child foreign keys from an ID that has already been committed. Never generate a child's FK independently (e.g., `random.randint(1, 10_000_000)`) and hope a matching parent exists — at scale it usually won't, and you'll either violate a constraint or (worse, if constraints aren't enforced) silently produce orphan rows that corrupt whatever test runs on top of this data.
 
+```mermaid
+erDiagram
+    CUSTOMERS ||--o{ ORDERS : places
+    PRODUCTS ||--o{ ORDER_ITEMS : "appears in"
+    ORDERS ||--o{ ORDER_ITEMS : contains
+```
+*The generation order for this lesson's artifact: customers and products first, then orders sampling committed customer IDs, then order_items sampling committed order and product IDs.*
+
 **Data skew.** Skew is the technical name for "not uniform" — a small subset of keys/rows carrying a disproportionate share of volume or weight. It matters to testing because skew is precisely what breaks systems that were only ever tested against evenly-distributed data: a sharded system with one hot partition, a cache with one hot key evicting everything else, a query plan whose selectivity estimate assumes even value distribution and picks the wrong index, a "top 10 customers" report that's trivial at uniform data and expensive at real data. If your synthetic data has no skew, you have not tested the thing that breaks in production.
 
 ## The workflow

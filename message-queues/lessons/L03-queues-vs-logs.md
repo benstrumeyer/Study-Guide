@@ -59,6 +59,20 @@ The critical difference is that **reading does not destroy**. The log is permane
 
 **Apache Kafka** is the defining example of the log shape. Kafka calls its logs "topics," stores them in partitioned segments on disk, and lets consumer groups track offsets. Similar designs exist — AWS Kinesis, Azure Event Hubs, and others — but Kafka is the reference point that made this shape famous. Again, consult official documentation for specifics rather than relying on any number or configuration detail given here.
 
+```javascript
+const consumer = kafka.consumer({ groupId: 'analytics-ingest' });
+await consumer.subscribe({ topic: 'order-events', fromBeginning: false });
+await consumer.run({
+  eachMessage: async ({ partition, message }) => {
+    await handleEvent(message.value);           // do the work
+    await consumer.commitOffsets([               // advance our own offset
+      { topic: 'order-events', partition, offset: (Number(message.offset) + 1).toString() },
+    ]);
+  },
+});
+```
+*Reading does not destroy — the consumer just moves its own offset forward.*
+
 ### The consequences that follow from these shapes
 
 Once you understand the structural difference, several important behaviors fall out automatically. You do not need to memorize these as separate facts — they are just consequences of the shape.
@@ -127,6 +141,17 @@ If you have exactly one consumer type (or one pool of identical workers doing th
 Write one sentence: "This is a queue because messages are work-to-be-done, consumed once, with no replay requirement." Or: "This is a log because multiple independent consumers need this stream and we require replay after bugs."
 
 Only after writing that sentence, look at product options.
+
+```mermaid
+flowchart TD
+    A["Message represents: task-to-be-done<br/>or fact-that-happened?"] -->|task| B["QUEUE shape"]
+    A -->|fact| C{"Replay needed?<br/>(reprocess, bootstrap, audit)"}
+    C -->|yes| D["LOG shape"]
+    C -->|no| E{"Multiple independent<br/>consumer types?"}
+    E -->|yes| D
+    E -->|no| B
+```
+*The four-step decision procedure above, reduced to its branches.*
 
 ---
 

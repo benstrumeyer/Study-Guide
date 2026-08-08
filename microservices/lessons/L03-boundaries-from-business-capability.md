@@ -44,6 +44,25 @@ A bounded context is a region of your system — a region of your codebase, your
 
 If you model a single "Customer" entity that tries to satisfy both contexts, you get an object that is simultaneously too big (carries fields irrelevant to each context) and fragile (a billing rule change forces a redeploy of everything that touches Customer). The bounded context says: define "customer" once inside Billing, define "customer" once inside Support, and let them be different. The contexts are allowed to contain different models of the same real-world concept because they have different concerns.
 
+```typescript
+// Billing context — same real-world person, different shape
+interface Customer {
+  customerId: string;
+  paymentMethodId: string;
+  billingAddress: Address;
+  creditStatus: "good" | "delinquent";
+}
+
+// Support context
+interface Customer {
+  customerId: string;
+  ticketHistory: TicketRef[];
+  timezone: string;
+  satisfactionScore: number;
+}
+```
+*Same `customerId`, two unrelated shapes — each context only carries what it actually needs.*
+
 This matters for service boundaries because bounded contexts are natural service boundaries. A bounded context already has the property of high cohesion (every concept inside it is coherent with every other concept inside it) and low coupling (concepts outside the context are represented by simplified translation objects, not by direct references to the foreign model). Drawing a service boundary around a bounded context is often the right first move.
 
 ### Ubiquitous language as the seam-finder
@@ -75,6 +94,24 @@ There is one signal that should make you stop, back up, and reconsider your boun
 A user clicks "Place Order." Your frontend calls the Order service. The Order service synchronously calls the Inventory service to check stock. The Inventory service synchronously calls the Pricing service to confirm the price. The Pricing service synchronously calls the Discount service to apply any active promotions.
 
 Each hop adds latency. Each hop adds a failure mode. But more importantly, this chain is telling you something about your boundaries: these services are not independently capable. They are fragments of the "place order" capability, carved up in a way that forces them to work together synchronously to complete a single logical operation. That is almost the definition of wrong boundaries.
+
+```mermaid
+sequenceDiagram
+    participant UI as Client
+    participant Order as OrderService
+    participant Inv as InventoryService
+    participant Price as PricingService
+    participant Disc as DiscountService
+    UI->>Order: Place Order
+    Order->>Inv: Check stock
+    Inv->>Price: Confirm price
+    Price->>Disc: Apply promotions
+    Disc-->>Price: discounted price
+    Price-->>Inv: confirmed price
+    Inv-->>Order: stock confirmed
+    Order-->>UI: Order placed
+```
+*A single user action forced through four synchronous hops — the strongest signal these boundaries were cut wrong.*
 
 The right response is not to optimize the chain. The right response is to ask: should some of these services be merged into one? Or should the communication be made asynchronous so the chain is not a blocking path? In Rung 5 we will look at sync vs async in depth, but even at this rung the diagnostic is clear: a three-service synchronous chain for one user action is a smell that something was cut wrong.
 

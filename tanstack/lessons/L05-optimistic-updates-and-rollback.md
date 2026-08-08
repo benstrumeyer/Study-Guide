@@ -45,6 +45,29 @@ mutate(variables) is called
 
 The key insight: `onMutate` runs *before* the network call. That's your window to change the cache before the server has spoken. Whatever `onMutate` *returns* becomes the `context` argument received by `onError` and `onSettled`. This is the rollback contract: snapshot your data in `onMutate`, return it, receive it back in `onError`.
 
+```mermaid
+sequenceDiagram
+  participant UI as Component
+  participant Mut as useMutation
+  participant Cache as Query Cache
+  participant Server
+
+  UI->>Mut: mutate()
+  Mut->>Cache: cancelQueries(key)
+  Mut->>Cache: getQueryData(key), snapshot saved
+  Mut->>Cache: setQueryData(key, optimistic value)
+  Cache-->>UI: subscribers re-render instantly
+  Mut->>Server: mutationFn request
+  Server-->>Mut: request fails
+  Mut->>Cache: setQueryData(key, snapshot), rollback
+  Mut->>Cache: invalidateQueries(key)
+  Cache->>Server: background refetch
+  Server-->>Cache: fresh data
+  Cache-->>UI: subscribers re-render with server truth
+```
+
+*The `onMutate` → `onError` → `onSettled` sequence: optimistic write, rollback on failure, then a refetch that reconciles the cache with the server either way.*
+
 ### The in-flight refetch race
 
 Here is the gotcha that breaks naïve optimistic code. Suppose you:

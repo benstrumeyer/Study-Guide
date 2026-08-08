@@ -73,6 +73,23 @@ Playwright's config has a `projects` array. Each entry is a project: a named bun
 
 This is the critical advantage over the older `globalSetup` function approach. A `globalSetup` function runs in a separate Node process with no Playwright test runner scaffolding — its failures appear as an opaque error before any test starts, it cannot be retried with `--last-failed`, it does not appear in the HTML report as a named step, and it cannot itself use `test`/`expect` primitives. A setup *project* is a real Playwright project: its test appears in the report, it retries like any other test, and `--last-failed` can re-run it if it was the thing that broke.
 
+```mermaid
+sequenceDiagram
+    participant Setup as setup project
+    participant File as user.json
+    participant Chromium as chromium project
+    participant Server as App server
+
+    Setup->>Server: POST credentials to the login form
+    Server-->>Setup: Set-Cookie session token
+    Setup->>File: write storageState (cookies, localStorage)
+    Note over Setup,File: setup project passes, dependency satisfied
+    Chromium->>File: read storageState for each new context
+    Chromium->>Server: request with replayed cookies attached
+    Server-->>Chromium: already authenticated, no redirect to login
+```
+*The setup project runs once and writes state to disk; every downstream project reads that file instead of driving the login UI.*
+
 ### The `teardown` property
 
 A setup project can declare `teardown: 'name of teardown project'`. The teardown project runs after all dependent projects have finished — including after any failures. It is the right place to delete test data created during setup (e.g., a test user account created via API), revoke tokens, or reset database seed state. The teardown project is skipped only if setup itself never started (e.g., it was skipped with `--no-deps`).

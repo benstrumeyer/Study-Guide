@@ -67,6 +67,21 @@ worker.addEventListener('message', (event) => { ... });
 
 Both work. The `addEventListener` form is preferable when you need multiple listeners or want explicit cleanup via `removeEventListener`.
 
+```mermaid
+sequenceDiagram
+    participant Main as Main thread
+    participant Worker as Dedicated worker
+
+    Main->>Worker: new Worker('./worker.js')
+    Note over Worker: parses script, registers onmessage
+    Main->>Worker: worker.postMessage(payload)
+    Note over Worker: runs computation
+    Worker->>Main: self.postMessage(result)
+    Main->>Worker: worker.terminate()
+```
+
+*The two sides never call each other directly — every exchange is a posted message, in order, across the boundary.*
+
 The **data** transferred through `postMessage` is not shared memory. It is serialized using the **structured clone algorithm** — a deep copy richer than JSON (it handles `Date`, `Map`, `Set`, `ArrayBuffer`, and more) but still a copy. Rung 4 of this series covers the performance implications in detail. For now, just know that small payloads cost almost nothing and huge ones can have measurable overhead.
 
 ### The worker's global scope

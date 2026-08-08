@@ -137,6 +137,30 @@ This is *polymorphism*: the same method call — `entity.update(dt)` — does di
 
 In statically typed languages (C++, Java, C#, Go with interfaces), you need to declare the base class or interface explicitly, and the compiler enforces that every subclass implements the required methods. In Python the duck-typing system means you can get polymorphism without a base class at all — if an object has an `update` method, you can call it. The base class is still worth writing explicitly because it documents the contract and provides sensible defaults.
 
+```mermaid
+classDiagram
+    class GameObject {
+        +float x
+        +float y
+        +update(dt)
+        +draw()
+    }
+    class Player {
+        +float speed
+        +update(dt)
+        +draw()
+    }
+    class Enemy {
+        +float speed
+        +bool alive
+        +update(dt)
+        +draw()
+    }
+    GameObject <|-- Player
+    GameObject <|-- Enemy
+```
+*The loop holds a list of `GameObject` references and calls update/draw on each — polymorphism decides whether Player's or Enemy's version runs.*
+
 ### The heterogeneous list
 
 "Heterogeneous" just means "mixed types." Before OO your loop probably had separate lists — `players`, `enemies`, `bullets` — and separate loops over each. With a shared base class you can put everything in one list: `entities`. This makes certain operations much simpler: "update everything," "draw everything," "remove everything that is dead." It also makes spawn order and draw order easy to control — you just control the order in the list.

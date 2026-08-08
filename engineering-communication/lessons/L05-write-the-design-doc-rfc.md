@@ -116,6 +116,17 @@ Writing the document is half the job. Running the review is the other half.
 
 **The doc-that-dies-in-limbo failure.** A design doc that receives feedback, generates discussion, and then goes cold without a recorded decision is sometimes worse than no doc at all. It creates the illusion of a process without the substance of one. Future readers find a doc full of unresolved comments and no conclusion. Teams build on ambiguous foundations. Name a decision-maker before the review starts — a single person whose job is to synthesize the feedback and make the call — and hold them accountable for closing.
 
+```mermaid
+stateDiagram-v2
+    [*] --> Draft
+    Draft --> InReview: circulated to reviewers
+    InReview --> Decided: decision recorded
+    InReview --> Limbo: feedback stops,<br/>no decision made
+    Limbo --> Decided: decision-maker<br/>forces closure
+    Decided --> [*]
+```
+*A doc stuck in Limbo has all the cost of review and none of the alignment.*
+
 ### ADR vs RFC vs design doc
 
 These terms are used inconsistently across organizations, so any specific definition is provisional. That said, some qualitative distinctions tend to hold.

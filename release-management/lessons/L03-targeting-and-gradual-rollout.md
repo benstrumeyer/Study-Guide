@@ -46,6 +46,19 @@ The rules are evaluated in priority order, and the first rule that matches wins.
 3. If the user falls in the 10% percentage bucket, return `true`
 4. Default: return `false`
 
+```mermaid
+flowchart TD
+    A["Request arrives<br/>(user + flag name)"] --> B{"user.is_internal<br/>== true?"}
+    B -->|yes| T["Return: true<br/>(new behavior)"]
+    B -->|no| C{"user.email_domain<br/>== bigcustomer.com?"}
+    C -->|yes| F["Return: false<br/>(explicit exclusion)"]
+    C -->|no| D{"In 10% rollout<br/>bucket?"}
+    D -->|yes| T
+    D -->|no| E["Return: false<br/>(default)"]
+```
+
+*Targeting rules are walked in priority order; the first match wins.*
+
 Rule 2 illustrates an important nuance: targeting is not only about *expanding* the audience. You also use it to carve out exceptions — a customer on a fragile integration, a region with a regulatory constraint, a partner whose contract forbids behavioral changes without notice.
 
 ### The difference between targeting, the boolean, and the deploy
@@ -81,6 +94,23 @@ The critical property here is **monotonicity**: raising the percentage only ever
 This is why including the flag name in the bucketing key matters. If you hash only on user ID, then all flags hash the same way, and the 10% of users who happen to land in the first bucket get *every* flag at 10%. You've accidentally correlated your experiments. Including the flag name (or some per-flag salt) decorrelates them, so a user's bucket assignment is independent across different flags.
 
 You don't need to implement this yourself. Every feature flag service provides it. But understanding why it works helps you use it correctly — specifically in choosing what goes into the bucketing key.
+
+The bucketer itself is a handful of lines once you see the shape of it:
+
+```python
+import hashlib
+
+def in_rollout(user_id: str, flag_name: str, percentage: int) -> bool:
+    key = f"{user_id}:{flag_name}"
+    digest = hashlib.md5(key.encode()).hexdigest()
+    bucket = int(digest, 16) % 100        # stable 0-99 bucket
+    return bucket < percentage
+
+# Same user, same flag -> same bucket, every time.
+in_rollout("user_4471", "checkout.new-flow-enabled", 10)   # False today...
+in_rollout("user_4471", "checkout.new-flow-enabled", 15)   # ...still False at 15%
+in_rollout("user_4471", "checkout.new-flow-enabled", 60)   # True once the bucket is crossed, then stays True
+```
 
 ### Bucketing key choice: the unit of consistency
 

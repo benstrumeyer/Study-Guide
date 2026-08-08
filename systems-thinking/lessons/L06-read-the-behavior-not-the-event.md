@@ -60,6 +60,15 @@ When you understand the structure, you can redesign it. You can shorten a delay,
 **Level 4 — Mental Models**
 *Posture: transforming*
 
+```mermaid
+flowchart TD
+    E["Events<br/>reacting"] --> P["Patterns of Behavior<br/>anticipating"]
+    P --> S["Structure<br/>redesigning"]
+    S --> M["Mental Models<br/>transforming"]
+```
+
+*Each level down is less visible and more causally powerful than the one above it — the iceberg's tip is the only part anyone is trained to look at.*
+
 Below structure sit the beliefs, assumptions, and goals of the people who built and maintain the structure. Why is the delay there? Because the team believes weekly deployment meetings are the right cadence. Why does the balancing loop tolerate the gap? Because leadership holds an implicit assumption that a 10% buffer in inventory is prudent, even though the buffer creates the oscillation. Why does no one shorten the feedback cycle? Because the organization's mental model says that managers should review metrics monthly, not daily.
 
 Mental models are the root cause of structure. They are also the hardest thing to change — which is exactly why they have the most leverage when they do change. A team that shifts from "incidents are individual failures to assign blame for" to "incidents are signals from a system worth understanding" will — slowly but surely — build a very different structure than one that clings to the first belief. Mental models sit beneath structure the way tectonic plates sit beneath geography.

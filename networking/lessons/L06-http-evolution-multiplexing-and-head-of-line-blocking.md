@@ -291,7 +291,13 @@ HTTP/2 server push was hyped as a way to proactively send assets. In practice, i
 
 **Study QUIC in more detail.** The IETF QUIC working group published the core specs as RFCs 8999–9002 and RFC 9000. The Cloudflare and Google engineering blogs have accessible summaries of the design decisions and real-world performance data. These are worth reading after you have the mental model from this lesson.
 
-**Understand protocol negotiation.** HTTP version is negotiated automatically — clients and servers agree on the best mutually supported version. For TLS connections, this happens via the **ALPN** (Application-Layer Protocol Negotiation) TLS extension, where the client advertises which protocols it supports (`h2`, `h3`) and the server selects one. For QUIC/HTTP/3, discovery often happens via the `Alt-Svc` response header, which tells the client "I also support HTTP/3 on this port — try it next time." Understanding this negotiation helps you debug why a connection uses HTTP/1.1 when you expected HTTP/2.
+**Understand protocol negotiation.** HTTP version is negotiated automatically — clients and servers agree on the best mutually supported version. For TLS connections, this happens via the **ALPN** (Application-Layer Protocol Negotiation) TLS extension, where the client advertises which protocols it supports (`h2`, `h3`) and the server selects one. For QUIC/HTTP/3, discovery often happens via the `Alt-Svc` response header, which tells the client "I also support HTTP/3 on this port — try it next time":
+
+```http
+Alt-Svc: h3=":443"; ma=86400
+```
+
+Understanding this negotiation helps you debug why a connection uses HTTP/1.1 when you expected HTTP/2.
 
 **Connect to the next rung.** Now that you understand how HTTP traffic flows — multiplexed streams or sequential connections — you are ready to reason about the infrastructure that sits *in front* of your server: NAT devices, firewalls, load balancers, and proxies. These are the topic of the next two rungs. A load balancer that terminates HTTP/2 and speaks HTTP/1.1 to your backends, for example, loses the multiplexing benefit at exactly the point where it was supposed to help. Understanding the protocol gives you the vocabulary to ask the right questions about where in the stack the bottleneck actually lives.
 

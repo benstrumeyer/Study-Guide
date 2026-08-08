@@ -27,6 +27,28 @@ Every chart, table, and number on a New Relic dashboard is powered by a NRQL que
 
 This matters for design: a dashboard has no hidden information. It can only surface what a NRQL query can express. If you cannot write the query, you cannot build the widget. If the data does not exist in NRDB, no visualization will save you.
 
+A single widget, in the exported dashboard JSON, is just a NRQL string plus layout and threshold metadata:
+
+```json
+{
+  "title": "Error Rate (last 5 min)",
+  "visualization": { "id": "viz.billboard" },
+  "layout": { "column": 1, "row": 1, "width": 4, "height": 3 },
+  "rawConfiguration": {
+    "nrqlQueries": [{
+      "accountId": 1234567,
+      "query": "SELECT percentage(count(*), WHERE httpResponseCode >= 500) AS 'Error Rate %' FROM Transaction WHERE appName = '{{service}}' SINCE 5 minutes ago"
+    }],
+    "thresholds": [
+      { "alertSeverity": "WARNING", "value": 1 },
+      { "alertSeverity": "CRITICAL", "value": 3 }
+    ]
+  }
+}
+```
+
+*The chart type, the query, and the color thresholds are the entire widget — nothing else is stored.*
+
 ### Pages, widgets, and layout
 
 A single dashboard can contain multiple **pages** — tabs across the top. Pages let you organize multiple audiences or topics within one shareable URL. You might have a "Current Health" page, a "Release Health" page, and a "Database" page all in one dashboard, letting an on-call engineer navigate without leaving context.

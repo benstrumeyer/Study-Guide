@@ -132,6 +132,12 @@ When Terraform parses your configuration and sees this reference, it understands
 
 This is why the mental model of "writing 'put it in the room we just built'" is so accurate. You're not giving Terraform a sequential script. You're giving it a web of declared relationships, and it figures out the sequence automatically.
 
+```mermaid
+flowchart TD
+    A["aws_vpc.main<br/>(argument: cidr_block)"] -->|computed id referenced by| B["aws_subnet.public<br/>(argument: vpc_id = aws_vpc.main.id)"]
+```
+*Referencing a computed attribute creates the implicit dependency edge Terraform uses to order creation.*
+
 ### Arguments you set vs. attributes Terraform computes
 
 Getting fluent with this distinction takes a few hours of practice but it's worth being explicit about now. When you look at provider documentation for a resource type, it will list:

@@ -59,6 +59,24 @@ caused by a job that had nothing to do with the migration,
 for a change that itself took 2 milliseconds.
 ```
 
+```mermaid
+sequenceDiagram
+    participant RJ as Reporting Job
+    participant PG as Postgres
+    participant DDL as Deploy (ALTER TABLE)
+    participant REQ as Ordinary Requests
+
+    RJ->>PG: SELECT ... FROM orders (opens transaction, stays open)
+    DDL->>PG: ALTER TABLE orders ADD COLUMN priority int
+    Note over PG: Requests ACCESS EXCLUSIVE, conflicts with reporting job, queues
+    REQ->>PG: SELECT / INSERT / UPDATE on orders
+    Note over PG: Queues behind the waiting ALTER too, table looks frozen
+    RJ->>PG: COMMIT
+    PG->>DDL: Lock granted, ALTER runs in 2ms
+    PG->>REQ: Queue drains
+```
+*A 2ms metadata-only ALTER waits behind an unrelated open transaction, and every ordinary request behind it queues too.*
+
 This is why step 4 in the workflow below — checking for existing long-running transactions before you run DDL — matters more than getting every row of the lock-risk table memorized.
 
 **Managed engines change the numbers, not the mechanism.** Aurora PostgreSQL and Aurora MySQL both advertise "fast DDL" optimizations that push several rewrite-classified operations (notably some `ADD COLUMN` and length-changing `varchar` cases) into a metadata-only path that vanilla community edition doesn't have — but the lock-wait mechanism described above is unchanged, because it's inherent to how MVCC and catalog consistency work, not an implementation detail Aurora patches around. Treat "we're on Aurora" as a reason to re-verify the classification table, not a reason to skip checking for long-running transactions before you run DDL.

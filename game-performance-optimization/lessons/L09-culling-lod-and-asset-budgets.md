@@ -35,6 +35,20 @@ Waste enters at multiple points:
 
 Every culling and LOD technique attacks one or more of these waste categories. Let us go through them one by one.
 
+```mermaid
+flowchart TD
+    A["Object bounding volume"] --> B{"Inside view frustum?"}
+    B -->|No| Z["Skip: no draw call"]
+    B -->|Yes| C{"Occluded by other geometry?"}
+    C -->|Yes| Z
+    C -->|No| D{"Screen coverage"}
+    D -->|"> 10%"| E["Render LOD0"]
+    D -->|"3-10%"| F["Render LOD1"]
+    D -->|"< 3%"| G["Render billboard/impostor"]
+```
+
+*Each visible object still passes through three cheap decisions before it costs a single fragment shader invocation.*
+
 ---
 
 ### Frustum Culling
@@ -78,6 +92,18 @@ Even objects that pass frustum and occlusion culling should not all render at fu
 **Mesh decimation**: Each LOD level is a simplified version of the mesh. You generate these with automated tools — Unreal's built-in LOD generator, Blender's Decimate modifier, or dedicated tools like Simplygon or InstaLOD — that collapse edges or remove triangles while preserving silhouette as much as possible. A character LOD0 might have 15,000 triangles; LOD1 has 6,000; LOD2 has 2,000; LOD3 is a billboard.
 
 **Screen-size thresholds**: The switch point is typically expressed as a fraction of screen height occupied by the object's bounding sphere. When an object covers less than, say, 10% of screen height, switch to LOD1. Less than 3%, switch to LOD2. When it covers a single pixel, cull it entirely. Unreal Engine uses "screen size" fractions directly in its Static Mesh LOD settings. Unity's LOD Group component uses similar normalized screen-height values. This is preferable to raw distance because it naturally adapts to field-of-view changes and resolution differences.
+
+```json
+{
+  "meshName": "Oak_Tree",
+  "lodLevels": [
+    { "level": "LOD0", "screenHeightPercent": 0.10, "triangleCount": 8000 },
+    { "level": "LOD1", "screenHeightPercent": 0.03, "triangleCount": 2000 },
+    { "level": "LOD2", "screenHeightPercent": 0.01, "triangleCount": 500 },
+    { "level": "billboard", "screenHeightPercent": 0.0, "triangleCount": 2 }
+  ]
+}
+```
 
 **Transition artifacts — the "pop"**: A hard switch between LOD levels creates a visible pop: the mesh suddenly changes shape mid-scene. Several techniques mitigate this:
 

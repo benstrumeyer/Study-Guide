@@ -78,6 +78,31 @@ It is not fine for all use cases. If the Orders service needs to check whether a
 
 The decision between replica and synchronous call should always be driven by the question: **how bad is it if the data I use is a few seconds, a few minutes, or a few hours old for this specific use case?**
 
+```mermaid
+flowchart TD
+    A["Need data owned by another service"] --> B{"Must be the current, authoritative value?"}
+    B -- Yes --> C["Synchronous API call"]
+    B -- No --> D{"Consequential write decision?"}
+    D -- Yes --> C
+    D -- No --> E["Local replica, fed by events"]
+```
+*The freshness question, not habit or convenience, decides which mechanism you reach for.*
+
+An event published by the owning service to keep that replica fresh has a concrete shape — enough for the consumer to update its local copy without calling back:
+
+```json
+{
+  "eventType": "CustomerAddressUpdated",
+  "customerId": "cus_8841",
+  "shippingAddress": {
+    "line1": "221 Baker St",
+    "city": "Springfield",
+    "postalCode": "62704"
+  },
+  "occurredAt": "2026-08-07T14:32:01Z"
+}
+```
+
 ### Cross-service JOINs and foreign keys as design smells
 
 When you see a cross-service JOIN in a code review — a query that starts in one service's database and pulls in a table owned by a different service — you are looking at a boundary violation. The same is true of a hard foreign key constraint in one service's database that references a table in another service's database.

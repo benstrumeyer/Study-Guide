@@ -45,6 +45,15 @@ World Space → View Space → Clip Space → NDC → Screen Space
 - **NDC** (Normalized Device Coordinates): after dividing by the w component, all visible geometry is squashed into the cube `[-1, 1]` on all three axes. X = -1 is left, X = 1 is right, Y = -1 is bottom, Y = 1 is top. This space is resolution-independent.
 - **Screen Space**: NDC coordinates are mapped to actual pixel positions on your canvas.
 
+```mermaid
+flowchart TD
+    A["World Space<br/>(mesh.position)"] --> B["View Space<br/>(relative to camera)"]
+    B --> C["Clip Space<br/>(after projection matrix)"]
+    C --> D["NDC<br/>(divide by w, range -1 to 1)"]
+    D --> E["Screen Space<br/>(pixels on canvas)"]
+```
+*The vertex transform pipeline every mesh passes through before a pixel is drawn.*
+
 You almost never interact with these intermediate spaces directly. But you need to know they exist, because several common bugs live in the gaps between them — particularly in the clip-to-NDC step, which is where the **aspect ratio** lives.
 
 ### The PerspectiveCamera and the frustum

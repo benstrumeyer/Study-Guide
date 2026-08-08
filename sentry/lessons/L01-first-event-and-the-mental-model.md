@@ -47,6 +47,23 @@ Sentry computes a **fingerprint** for the event — a hash that represents "what
 **6. The Issue appears in your dashboard.**
 If this fingerprint has never been seen before, a new Issue is created. If the fingerprint already exists, the event is added to the existing Issue's event count. Either way, any configured alerts fire at this point.
 
+```mermaid
+sequenceDiagram
+    participant App as Your App
+    participant SDK as Sentry SDK
+    participant Relay as Relay (ingest)
+    participant Sentry as Sentry Backend
+
+    App->>SDK: Uncaught exception, or captureException
+    SDK->>SDK: Build event JSON (stack trace, context, event ID)
+    SDK->>Relay: POST event over HTTPS
+    Relay->>Relay: Validate, apply filters and rate limits
+    Relay->>Sentry: Forward eligible event
+    Sentry->>Sentry: Compute fingerprint, group into issue
+    Sentry-->>App: Issue appears in dashboard, alerts fire
+```
+*The six-step path from a thrown error to a dashboard issue — each stage can transform or drop the event.*
+
 ### The DSN: your project's address
 
 The DSN (Data Source Name) looks like a URL:

@@ -37,6 +37,17 @@ When you run `UPDATE orders SET status = 'shipped' WHERE id = 42`, two things ha
 
 The old tuple is now a **dead tuple** — no new transaction will ever see it — but its bytes remain in the 8 KB heap page until VACUUM removes them.
 
+```mermaid
+stateDiagram-v2
+    [*] --> Live: INSERT sets xmin
+    Live --> Dead: UPDATE/DELETE sets xmax
+    Dead --> Reclaimed: VACUUM marks space reusable
+    Live --> Frozen: VACUUM freezes old xmin
+    Frozen --> Dead: UPDATE/DELETE sets xmax
+    Reclaimed --> [*]
+```
+*A tuple's life from insert to reclamation, and the freezing path that guards against XID wraparound.*
+
 You can see this directly with the `pageinspect` extension:
 
 ```sql

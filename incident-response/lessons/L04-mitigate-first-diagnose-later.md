@@ -52,6 +52,17 @@ That recent change might be:
 
 The critical insight here is that you can undo a change without understanding it. The change went in. The incident started. Rolling back the change costs you the work of reverting it — usually minutes — plus whatever risk the rollback itself carries. An unneeded rollback that turns out to have been harmless costs you a deploy cycle and some embarrassment. A needed rollback that you deferred because you wanted to understand the bug first can cost you hours while users suffer.
 
+```mermaid
+flowchart TD
+    A["Symptom appears"] --> B{"What changed<br/>recently?"}
+    B -->|"Found a candidate<br/>(deploy, flag, config)"| C["Undo the change"]
+    B -->|"Nothing obvious"| D["Reach for another<br/>mitigation lever"]
+    C --> E{"Did symptoms<br/>clear?"}
+    E -->|Yes| F["Mitigated —<br/>diagnose later"]
+    E -->|No| D
+```
+*"What changed?" is the first branch, not the whole procedure — it fails closed into the other mitigation levers when nothing recent stands out.*
+
 ### Why you do not need to understand the bug to undo the change
 
 This trips people up. The mental model that blocks action goes something like: "I shouldn't roll back until I understand what the bug actually is, because what if the rollback makes things worse?" or "I should at least read the diff before reverting so I know what I'm undoing."
@@ -69,6 +80,17 @@ Rollback is not the only tool. The right lever depends on what kind of incident 
 **Rollback** reverts a service to a previous known-good artifact. It undoes the most recent deploy. It is the most common mitigation for incidents caused by code changes. The speed of a rollback depends on how your deployment pipeline is built; teams with one-click rollbacks use this early and often, while teams with 30-minute deploy cycles are forced to think harder about other levers.
 
 **Feature flag off** disables a specific feature or code path at runtime without a deploy. A feature flag is a targeted mitigation — instead of reverting the whole deploy, you can flip off the specific thing that is misbehaving. This is faster than a rollback when your deployment pipeline is slow, and it is safer when the deploy contained multiple changes and you are not sure which one is the culprit. The catch is that you need to have instrumented the code with flags in the first place. Teams with mature flag infrastructure treat this as a first-resort mitigation; teams without it cannot use it at all.
+
+Mitigating this way is usually a single write to the flag's config, not a deploy:
+
+```json
+{
+  "flag": "new-checkout-flow",
+  "enabled": false,
+  "rollout_percentage": 0,
+  "changed_by": "ops-lead@example.com"
+}
+```
 
 **Regional failover** shifts traffic from an unhealthy region to a healthy one. If your system runs in multiple regions and one of them is experiencing a localized failure — a cloud provider zone is degraded, a database replica is overloaded, a network path is having trouble — routing traffic away from that region can mitigate user harm in seconds. The users in the affected region might see slightly higher latency as requests route around the problem, but they are no longer failing. Failover requires that you have multi-region infrastructure and the runbooks to execute it. It is not a free lever; you have to build it first.
 

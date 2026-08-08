@@ -58,6 +58,32 @@ With a secret manager, the application actively requests the secret during start
 
 This matters for several reasons. First, the credential is never written to disk in the orchestration configuration. A container definition does not contain the secret in plaintext; it contains, at most, a reference to where the secret lives and what identity to use to fetch it. Second, the application can re-fetch on a schedule, enabling rotation without redeployment (you get there fully in rung 7). Third, the fetch call appears in the audit log, giving you confirmation that the application actually read the secret and when.
 
+```python
+import boto3
+
+client = boto3.client("secretsmanager")
+response = client.get_secret_value(SecretId="myapp/production/db-password")
+db_password = response["SecretString"]
+# no plaintext value anywhere in source, config, or orchestration manifest
+```
+
+```mermaid
+sequenceDiagram
+    participant App as Application
+    participant SM as Secret Manager
+    participant KMS as KMS
+
+    App->>SM: GetSecretValue, path plus identity token
+    SM->>SM: check access policy for identity
+    SM->>KMS: decrypt data key
+    KMS-->>SM: plaintext data key
+    SM->>SM: decrypt secret with data key
+    SM-->>App: secret value
+    SM->>SM: write audit log entry
+```
+
+*The request path for "fetch, don't bake" — the secret exists in the application only in memory, only after an authorized, logged round trip.*
+
 ### The hinge: why the manager enables everything downstream
 
 There is a reason this rung sits in the middle of the ladder rather than at the end. The secret manager is the hinge. Almost every capability from rung 5 onward — encryption at rest, identity-based access, rotation, CI/CD injection, GitOps — only works cleanly because there is one canonical place to do it.

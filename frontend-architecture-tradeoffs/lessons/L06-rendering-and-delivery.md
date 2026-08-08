@@ -41,6 +41,22 @@ A middle position between SSG and SSR, pioneered by Next.js. Pages are pre-rende
 
 *When it fits:* e-commerce product pages, news articles, profile pages — high-volume pages that change occasionally but don't need per-request freshness.
 
+```javascript
+// pages/recipes/[slug].js
+export async function getStaticProps({ params }) {
+  const recipe = await fetchRecipe(params.slug);
+  return {
+    props: { recipe },
+    revalidate: 3600, // regenerate this page in the background at most once an hour
+  };
+}
+
+export async function getStaticPaths() {
+  return { paths: [], fallback: 'blocking' }; // build unseen pages on first request
+}
+```
+*The `revalidate` value is the staleness window from the rendering strategy decision record — not a magic number.*
+
 **Streaming SSR**
 A refinement of SSR: instead of waiting for all data to be ready before sending any HTML, the server streams HTML in chunks. The browser can start rendering and parsing resources while the slow parts of the page are still being computed. React 18's Suspense-based streaming and HTTP chunked transfer encoding power this. The user sees something on screen sooner; perceived performance improves even when raw data latency does not.
 
@@ -95,6 +111,20 @@ Before touching any framework, answer two questions:
 | Power users on fast connections, high interactivity | Hydration cost is tolerable → SSR or CSR |
 
 These two inputs together — volatility and audience — almost always point to a region of the rendering spectrum. The rest of the decision is about confirming the fit with the criteria you extracted in L02 and applying the dial from L05.
+
+```mermaid
+flowchart TD
+    A["How often does content change?"] -->|"Never / rarely"| SSG["SSG"]
+    A -->|"On a publishing schedule"| B{"Public and SEO-sensitive?"}
+    A -->|"Continuously, not per-user"| SSR1["SSR or ISR with short TTL"]
+    A -->|"Per-request, per-user"| C{"SEO required?"}
+    B -->|"Yes"| ISR["SSG or ISR"]
+    B -->|"No"| SSR2["SSR"]
+    C -->|"Yes"| SSR3["SSR"]
+    C -->|"No"| CSR["CSR"]
+```
+
+*Content volatility is the first fork; audience and SEO needs narrow the remaining branches down to a rendering mode.*
 
 ---
 

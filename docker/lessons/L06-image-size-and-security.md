@@ -201,6 +201,24 @@ trivy image --severity HIGH,CRITICAL myapp:hardened
 grype myapp:hardened
 ```
 
+A real Trivy report is a table you triage row by row, not a pass/fail signal:
+
+```text
+myapp:hardened (debian 12.5)
+=============================
+Total: 3 (HIGH: 2, CRITICAL: 1)
+
+┌───────────┬────────────────┬──────────┬────────┬───────────────┬───────────────┐
+│  Library  │ Vulnerability  │ Severity │ Status │ Installed Ver │  Fixed Ver    │
+├───────────┼────────────────┼──────────┼────────┼───────────────┼───────────────┤
+│ libssl3   │ CVE-2024-6119  │ CRITICAL │ fixed  │ 3.0.11-1      │ 3.0.13-1      │
+│ zlib1g    │ CVE-2023-45853 │ HIGH     │ fixed  │ 1:1.2.13.dfsg │ 1:1.3.dfsg-3  │
+│ curl      │ CVE-2024-2398  │ HIGH     │ affected (no fix) │ 7.88.1-10 │ -   │
+└───────────┴────────────────┴──────────┴────────┴───────────────┴───────────────┘
+```
+
+The two `fixed` rows are ship-blockers — bump the package or base image and rescan. The `affected (no fix)` row is your accept-with-reason candidate: log the CVE ID, why `curl` is unreachable by your app's code paths, and a date to re-check.
+
 **8. Triage the findings**
 
 For each HIGH or CRITICAL finding:

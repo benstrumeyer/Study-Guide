@@ -96,6 +96,18 @@ Most test pain falls into a small number of recurring patterns. Once you can nam
 
 **Accessing a global or singleton directly.** Singletons are test-hostile because there is one of them and you cannot replace it. If your unit reaches into a global `config` object, a global event bus, or a global registry, every test shares that state. The fix is to pass the thing you need rather than reaching for it by name. If the singleton is truly global (a logging framework, say) and you cannot inject it, at minimum introduce a thin wrapper that you can inject.
 
+```javascript
+// Before: reaches for the global config directly — a hidden dependency
+function shippingCost(order) {
+  return order.weight * globalConfig.ratePerKg;
+}
+
+// After: the rate arrives as a parameter — the test controls it
+function shippingCost(order, ratePerKg) {
+  return order.weight * ratePerKg;
+}
+```
+
 **Direct network or filesystem access.** A function that opens a file or makes an HTTP call cannot be driven in isolation; it requires the file to exist and the network to be up. The fix is to introduce a boundary — an interface, an abstract client, a simple function parameter — and in tests pass something that returns canned data without touching the real resource. This is covered in more depth at rung 7 (test doubles), but the seam — the boundary — is what makes it possible at all.
 
 **Static method calls on a concrete class.** Static methods in many languages cannot be overridden or intercepted. If your unit calls `EmailService.send(...)` as a static method, there is no hook for a test to intercept it. The fix is either to make the service injectable as an instance, or to wrap the static call in a thin injectable collaborator.

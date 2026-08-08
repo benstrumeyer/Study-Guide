@@ -40,6 +40,17 @@ Offline evals use a fixed dataset of input/expected-output pairs (or input/rubri
 
 **Components of a good offline eval dataset:**
 
+A single dataset entry is just an input paired with an expected output (or a rubric) and a case type — enough for the scorer to grade it and for you to track pass rate by category:
+
+```json
+{
+  "id": "extract_007",
+  "type": "hard",
+  "input": "Jane Doe, VP Sales, jane@acme.com, Acme Corp",
+  "expected": {"name": "Jane Doe", "email": "jane@acme.com", "company": "Acme Corp"}
+}
+```
+
 - **Representative normal cases**: 40–60% of the set. Inputs that represent the typical workload.
 - **Known hard cases**: 20–30%. Cases where the system has historically struggled or where the task is genuinely difficult.
 - **Adversarial inputs**: 10–20%. Prompt injection attempts, malformed inputs, edge cases, out-of-distribution queries.

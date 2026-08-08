@@ -29,6 +29,23 @@ The catch: the kitchen is still the kitchen. Anyone with a network scanner can f
 
 The directive can be placed at the **top of a file** (making every export in that file a Server Action) or at the **top of an async function body** (making just that one function a Server Action, valid only inside a Server Component file).
 
+```mermaid
+sequenceDiagram
+    participant Browser
+    participant Next as Next.js Action Endpoint
+    participant Action as addTodo Server Action
+    participant DB
+
+    Browser->>Next: POST form data, action ID plus FormData
+    Next->>Action: invoke addTodo(prevState, formData)
+    Action->>Action: auth check, then input validation
+    Action->>DB: insert todo row scoped to session user
+    DB-->>Action: row created
+    Action->>Next: revalidatePath, then return new state
+    Next-->>Browser: stream updated state and refreshed UI
+```
+*The function call you write is a real HTTP POST under the hood — the compiler hides the wire, not the risk.*
+
 ```ts
 // actions/todos.ts  — file-level directive
 "use server";

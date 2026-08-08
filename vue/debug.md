@@ -74,5 +74,5 @@ Root-causing is a luxury with a time budget. A staff engineer knows when to *sta
 
 - [Tools](./tools.md) — the instrument panel these procedures drive
 - [The Vue guide (high-level lesson)](./high-level-lesson.md) — the concept-and-terminology grounding for everything above (this guide has no separate `concepts.md`; the high-level lesson is the canonical reference)
-- [L02 — watch vs watchEffect](./L02-watch-effect.md) · [L04 — reactivity depth & performance](./L04-shallow-ref-perf.md) · [L07 — Nuxt hydration](./L07-nuxt-hydration.md) · [L08 — reactivity internals](./L08-reactivity-internals.md) · [L10 — cross-framework islands](./L10-cross-framework-islands.md)
+- [L02 — watch vs watchEffect](./lessons/L02-watch-effect.md) · [L04 — reactivity depth & performance](./lessons/L04-shallow-ref-perf.md) · [L07 — Nuxt hydration](./lessons/L07-nuxt-hydration.md) · [L08 — reactivity internals](./lessons/L08-reactivity-internals.md) · [L10 — cross-framework islands](./lessons/L10-cross-framework-islands.md)
 - [React](../react/_index.md) · [Browser rendering pipeline](../browser-rendering-pipeline/_index.md) · [Event loop and schedulers](../event-loop-and-schedulers/_index.md)

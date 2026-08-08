@@ -38,6 +38,30 @@ The WAL collapses all of that. No matter how many different pages a transaction 
 
 The data pages themselves still have to be written eventually — you cannot serve reads forever from just the log — but they can be written lazily, in bulk, in background, at times the engine chooses. The engine buffers dirty pages in the buffer pool and flushes them during quiet periods, in large batches, in an order optimized for sequential I/O. This turns the worst-case write pattern (many small random writes at commit time) into a best-case write pattern (few large sequential writes in the background).
 
+```mermaid
+sequenceDiagram
+    participant Client
+    participant WAL as WAL (sequential log)
+    participant Disk as Durable storage (fsync)
+    participant Pool as Buffer pool (dirty pages)
+    participant CP as Checkpoint
+
+    Client->>WAL: append log record for change
+    WAL->>Disk: fsync
+    Disk-->>WAL: flush confirmed
+    WAL-->>Client: commit acknowledged
+
+    Note over Pool: data page modified in memory, marked dirty
+    Note over Pool: dirty page held until its log record is durable
+
+    CP->>Pool: periodically, flush dirty pages to data files
+    Pool->>Disk: write data pages (background, batched)
+    CP->>WAL: record checkpoint LSN
+    Note over WAL: log before that LSN can now be truncated
+```
+
+*The commit boundary sits right after the WAL fsync — everything below that line in the diagram happens later, lazily, in the background.*
+
 ### Inside the WAL: sequence numbers and log records
 
 Every record in the WAL is assigned a log sequence number (LSN) — a monotonically increasing identifier. LSNs are the clock of the database's internal history. Every dirty data page in the buffer pool carries the LSN of the most recent log record that modified it. When the engine flushes a dirty page to disk, it records which LSN that page is "current through." This bookkeeping is what makes crash recovery possible.

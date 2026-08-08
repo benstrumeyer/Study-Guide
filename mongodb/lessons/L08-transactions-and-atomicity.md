@@ -246,6 +246,16 @@ if (result.matchedCount === 0) {
 }
 ```
 
+```mermaid
+stateDiagram-v2
+    [*] --> pending: order inserted
+    pending --> confirmed: stock reservation succeeds
+    pending --> failed: insufficient stock
+    confirmed --> [*]
+    failed --> [*]
+```
+*The single-document redesign trades a two-phase transaction for an explicit, recoverable order status.*
+
 **Why is this usually better?**
 
 The redesign decomposes the two-phase atomicity need into a sequence of individually atomic single-document writes connected by the `orderId`. At worst, a crash leaves an order in "pending" state — a status a background reconciliation job can inspect and resolve. No locks held across two collections. No retry loop for write conflicts. No transaction overhead on every order.

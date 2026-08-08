@@ -36,6 +36,20 @@ If your SLO is 99.9%, then your allowed failure rate is 100% minus 99.9%, which 
 
 Both computations represent the same budget. Neither is more correct. Use whichever one makes the budget feel real and watchable for your team. Some teams use both: the event count for dashboards that engineers watch, and the minute equivalent for conversations with product managers or executives.
 
+On a dashboard, that budget is just a small tracked object that updates as events come in:
+
+```json
+{
+  "service": "checkout-api",
+  "sloTarget": 0.995,
+  "windowDays": 28,
+  "totalRequests": 5000000,
+  "allowedBadEvents": 25000,
+  "badEventsConsumed": 8500,
+  "budgetRemainingPct": 66.0
+}
+```
+
 ### The worked example
 
 Let us make this concrete with a single realistic service.

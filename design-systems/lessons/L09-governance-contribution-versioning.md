@@ -64,6 +64,22 @@ The proposal stage is where the inclusion bar is applied. The system team (or wh
 
 **Merge and release.** The component lands on a release branch, not directly to main. It ships in the next scheduled release, versioned appropriately.
 
+```mermaid
+flowchart TD
+    A[Proposal / RFC] --> B{Clears inclusion bar?}
+    B -- No --> A2[Redirect to product-local]
+    B -- Yes --> C[Design review]
+    C --> D{Design approved?}
+    D -- No --> C
+    D -- Yes --> E[Implementation]
+    E --> F[System review]
+    F --> G{Passes review?}
+    G -- No --> E
+    G -- Yes --> H[Merge and release]
+```
+
+*Rejection at any stage loops back to the prior stage rather than killing the proposal outright.*
+
 ### The inclusion bar: the system's immune system
 
 The inclusion bar is the most important governance artifact you will write, and the one that will be under the most pressure. Product teams want their problems solved now. The fastest path to their specific solution often involves getting their specific component into the system. The pressure to absorb every one-off is relentless, and it kills systems in slow motion.
@@ -100,6 +116,17 @@ A deprecation path has four stages:
 
 **Documentation archive.** Even after removal, keep a read-only doc page for the removed item explaining what it was, why it was removed, and where to go instead. Teams on older versions may still reference it, and the history is useful context for future decisions.
 
+```mermaid
+stateDiagram-v2
+    [*] --> Active
+    Active --> Deprecated: Announced in minor release
+    Deprecated --> Removed: Grace period ends, major release ships
+    Removed --> Archived: Doc page preserved
+    Archived --> [*]
+```
+
+*A component or token is in exactly one of these states at a time, and the transitions only move forward.*
+
 ### Semantic versioning: the contract with consumers
 
 Semantic versioning — major.minor.patch — is not just a numbering convention. It is a communication protocol between you and every team consuming your system. The protocol is: a patch change fixes something without behavioral change; a minor change adds something new without breaking existing usage; a major change requires consumers to update their code.
@@ -128,7 +155,21 @@ Every breaking change ships with a migration guide. The migration guide is not o
 
 A good migration guide describes: what the breaking change is and why it was made; what the consumer needs to do (specifically, not vaguely); what the before and after look like in code; whether a codemod is available; and what to do if the automated codemod handles only part of the migration.
 
-**Codemods** are the difference between a breaking change that teams dread and one they treat as routine. A codemod is an automated code transformation — a script that traverses a consumer's codebase and makes the mechanical parts of the migration for them. Renaming a prop? The codemod finds every usage and renames it. Renaming a token in CSS variables? The codemod finds every CSS file using the old name and updates it.
+**Codemods** are the difference between a breaking change that teams dread and one they treat as routine. A codemod is an automated code transformation — a script that traverses a consumer's codebase and makes the mechanical parts of the migration for them. Renaming a prop? The codemod finds every usage and renames it. Renaming a token in CSS variables? The codemod finds every CSS file using the old name and updates it. A jscodeshift-style codemod for a prop value rename looks like this:
+
+```javascript
+// codemods/rename-ghost-to-tertiary.js
+module.exports = function transformer(file, api) {
+  const j = api.jscodeshift;
+  return j(file.source)
+    .find(j.JSXAttribute, { name: { name: "variant" } })
+    .filter((path) => path.node.value.value === "ghost")
+    .forEach((path) => { path.node.value.value = "tertiary"; })
+    .toSource();
+};
+```
+
+It finds every `variant="ghost"` usage and rewrites it in place — the mechanical rename, done once, run across every consumer's codebase instead of by hand.
 
 Codemods do not handle everything. They handle the mechanical parts — the renames, the restructurings, the additions of required fields with inferrable defaults. They do not handle cases where human judgment is required: where a component's meaning changed in a way that might require the consumer to choose a different component entirely, or where a visual change requires design review.
 

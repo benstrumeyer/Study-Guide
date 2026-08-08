@@ -60,6 +60,16 @@ JENKINS_HOME/
 
 You don't need to memorize this. You do need to internalize the structure: **jobs have config, builds have logs, and it's all just files**. When something goes wrong, you can literally open the `log` file in a text editor. When you want to understand what a job was configured to do three months ago, you can read `config.xml` or diff it in git if you're storing config in source control (which is exactly what later rungs teach you to do with Jenkinsfile).
 
+```xml
+<build>
+  <number>2</number>
+  <result>FAILURE</result>
+  <duration>4231</duration>
+  <startTime>1733600000000</startTime>
+</build>
+```
+*A trimmed `build.xml` — the metadata Jenkins keeps alongside each build's console `log`.*
+
 ### Jobs and projects
 
 Jenkins uses "job" and "project" interchangeably in the UI (you'll see both). A job is a named, persistent configuration that tells Jenkins:
@@ -88,6 +98,21 @@ A build transitions through states:
    - **FAILURE** (red ball) — At least one step exited non-zero, or Jenkins itself encountered an error.
    - **UNSTABLE** (yellow ball) — Steps completed but post-build checks flagged something (e.g., test failures recorded by a plugin, but the build step itself didn't fail).
    - **ABORTED** (grey ball) — A human or a timeout stopped it.
+
+```mermaid
+stateDiagram-v2
+    [*] --> Queued
+    Queued --> Running: executor becomes free
+    Running --> SUCCESS: all steps exit 0
+    Running --> FAILURE: a step exits non-zero
+    Running --> UNSTABLE: post-build checks flag an issue
+    Running --> ABORTED: human or timeout stops it
+    SUCCESS --> [*]
+    FAILURE --> [*]
+    UNSTABLE --> [*]
+    ABORTED --> [*]
+```
+*A build occupies exactly one of these states at a time — the ball color on the dashboard is a snapshot of this lifecycle.*
 
 The ball icon color (or, in modern Jenkins, a weather metaphor) is the job's health indicator on the dashboard. A string of recent red builds is a thunderstorm. A string of greens is sunshine.
 

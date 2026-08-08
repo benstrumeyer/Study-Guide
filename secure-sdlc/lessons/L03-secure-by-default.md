@@ -33,6 +33,19 @@ It helps to see all three principles stacked on one request instead of discussed
 3. **Input validation** — is the note body within length limits, the right content type, free of a payload trying to smuggle a role change (`{"note": "...", "role": "admin"}` via mass assignment)? (Layer 3: reject well-authenticated, well-authorized requests carrying malformed or malicious data.)
 4. **Output encoding** — when this note is later rendered back to another user in the case thread, is it HTML-escaped so a note body containing `<script>` doesn't execute in someone else's browser? (Layer 4: contain what got stored, in case layers 1-3 ever miss something.)
 
+```mermaid
+flowchart TD
+    R["PATCH /cases/482/notes"] --> L1{"Authentication:<br/>valid session?"}
+    L1 -->|No| D1["Reject anonymous caller"]
+    L1 -->|Yes| L2{"Authorization:<br/>owns case 482?"}
+    L2 -->|No| D2["Reject entitled-but-wrong caller"]
+    L2 -->|Yes| L3{"Input validation:<br/>note body well-formed?"}
+    L3 -->|No| D3["Reject malformed or<br/>malicious payload"]
+    L3 -->|Yes| L4["Output encoding:<br/>HTML-escape on render"]
+    L4 --> S["Note stored and<br/>safely rendered"]
+```
+*Four independent layers on one request — a gap in one (layer 2's BOLA bug) doesn't remove the others.*
+
 Four independent layers, each catching a different failure class. If layer 2 has a bug (the BOLA case from Step 3 below), layers 1, 3, and 4 don't fix it — but layer 4 might mean a stored-XSS payload that slipped past validation still can't execute. That's what "defense in depth" cashes out to at code level: not four copies of the same check, four *different* checks, each covering a gap the others don't.
 
 ### How much of this is a framework choice vs. a per-PR habit

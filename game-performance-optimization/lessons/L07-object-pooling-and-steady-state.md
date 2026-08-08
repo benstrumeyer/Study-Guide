@@ -85,6 +85,16 @@ function pool_release(pool, instance):
 
 Nothing about this touches the heap allocator. The instance already exists. You are just shuffling a reference between two lists and toggling visibility.
 
+```mermaid
+stateDiagram-v2
+    [*] --> Available: warm_pool() at load
+    Available --> InUse: acquire()
+    InUse --> Available: release(), reset_state()
+    [*] --> InUse: pool exhausted, expand policy allocates new instance
+```
+
+*Every instance is in exactly one of two states — overflow allocates straight into use rather than growing "available."*
+
 ### Resetting State on Reuse — The Most Dangerous Step
 
 This is where pools bite people. When a bullet is released, it carries residual state from its previous life: velocity, rotation, a target reference, a timer value, a flag that says "I already dealt damage." If you forget to zero that state and then hand the same instance to the next shot, the new bullet may teleport, deal damage immediately, or behave randomly.

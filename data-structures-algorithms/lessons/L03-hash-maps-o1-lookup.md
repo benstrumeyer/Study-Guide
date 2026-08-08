@@ -42,6 +42,16 @@ No hash function is perfect. For any table of finite size, multiple keys will so
 
 The cost climbs when many keys collide into the same bucket, because at that point the lookup degrades to a linear scan through the collision chain. In the absolute worst case — every key hashing to the same bucket — a hash map with n entries costs O(n) per lookup, identical to a plain array scan. That worst case is rare in practice but not impossible, and it becomes more likely with adversarially chosen keys.
 
+```mermaid
+flowchart TD
+    K["key: \"alice\""] --> H["hash function"]
+    H --> M["hash(key) mod table_size"]
+    M --> B2["bucket 2 (collision chain)"]
+    B2 --> E1["alice -> 42"]
+    B2 --> E2["bob -> 17"]
+```
+*A key hashes to a bucket index; two keys landing in the same bucket form a chain instead of overwriting each other.*
+
 ### Resizing and the load factor
 
 A hash table has a load factor: roughly the ratio of stored entries to available buckets. As you insert entries and the load factor climbs, collisions become more frequent and performance degrades. Standard library implementations monitor this and automatically resize the table — typically doubling the bucket count and rehashing all existing entries — when the load factor crosses a threshold. The rehash itself costs O(n), but it happens infrequently enough that inserting n items into a growing table costs O(n) total. Spread over n inserts, that's O(1) amortized per insert.

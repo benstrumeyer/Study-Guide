@@ -128,6 +128,22 @@ self.onmessage = (e) => {
 
 After the ports are delivered, worker A and worker B exchange messages directly. The main thread is not involved and pays zero dispatch cost per message.
 
+```mermaid
+sequenceDiagram
+    participant Main as Main thread
+    participant A as Worker A
+    participant B as Worker B
+
+    Main->>Main: const channel = new MessageChannel()
+    Main->>A: postMessage(port1, [port1])
+    Main->>B: postMessage(port2, [port2])
+    Note over Main: Main thread is out of the loop from here on
+    A->>B: port.postMessage(data) — direct
+    B->>A: port.postMessage(reply) — direct
+```
+
+*Once both ports are transferred, A and B talk directly; the main thread never sees the traffic.*
+
 ---
 
 ## The workflow (copy this)

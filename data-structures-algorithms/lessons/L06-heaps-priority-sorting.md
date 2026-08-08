@@ -35,6 +35,15 @@ Conceptually, a heap is a binary tree with two constraints:
 
 The beautiful trick is that this complete binary tree can be stored in a plain array without any pointers. If a node sits at index `i`, its left child is at `2i + 1`, its right child is at `2i + 2`, and its parent is at `floor((i - 1) / 2)`. You navigate the tree by arithmetic on indices. This gives a heap much better cache locality than a linked tree and makes it extremely practical.
 
+```mermaid
+flowchart TD
+    A0["index 0: 5"] --> A1["index 1: 12"]
+    A0 --> A2["index 2: 8"]
+    A1 --> A3["index 3: 20"]
+    A1 --> A4["index 4: 15"]
+```
+*The same array `[5, 12, 8, 20, 15]` is the tree — child of index i lives at 2i+1 and 2i+2, no pointers required.*
+
 ### What operations cost
 
 **Peek (read the top):** O(1). The minimum (or maximum) is always at index 0. One memory access. That is the whole point.
@@ -60,6 +69,17 @@ When K is much smaller than n — say, find the top 10 results from a million do
 ### The three canonical use cases for heaps
 
 **Top-K selection.** You have a stream or large collection and want the K largest (or smallest) items. Classic approach with a min-heap of size K: iterate through all n items; for each item, if the heap has fewer than K elements, push it; if the heap is full and the item is larger than the current min (the root), pop the min and push the new item. After processing all n items, the heap contains exactly the K largest. Cost: O(n log K). You never hold more than K items in memory at once. This pattern appears constantly — top search results, top-scoring players, most frequent words.
+
+```python
+import heapq
+heap = []
+for score in scores:
+    if len(heap) < k:
+        heapq.heappush(heap, score)
+    elif score > heap[0]:
+        heapq.heapreplace(heap, score)  # pop the min, push the new score
+# heap now holds the k largest scores seen, in O(n log k)
+```
 
 **Priority scheduling.** You have tasks or events with priorities and need to always process the most urgent next. Heaps are the natural backing structure for a priority queue. The operating system scheduler, Dijkstra's shortest-path algorithm, event-driven simulation — all of these use a heap (or something heap-like) under the hood. New tasks arrive and are inserted O(log n); the next task to run is extracted O(log n); the heap always knows who is next in O(1).
 

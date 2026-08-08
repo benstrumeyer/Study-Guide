@@ -94,6 +94,28 @@ One of the best features of Type Object — one Nystrom highlights — is that t
 
 The `MonsterType` loader checks: if a field is absent, look it up from the parent type. Fire Goblin inherits `maxHp: 30` from Goblin, overrides `attackDamage` and `spritePath`. This is exactly the prototype-chain concept that JavaScript uses for objects, and it is genuinely powerful for content authoring. Nystrom notes this connection explicitly — Type Object with parent delegation is essentially a manually-implemented prototype system.
 
+```mermaid
+classDiagram
+    class MonsterType {
+        +string id
+        +int maxHp
+        +int attackDamage
+        +Texture sprite
+        +MonsterType parent
+        +getMaxHp() int
+    }
+    class Monster {
+        +MonsterType type
+        +int currentHp
+        +Vec2 position
+        +takeDamage(amount)
+    }
+    Monster --> MonsterType : holds a reference
+    MonsterType --> MonsterType : parent delegation
+```
+
+*Every live `Monster` points at one shared `MonsterType`; `fire_goblin` resolves its missing fields by walking up to its `goblin` parent.*
+
 ---
 
 ### Flyweight: One Copy of Heavy Shared Data

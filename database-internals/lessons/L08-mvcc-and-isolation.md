@@ -56,6 +56,36 @@ The isolation level is the policy that governs how fresh a snapshot a transactio
 
 This is write skew. The two transactions read an overlapping set (the count of on-call doctors) and each updated a disjoint part of it (their own row). Under snapshot isolation, both see the snapshot as of when they began — a world with two doctors — and neither transaction's write conflicts with the other's at the row level (they touched different rows). Snapshot isolation sees no conflict and lets both commit. The resulting state is one that neither transaction would have produced alone; it is an impossible joint outcome.
 
+```mermaid
+sequenceDiagram
+    participant Alice as Txn A (Alice)
+    participant DB as Database (snapshot isolation)
+    participant Bob as Txn B (Bob)
+
+    Alice->>DB: BEGIN
+    Bob->>DB: BEGIN
+    Note over DB: both snapshots see Alice=true, Bob=true
+
+    Alice->>DB: SELECT count of on_call = true
+    DB-->>Alice: 2
+    Bob->>DB: SELECT count of on_call = true
+    DB-->>Bob: 2
+
+    Note over Alice: 2 on call, safe to go off-call
+    Note over Bob: 2 on call, safe to go off-call
+
+    Alice->>DB: UPDATE alice.is_on_call = false
+    Bob->>DB: UPDATE bob.is_on_call = false
+    Alice->>DB: COMMIT
+    DB-->>Alice: success, no row-level conflict
+    Bob->>DB: COMMIT
+    DB-->>Bob: success, no row-level conflict
+
+    Note over DB: final state: zero doctors on call, invariant broken
+```
+
+*Neither commit conflicts at the row level, so snapshot isolation lets both through — the anomaly is only visible at the level of the invariant, which the engine never checked.*
+
 Only serializable prevents write skew, because serializable detects that the two transactions' reads and writes are logically interdependent even though they touched different rows.
 
 ### Serialization failures are expected, not exceptional

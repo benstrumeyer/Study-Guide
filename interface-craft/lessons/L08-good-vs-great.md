@@ -112,6 +112,20 @@ function Drawer({ onClose }: { onClose: () => void }) {
 
 The key details: `drag="y"` with `style={{ y }}` gives 1:1 tracking during the gesture — Motion is directly setting the transform from pointer position every frame, no smoothing, no spring, because the finger *is* the position while it's down. `dragElastic={0.15}` gives a little resistance past the constraint edge (a "contained gesture" in devouringdetails.com's language — you can push past the boundary, but it pulls back, so you always feel the edge). `onDragEnd` receives `info.velocity`, the actual release speed, which is exactly the number a naive implementation throws away by just checking `info.offset` (distance) alone — checking velocity is what lets a fast short flick dismiss just as reliably as a slow long drag, matching how real dismiss gestures behave. When `shouldDismiss` is true and the component unmounts, `exit={{ y: '100%' }}` runs through `AnimatePresence` (from L5 — see [L05 — Motion, the Production Tool](./L05-motion-production-tool.md), rung 5); Motion's exit transitions are spring-capable too, so the exit itself remains interruptible if — edge case worth testing — the user manages to re-trigger the drawer open again before the close finishes.
 
+```mermaid
+sequenceDiagram
+    participant Finger as User's finger
+    participant Element as Dragged element
+    participant Spring as Settle spring
+    Finger->>Element: drag, 1:1 tracking, no easing
+    Finger->>Element: release, with velocity v
+    Element->>Spring: hand off velocity v as initial condition
+    Spring->>Element: animate toward target, starting from v
+    Element->>Element: settle to rest
+```
+
+*the spring never starts from zero — it inherits exactly the speed the finger was moving at the moment of release.*
+
 One CSS-only technique worth knowing alongside this: even without a JS gesture library, you can express "give a little, then resist" with `overscroll-behavior` and a clamped `transform: translateY()` driven by a pointer listener, but production-grade contained-drag with elastic resistance and velocity capture is genuinely easier with Motion's `drag` API than hand-rolled pointer math — this is a case where reaching for the library is the correct trade, not laziness.
 
 ### Stress-hardening — the mechanism

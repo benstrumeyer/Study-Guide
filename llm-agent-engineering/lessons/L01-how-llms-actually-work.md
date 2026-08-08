@@ -109,6 +109,20 @@ Responses include a finish_reason: `stop` (model finished naturally), `length` (
 **Step 5: Track token usage in every response.**
 API responses include `usage.prompt_tokens`, `usage.completion_tokens`, and `usage.total_tokens`. Log these. They are your cost accounting and your early warning system for context pressure.
 
+Field names differ by provider — the Claude API reports `input_tokens` and `output_tokens`, not `prompt_tokens`/`completion_tokens`:
+
+```python
+response = client.messages.create(
+    model="claude-opus-5", max_tokens=1024,
+    messages=[{"role": "user", "content": prompt_text}],
+)
+print(response.usage.input_tokens, response.usage.output_tokens)
+
+# Count tokens before sending, to check headroom against the context window
+count = client.messages.count_tokens(model="claude-opus-5", messages=[{"role": "user", "content": prompt_text}])
+print(count.input_tokens)
+```
+
 ---
 
 ## Produce the Artifact

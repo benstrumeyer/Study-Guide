@@ -132,6 +132,22 @@ Regardless of what you put in your `.env` files, Vite always populates these pro
 | `SSR` | `true` when running server-side rendering |
 | `BASE_URL` | The value of the `base` config option |
 
+Put together, a typical `import.meta.env` object looks like this at runtime in a staging build:
+
+```ts
+{
+  VITE_APP_NAME: "MyApp",
+  VITE_API_URL: "https://staging-api.example.com",
+  MODE: "staging",
+  DEV: false,
+  PROD: true,
+  SSR: false,
+  BASE_URL: "/",
+}
+```
+
+Note `DATABASE_URL` and `INTERNAL_SECRET` from the `.env` files never appear here — only `VITE_`-prefixed keys and the built-ins make it into this object.
+
 These are **statically replaced** at build time — the bundler finds every reference to `import.meta.env.PROD` in your source and replaces it with the literal `true` or `false`. This means dead-code elimination works: an `if (import.meta.env.DEV) { ... }` block will be completely stripped from production builds.
 
 Consequence of static replacement: **dynamic access does not work**. You cannot do `import.meta.env[someVariable]`. The substitution is a text transform, not a runtime lookup, so the full dotted path must be written out literally. If you ever need to reference `import.meta.env` as a string in source (for example, in a comment or a log message), you can break it with a Unicode zero-width space: `'import.meta​.env.MODE'`.

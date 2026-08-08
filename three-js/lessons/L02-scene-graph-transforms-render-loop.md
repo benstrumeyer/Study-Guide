@@ -87,6 +87,17 @@ One practical safety measure: clamp `delta` to something like 0.1 s. If the tab 
 
 2. **Design your hierarchy on paper first.** Decide what is a parent of what. For a solar system: scene → sunPivot → sun mesh; sunPivot → planetPivot (at sun's radius) → planet mesh; planetPivot → moonPivot (at planet's radius) → moon mesh.
 
+```mermaid
+flowchart TD
+    Scene --> SunPivot["sunPivot"]
+    SunPivot --> SunMesh["sun mesh"]
+    SunPivot --> PlanetPivot["planetPivot<br/>at sun's radius"]
+    PlanetPivot --> PlanetMesh["planet mesh"]
+    PlanetPivot --> MoonPivot["moonPivot<br/>at planet's radius"]
+    MoonPivot --> MoonMesh["moon mesh"]
+```
+*The parent-child plan sketched before writing any code — rotating a pivot sweeps every descendant with it.*
+
 3. **Create pivot Groups.** A pivot is a `Group` placed at the center of rotation. You attach the orbiting object at an offset from the pivot center, then rotate the pivot itself. The pivot's position stays fixed in its parent's space; rotating the pivot sweeps the child in a circle.
 
 4. **Build meshes, attach them to pivots, attach pivots to their parents.**

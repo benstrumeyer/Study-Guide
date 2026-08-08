@@ -93,6 +93,26 @@ This is a **check-and-set (CAS)** pattern, and the semantics are optimistic: you
 
 `DISCARD` cancels a transaction in progress and clears any `WATCH`ed keys. Always call DISCARD on your error paths if you opened a MULTI block.
 
+```mermaid
+sequenceDiagram
+    participant A as Client A
+    participant B as Client B
+    participant R as Redis
+
+    A->>R: WATCH stock:item:42
+    A->>R: GET stock:item:42
+    R-->>A: 10
+    B->>R: SET stock:item:42 5
+    R-->>B: OK
+    A->>R: MULTI
+    A->>R: DECR stock:item:42
+    A->>R: LPUSH orders:queue order-1234
+    A->>R: EXEC
+    R-->>A: nil, transaction aborted
+    Note over A: stock:item:42 changed since WATCH, retry from the top
+```
+*Client B's write between A's GET and EXEC voids A's transaction — EXEC returns nil instead of running the queued commands.*
+
 ### Lua scripting: true atomic multi-key logic
 
 `EVAL` runs a Lua script inside Redis. While the script is executing, the event loop does not process any other commands. The script sees a consistent snapshot of the data and its writes are immediately visible to the next command after EVAL returns.

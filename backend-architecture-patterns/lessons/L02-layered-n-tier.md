@@ -71,6 +71,14 @@ The rule is exact: **dependencies flow only downward**. The presentation layer d
 
 Why does the direction matter? Because of the change propagation graph. When you modify a lower layer, the change can ripple upward to every layer that depends on it. When you modify a higher layer, the change cannot ripple downward — lower layers do not know the higher layers exist. If you let dependencies go in both directions, a change anywhere can ripple anywhere, which is the Big Ball of Mud again.
 
+```mermaid
+flowchart TD
+    A["Presentation layer<br/>(HTTP parsing, response formatting)"] --> B["Business layer<br/>(domain rules, use cases)"]
+    B --> C["Data-access layer<br/>(repositories, SQL, ORM)"]
+```
+
+*The one legal direction of dependency — nothing below ever imports from above.*
+
 ### Layers vs. Tiers: A Crucial Distinction
 
 Here is a source of confusion that trips up even experienced developers: the word "tier" technically means something different from "layer."
@@ -130,6 +138,14 @@ The most common example: database objects surfacing in the presentation layer. I
 The fix is to translate between representations at each layer boundary. The data-access layer returns a domain object. The business layer works with domain objects. The presentation layer transforms domain objects into API response shapes (sometimes called DTOs — Data Transfer Objects). Each layer speaks its own language internally and translates at the boundary.
 
 Leaky layers are the most common failure mode of layered architecture in practice. The layered model does not prevent leaking — it only establishes the rule that should prevent it. Enforcement is a human discipline, supported over time by code review culture, linting, and sometimes module boundary tooling.
+
+```typescript
+// What leaks out if the handler returns the ORM row directly:
+{ id: 42, first_name: "Ada", last_name: "Lovelace", password_hash: "$2b$12$Kx...", created_at: "2024-01-03" }
+
+// The DTO the presentation layer should return instead:
+{ id: 42, name: "Ada Lovelace" }
+```
 
 ### What About Four, Five, or N Layers?
 

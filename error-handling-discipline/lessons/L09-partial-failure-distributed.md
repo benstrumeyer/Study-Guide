@@ -34,6 +34,18 @@ Neither is "correct" — orchestration is usually right for workflows with a cle
 
 **Idempotency: what makes retry safe.** An operation is idempotent if calling it N times has the same effect as calling it once. `SET status = 'shipped'` is idempotent. `balance += 10` is not — do it twice and you've credited someone twice. The standard mechanism is an **idempotency key**: the caller generates a unique key per logical operation (not per HTTP request — per *intent*, e.g., "this exact checkout attempt"), and the server stores a record of "I've seen this key, here's what I did, here's the result" so that a retry with the same key returns the cached result instead of redoing the work. Stripe, for example, requires an `Idempotency-Key` header on payment creation for exactly this reason — you're allowed to retry a network failure without fear of double-charging, as long as you reuse the key.
 
+```typescript
+// Server-side idempotency check in front of a non-idempotent write.
+async function chargeCard(orderId: string, amount: number) {
+  const existing = await idempotencyStore.get(orderId);
+  if (existing) return existing.result; // replay cached result, don't recharge
+
+  const result = await paymentGateway.charge(amount, { idempotencyKey: orderId });
+  await idempotencyStore.set(orderId, result);
+  return result;
+}
+```
+
 ## The workflow
 
 Use this sequence whenever you're designing (or retrofitting) a multi-step process that crosses service or network boundaries.
@@ -65,6 +77,21 @@ OrderPlaced (order-service, DB write, idempotent by order_id)
             -> CreateShipment (fulfillment-service, external call to carrier)
                 -> OrderComplete
 ```
+
+```mermaid
+sequenceDiagram
+    participant O as Order Service
+    participant P as Payment Service
+    participant I as Inventory Service
+    O->>P: ChargePayment(order_id)
+    P-->>O: charge succeeded
+    O->>I: ReserveInventory(order_id)
+    I-->>O: out of stock
+    O->>P: RefundPayment(order_id)
+    P-->>O: refund issued
+    Note over O: order marked cancelled_oos
+```
+*Compensating action for failure state F4 — payment already succeeded, so undoing it means a refund, not a rollback.*
 
 **Step 2 — the failure-mode map.** Every row is a state the world can actually be in, not a step in the happy path.
 

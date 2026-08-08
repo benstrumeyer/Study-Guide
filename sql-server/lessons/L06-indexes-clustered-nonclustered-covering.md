@@ -50,6 +50,21 @@ A **nonclustered index** is a separate B-tree structure that contains only the c
 
 When SQL Server follows a nonclustered index to find a row, it walks the nonclustered B-tree to the leaf, reads the row locator, then goes *back* to the clustered index B-tree (or heap) and walks that tree again to fetch the remaining columns. That second walk is the **key lookup** (or RID lookup). Each lookup is a separate, essentially random I/O.
 
+```mermaid
+sequenceDiagram
+    participant Q as Query
+    participant NC as Nonclustered Index
+    participant CL as Clustered Index
+
+    Q->>NC: seek Status = 'Shipped'
+    NC-->>Q: leaf row plus row locator
+    Q->>CL: key lookup using row locator
+    CL-->>Q: remaining columns
+    Note over Q,CL: Repeats once per matching row
+```
+
+*Each key lookup is a second, separate trip back to the clustered index — one random I/O per row.*
+
 ### Key Columns vs. INCLUDE Columns
 
 When you create a nonclustered index, you specify **key columns** (the `ON table(col1, col2, ...)` part) and optionally **INCLUDE columns** (the `INCLUDE (col3, col4)` part).

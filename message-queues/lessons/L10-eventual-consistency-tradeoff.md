@@ -75,6 +75,16 @@ If the call stack is gone, you have to build its replacement deliberately. This 
 
 **Correlation IDs.** When a request enters your system — an HTTP call, a user action, a scheduled job — stamp it with a globally unique correlation ID. That ID must be propagated onto every message, every log line, and every downstream event that the request causes. Every consumer that processes a message must extract the correlation ID and include it in its own log lines and in any new events it publishes. This is mechanical, but it must be enforced by convention or tooling (middleware, a base consumer class, a shared library) — if it's left to each developer's discretion, some will skip it and your provenance will have gaps.
 
+```javascript
+const correlationId = req.headers['x-correlation-id'] || crypto.randomUUID();
+await producer.send({
+  topic: 'order-events',
+  messages: [{ value: JSON.stringify(event), headers: { 'x-correlation-id': correlationId } }],
+});
+logger.info('order placed', { correlationId, orderId: order.id });
+```
+*Every message, every log line, every downstream event carries the same ID — that's the whole mechanism.*
+
 **Distributed tracing.** A distributed tracing system (such as OpenTelemetry, which is the de facto open standard for instrumentation) builds a timeline called a trace from individual spans. A span is one unit of work: one HTTP handler invocation, one consumer processing one message, one database call. Spans link to each other via parent-span references, forming a directed acyclic graph of causality. When every producer stamps a trace context onto the message header and every consumer extracts it and creates a child span, the tracing system can reconstruct "what happened to order 12345" as a single visual timeline, showing which services touched it, in what order, with what latency at each hop.
 
 Design tracing propagation as a first-class requirement. Define which headers carry trace context. Build the extraction and injection into your base producer and consumer classes so teams don't have to think about it. Choose a trace context propagation standard — W3C TraceContext is the current industry standard for this — and enforce it across service boundaries.

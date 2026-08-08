@@ -30,6 +30,18 @@ Design review is not a vague "does this feel right" intuition, though experience
 
 When layers leak, the immediate damage is small. The compounding damage is large: the next person who needs similar logic follows the pattern they see, and in six months you have business logic scattered across a dozen controllers, none of it testable in isolation.
 
+```javascript
+// Layer leak: controller reaches straight into the ORM
+app.get('/invoices/:id', (req, res) => {
+  res.json(db.invoices.findById(req.params.id));
+});
+
+// Layer respected: controller depends on an interface, not the schema
+app.get('/invoices/:id', (req, res) => {
+  res.json(invoiceRepository.getById(req.params.id));
+});
+```
+
 **Naming.** Names are one of the most consequential design decisions in a codebase, and they are also one of the cheapest to change early and most expensive to change late. A name is a contract between the author and every reader who comes after. When a function named `getUser` also writes an audit log, or a class named `UserService` handles payment processing, the name is lying — and every future developer who encounters it will spend mental energy reconciling the name with the behavior. Naming review is not about style preferences; it is about whether the name creates or destroys understanding.
 
 **Coupling.** Two things are coupled when a change to one requires a change to the other. Some coupling is unavoidable and correct — a payment form should know what a payment looks like. But unnecessary coupling is a slow tax: it makes changes harder to reason about, harder to test in isolation, and harder to deploy independently. In a review, coupling shows up as: a class that imports fifteen other classes to do its job; a function that takes a large object and only uses one field; a module that reaches sideways into another module's internals rather than going through a public interface. The design question is whether this coupling is inherent to the problem or incidental to the implementation.
@@ -190,6 +202,20 @@ COMMENT TEMPLATE — PREFERENCE (let it stand):
 <author's choice> is coherent and I can see the reasoning.
 Leaving it."
 ```
+
+```mermaid
+flowchart TD
+    A["Design concern identified"] --> Q1{"Incorrect or dangerous, not just suboptimal?"}
+    Q1 -->|"No"| NB["Non-blocking"]
+    Q1 -->|"Yes"| Q2{"Will the next person copy this pattern?"}
+    Q2 -->|"No"| NB
+    Q2 -->|"Yes"| Q3{"One-way door: schema, public API, wire format, stored data?"}
+    Q3 -->|"No"| Recheck["Re-examine, may still be non-blocking"]
+    Q3 -->|"Yes"| Q4{"Fixable within current PR scope?"}
+    Q4 -->|"Yes"| B["Blocking, explain concretely"]
+    Q4 -->|"No"| NB2["Non-blocking, file a ticket"]
+```
+*Stop at the first "No" — that's the blocking/non-blocking rubric as a decision path.*
 
 ---
 

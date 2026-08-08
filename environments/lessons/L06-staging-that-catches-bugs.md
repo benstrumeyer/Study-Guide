@@ -99,6 +99,28 @@ The single highest-leverage practice: **periodically rebuild staging from produc
 
 Frequency depends on your team's release cadence. At minimum, rebuild before every release candidate. Ideally, automate a nightly rebuild.
 
+```mermaid
+sequenceDiagram
+    participant Cron as Nightly Job
+    participant Prod as Production DB
+    participant Mask as Masking Pipeline
+    participant Stg as Staging DB
+    participant CD as Deploy Pipeline
+    participant Tests as Acceptance Suite
+
+    Cron->>Prod: pull latest snapshot
+    Prod-->>Cron: raw dump
+    Cron->>Mask: mask PII columns
+    Mask-->>Stg: restore masked dump
+    Cron->>CD: deploy current main-branch artifact
+    CD->>Stg: run migrations, start app
+    CD->>Tests: trigger acceptance suite
+    Tests-->>CD: pass or fail
+    Note over CD: failure blocks the next release candidate
+```
+
+*The rebuild loop touches five systems in sequence — any one of them silently stale breaks the whole gate.*
+
 ### What to verify in staging that you cannot verify lower
 
 - **Migrations run against a real-shaped schema** — not a freshly created empty DB.
@@ -180,7 +202,12 @@ Engineers SSH in, run a one-off script, push a hotfix directly. Now staging has 
 A staging DB that was last refreshed six months ago doesn't reflect current prod schema shape, current data distribution, or current edge-case records. Automate the refresh. Mask PII per the data lesson (handle: `data`).
 
 **Config that diverges silently.**
-Someone adds an env var to prod and forgets to add it to staging. Now staging misses a code path entirely. Enforce config parity tooling — the config lesson (handle: `config-and-secrets`) covers the mechanics. At minimum, run a diff of env var keys (not values) between staging and prod before every release.
+Someone adds an env var to prod and forgets to add it to staging. Now staging misses a code path entirely. Enforce config parity tooling — the config lesson (handle: `config-and-secrets`) covers the mechanics. At minimum, run a diff of env var keys (not values) between staging and prod before every release:
+
+```bash
+diff <(aws ssm get-parameters-by-path --path /staging/myapp/ --query 'Parameters[].Name' | sort) \
+     <(aws ssm get-parameters-by-path --path /prod/myapp/    --query 'Parameters[].Name' | sort)
+```
 
 **Staging owned by no one.**
 "The team" owns staging means nobody does. Assign an explicit rotation or make it part of the on-call role. Someone has to care when the nightly rebuild fails.

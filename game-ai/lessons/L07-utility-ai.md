@@ -101,6 +101,21 @@ Dave Mark's IAUS — described in his GDC 2012 talk "Improving AI Decision Model
 - An **action set** is selected (not just a single action), allowing layered behaviors: a locomotion set, a combat set, a social set, all scored independently.
 - The system is data-driven — designers can add/remove/tune actions and curves without code changes.
 
+A data-driven action definition — the kind a designer edits without touching code — looks something like this:
+
+```json
+{
+  "action": "Eat",
+  "considerations": [
+    { "name": "HungerLevel", "input": "hunger", "curve": "power", "exponent": 2.5 },
+    { "name": "NotExhausted", "input": "1 - fatigue", "curve": "linear" }
+  ],
+  "viability": { "input": "food_nearby", "curve": "step", "threshold": 0.5 },
+  "aggregation": "multiply",
+  "weight": 1.0
+}
+```
+
 The IAUS has influenced utility libraries in Unity (e.g., the Apex Utility AI package, now discontinued but widely cloned) and Unreal (custom utility systems in several studios). The underlying pattern — normalize → curve → multiply → compensate → select — is portable to any language or engine.
 
 ### Blending Utility Scorers into Behavior Trees

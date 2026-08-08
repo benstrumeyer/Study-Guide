@@ -46,6 +46,24 @@ The DNS namespace is a tree. At the very top sit the **root servers** — a smal
 
 The resolver now has its answer. It caches it for the duration of the TTL, returns it to the OS, which caches it, which returns it to the browser, which caches it. The packet can finally move.
 
+```mermaid
+sequenceDiagram
+    participant Stub as Stub Resolver
+    participant Rec as Recursive Resolver
+    participant Root as Root Server
+    participant TLD as .com TLD Server
+    participant Auth as Authoritative Server
+    Stub->>Rec: Resolve api.example.com
+    Rec->>Root: Who handles .com?
+    Root-->>Rec: Referral to .com TLD servers
+    Rec->>TLD: Who handles example.com?
+    TLD-->>Rec: Referral to example.com authoritative servers
+    Rec->>Auth: What is api.example.com?
+    Auth-->>Rec: A record, TTL 300
+    Rec-->>Stub: 203.0.113.42, TTL 300
+```
+*Each referral hands the query one level deeper into the tree; only the recursive resolver ever talks to root and TLD servers.*
+
 ### Recursive vs iterative resolution
 
 There are two models for how a resolver can do its job, and confusing them leads to muddy mental models.

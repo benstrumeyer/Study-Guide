@@ -57,6 +57,19 @@ Not every disconnect triggers the automatic reconnect loop. The `disconnect` eve
 
 This matters enormously for auth. If the server disconnects a client because its JWT expired (Rung 6's pattern), the reason is `io server disconnect`, `socket.active` is `false`, and the client must refresh the token and call `socket.connect()` explicitly — not blindly retry with the old credential.
 
+```mermaid
+stateDiagram-v2
+    [*] --> Connected
+    Connected --> NonFatalDisconnect: transport close, transport error, or ping timeout
+    Connected --> FatalDisconnect: io server disconnect or io client disconnect
+    NonFatalDisconnect --> Reconnecting: socket.active true, Manager backs off with jitter
+    Reconnecting --> Connected: attempt succeeds
+    Reconnecting --> Reconnecting: attempt fails, delay grows
+    Connected --> Recovered: socket.recovered true, buffered events replayed
+    FatalDisconnect --> [*]: socket.active false, no auto-retry
+```
+*`socket.active` is the fork: `true` means sit tight and let the Manager retry, `false` means the disconnect was deliberate and only a manual `socket.connect()` restarts the cycle.*
+
 ### The thundering herd in detail
 
 A server restart is the worst case. In production you might have 50,000 connected clients. The server goes down at T=0. All 50,000 clients enter the reconnect loop simultaneously. Without jitter, the first wave hits at T=1000 ms: 50,000 TCP SYN packets, 50,000 Engine.IO handshakes, 50,000 Socket.IO upgrade sequences — all at once. The server, which just started up and is still warming caches, gets slammed. It may drop some connections. Those clients retry at T=2000 ms. The server gets slammed again. This continues for minutes, keeping the server perpetually overloaded.

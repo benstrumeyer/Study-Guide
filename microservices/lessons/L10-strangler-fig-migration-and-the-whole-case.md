@@ -54,7 +54,31 @@ The practical sequence for a single capability extraction:
 
 5. Cut over to 100%. Leave the monolith's code path alive but dormant for a rollback window. Then remove it.
 
-Each of these steps is reversible until step 5. That reversibility is not an accident — it is the entire point. At every point in this sequence, the system is deployable and the monolith is still serving.
+Each of these steps is reversible until step 5. That reversibility is not an accident — it is the entire point.
+
+```mermaid
+stateDiagram-v2
+    [*] --> Passthrough
+    Passthrough --> Expanding: schema expand phase begins
+    Expanding --> ShadowRead: new service verified against new store
+    ShadowRead --> PartialCutover: divergence threshold met
+    PartialCutover --> FullCutover: percentage reaches 100
+    FullCutover --> RollbackWindow: monolith path kept warm
+    RollbackWindow --> Done: window closes, old path removed
+    RollbackWindow --> Passthrough: rollback triggered
+```
+*Every state except the final one has a path back to the monolith — that reversibility is the whole point of the sequence.*
+
+The feature flag that drives the partial-cutover stage carries the rollback trigger as data, not as a judgment call made live:
+
+```json
+{
+  "flag": "route-notifications-to-new-service",
+  "rolloutPercentage": 25,
+  "cohorts": ["internal-users"],
+  "rollbackTrigger": { "errorRateAbove": 0.02, "p99LatencyAboveMs": 800 }
+}
+``` At every point in this sequence, the system is deployable and the monolith is still serving.
 
 ### Expand-contract migrations in depth
 

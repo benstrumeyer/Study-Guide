@@ -120,7 +120,19 @@ In a traditional server-side distributed system, trace context propagates via HT
 
 In a browser-composed MFE app, the "composition seam" is not an HTTP boundary — it is a JavaScript boundary. The shell mounts a remote by calling its JavaScript API. There is no HTTP header to carry the trace context.
 
-You have to propagate trace context explicitly. The most common approach: the shell holds a current trace context object, and when it mounts a remote it passes the current trace context (or at minimum the trace ID and span ID) as a prop. The remote's telemetry SDK accepts this context, adopts it as the parent, and creates child spans beneath it. Every operation the remote performs — an API call, a render that takes too long, an error — is recorded as a child span of the shell's trace, so the full assembled picture is visible in one trace tree.
+You have to propagate trace context explicitly. The most common approach: the shell holds a current trace context object, and when it mounts a remote it passes the current trace context (or at minimum the trace ID and span ID) as a prop. The remote's telemetry SDK accepts this context, adopts it as the parent, and creates child spans beneath it.
+
+```
+traceparent: 00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01
+```
+
+```js
+// shell passes the current trace context to the remote at mount time
+mount(container, {
+  ...props,
+  traceContext: { traceId: '4bf92f3577b34da6a3ce929d0e0e4736', spanId: '00f067aa0ba902b7' },
+})
+``` Every operation the remote performs — an API call, a render that takes too long, an error — is recorded as a child span of the shell's trace, so the full assembled picture is visible in one trace tree.
 
 If remotes make their own outbound API calls (which they commonly do — a checkout remote calls the checkout service, a recommendations remote calls the recommendations service), those calls should also carry the trace context forward. This means the trace spans the browser, the CDN that serves the remote bundles, and every backend service the remote touches, in one coherent picture.
 

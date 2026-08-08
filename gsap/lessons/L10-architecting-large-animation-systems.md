@@ -36,6 +36,16 @@ When you call `gsap.context(fn, scope)`, GSAP does two things:
 
 The optional `scope` argument is an element or ref. When a scope is provided, you can use selector strings inside the context function and GSAP will scope them to that element, preventing the classic bug where `.hero` matches the wrong element on a page with multiple components.
 
+```mermaid
+stateDiagram-v2
+  [*] --> Unmounted
+  Unmounted --> Mounted: mount creates gsap.context
+  Mounted --> Unmounted: unmount calls ctx.revert()
+  Unmounted --> Mounted: remount creates a fresh context
+  Mounted --> Mounted: ctx.add() tracks more animations
+```
+*A component is in exactly one state at a time; `ctx.revert()` is what makes remounting safe instead of leaking tweens and ScrollTriggers.*
+
 ```js
 const ctx = gsap.context((self) => {
   // self.selector is scoped to the provided element

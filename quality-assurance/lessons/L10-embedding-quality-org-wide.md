@@ -36,6 +36,16 @@ But shift-left has a limit. You cannot find everything before release, and tryin
 
 This is where shift-right enters — not as a concession but as a deliberate strategy. Shift-right means investing in your ability to detect and respond quickly once code is in production: observability (structured logs, distributed traces, metrics dashboards), error tracking that surfaces novel exceptions and groups them by frequency and user impact, feature flags that let you gate a risky change to a subset of users before full rollout, canary and progressive releases that expose a new version to two percent of traffic before committing to one hundred percent, and monitoring alerts with meaningful thresholds that page someone when something genuinely wrong is happening.
 
+```json
+{
+  "flag": "new-refund-flow",
+  "enabled": true,
+  "rolloutPercentage": 5,
+  "targeting": { "userSegment": "internal-staff" }
+}
+```
+*A progressive rollout starts at a small percentage and widens only once production signals look clean.*
+
 The master-level judgment is about where to draw the mesh. For payment flows, authentication, data integrity, and anything with irreversible consequences — fine-mesh the net early and deeply, because a defect there is catastrophic. For a low-traffic internal admin dashboard used by five power users — coarse-mesh pre-release and invest in quick response, because the cost-benefit is reversed.
 
 The org-wide quality strategy is not "maximize shift-left" or "trust production." It is a deliberate, documented allocation of quality effort across the full lifecycle, calibrated to risk.

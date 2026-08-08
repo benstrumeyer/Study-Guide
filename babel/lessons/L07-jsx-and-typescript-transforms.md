@@ -105,6 +105,15 @@ When both presets are active, Babel first strips TypeScript syntax (making the f
 
 `@babel/preset-typescript` runs first (it is last in the array), then `@babel/preset-react`, then `@babel/preset-env`. The TypeScript erasure happens before the JSX transform sees the file. This ordering is correct and intentional. If you reverse them, the JSX transform will encounter TypeScript generics it cannot parse as JSX attributes.
 
+```mermaid
+flowchart TD
+    A[".tsx source file"] --> B["@babel/preset-typescript<br/>strips types, interfaces,<br/>import type declarations"]
+    B --> C["@babel/preset-react<br/>rewrites JSXElement nodes<br/>into jsx() runtime calls"]
+    C --> D["@babel/preset-env<br/>downlevels remaining syntax<br/>for declared targets"]
+    D --> E["Plain JavaScript output"]
+```
+*Actual execution order for a `.tsx` file, despite `preset-env` being listed first in the config array — presets run last-to-first.*
+
 ---
 
 ## The workflow (copy this)

@@ -33,6 +33,21 @@ When you invoke `docker build [OPTIONS] PATH`, the Docker CLI reads the `PATH` a
 
 That sequence matters: **the daemon cannot retroactively remove files from the context once they have been received.** Even if your Dockerfile never references a file, if it was in the context, it was transferred and stored. And if any `COPY` or `ADD` instruction is broad enough to pick it up, it will end up in a layer.
 
+```mermaid
+sequenceDiagram
+    participant Dev
+    participant CLI as Docker CLI
+    participant Daemon as Docker Daemon
+    Dev->>CLI: docker build .
+    CLI->>CLI: read .dockerignore, walk directory tree
+    CLI->>CLI: exclude ignored paths, tar the rest
+    CLI->>Daemon: send build context archive
+    Daemon->>Daemon: extract archive to temp directory
+    Daemon->>Daemon: parse Dockerfile and run instructions
+```
+
+*Exclusion happens client-side, before the transfer — ignored files never reach the daemon at all.*
+
 The CLI prints a line like:
 
 ```

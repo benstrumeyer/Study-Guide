@@ -78,6 +78,17 @@ s3pPLMBiTxaQ9kYGzzhZRbK+xOo=
 
 That is exactly what the RFC lists. You can reproduce this in any shell with `openssl`, as shown in the workflow below.
 
+```mermaid
+sequenceDiagram
+    participant Client
+    participant Server
+    Client->>Server: GET /ws HTTP/1.1<br/>Upgrade: websocket<br/>Sec-WebSocket-Key: dGhl...
+    Server->>Server: SHA-1(key + magic GUID), base64 encode
+    Server-->>Client: 101 Switching Protocols<br/>Sec-WebSocket-Accept: s3pP...
+    Note over Client,Server: HTTP ends here — WebSocket framing begins
+```
+*One request, one response — the entire handshake is a single HTTP round trip.*
+
 The magic GUID was chosen to be globally unique (it is a UUID in its canonical textual form) so that a server cannot accidentally satisfy this check without understanding the WebSocket specification. A plain HTTP echo server would have to explicitly know this GUID to return the right value — at which point it has essentially implemented WebSocket.
 
 ### Optional negotiation headers

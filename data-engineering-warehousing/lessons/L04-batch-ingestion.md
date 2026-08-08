@@ -147,6 +147,24 @@ Sources change schemas. Columns are added, renamed, or change type. Strategies:
 
 **Schemaless JSON backup**: In addition to structured columns, store the entire row as a JSON blob in a `_raw_json` column. If a column is missed, you can always re-derive it from the JSON.
 
+```json
+{
+  "id": 42019,
+  "respondent_id": 98765,
+  "survey_id": 4321,
+  "status": "complete",
+  "updated_at": "2024-01-15T09:12:03Z",
+  "_raw_json": {
+    "id": 42019,
+    "respondent_id": 98765,
+    "survey_id": 4321,
+    "status": "complete",
+    "new_source_column": "value the staging model doesn't know about yet",
+    "updated_at": "2024-01-15T09:12:03Z"
+  }
+}
+```
+
 ### Connection pool management and source protection
 
 Batch extraction jobs must not harm the production database:

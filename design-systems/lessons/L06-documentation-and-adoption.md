@@ -76,7 +76,22 @@ The principle extends to any piece of documentation that can be generated. Prop 
 
 It is worth naming the category of tools that sit between you and your consumers, without inventing capabilities or claiming specific version features.
 
-**Storybook** is the most widely adopted tool for this surface in the web ecosystem. Its model — write a "story" for each variation of a component, then view those stories in a browser — creates a natural catalogue of component states. Stories serve multiple purposes simultaneously: they document live examples, they are often used as the target of visual regression tests, and they give designers a place to see how components behave without running a full product application. Storybook's addon ecosystem extends the base toward API reference generation, accessibility checking, and more. The core value proposition is that stories co-locate with components and the tool builds a browsable site from them.
+**Storybook** is the most widely adopted tool for this surface in the web ecosystem. Its model — write a "story" for each variation of a component, then view those stories in a browser — creates a natural catalogue of component states. Stories serve multiple purposes simultaneously: they document live examples, they are often used as the target of visual regression tests, and they give designers a place to see how components behave without running a full product application. Storybook's addon ecosystem extends the base toward API reference generation, accessibility checking, and more. The core value proposition is that stories co-locate with components and the tool builds a browsable site from them. A story file for the states described above looks like this:
+
+```typescript
+// Button.stories.tsx
+export default { title: "Primitives/Button", component: Button };
+
+export const Primary = {
+  args: { variant: "primary", size: "md", children: "Save changes" },
+};
+
+export const Loading = {
+  args: { variant: "primary", size: "md", loading: true, children: "Save changes" },
+};
+```
+
+Each exported story is one browsable, copy-pasteable example — the file lives beside `Button.tsx`, so a prop rename in the component is visible in the same PR as the story that would otherwise go stale.
 
 **Docs-site generators** — frameworks that turn markdown and component imports into a published documentation portal — are a common second layer on top of or instead of Storybook. Some teams use Storybook for component development and live examples but publish a separate prose-heavy docs site for guidelines, principles, and patterns. Others run everything in a single system. The right answer depends on your team's size, your consumers' needs, and how much tooling overhead you can maintain.
 

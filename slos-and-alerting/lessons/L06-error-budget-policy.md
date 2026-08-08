@@ -42,6 +42,18 @@ Most effective policies use three tiers named by their relationship to the budge
 
 **Exhausted** means the SLO has been breached — or is imminent, depending on how you define your threshold. The error budget is gone. There is no more mathematical permission to take reliability risk. In this tier, the policy calls for a feature freeze: no new features, no risky changes, all engineering effort focused on reliability until the budget recovers to the low threshold. This is the tier that makes engineers nervous about product pushback, and it is the tier that makes the pre-sign-off essential. Product signed the policy knowing that a freeze is the consequence of exhaustion. That signature is the reason the engineer can say "we agreed to this" rather than "I'm blocking your launch."
 
+```mermaid
+stateDiagram-v2
+    [*] --> Healthy
+    Healthy --> Low: budget drops below healthy threshold
+    Low --> Exhausted: SLO breached, budget hits zero
+    Low --> Healthy: budget recovers above threshold
+    Exhausted --> Low: budget recovers to low threshold<br/>AND owner declares freeze lifted
+    Exhausted --> Exhausted: escape hatch change ships -<br/>security fix or in-progress outage mitigation
+```
+
+*The budget is in exactly one tier at a time, and only the named owner's declaration — not the number alone — moves it out of Exhausted.*
+
 ### How the tiers dissolve the dev-versus-ops conflict
 
 The classic dysfunction goes like this: developers want to ship, operators want stability, and the two groups are structurally at odds. Every deployment decision becomes a negotiation between those interests, with no neutral arbiter. The error budget policy introduces a neutral arbiter: the number.

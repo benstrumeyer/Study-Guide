@@ -433,6 +433,16 @@ Try `scale(2, 0.5)` to squash a circle into an ellipse. Notice that `scale` affe
 
 p5 exposes `applyMatrix(a, b, c, d, e, f)` for direct 2D affine matrix control, and `resetMatrix()` to slam the CTM back to identity. These are advanced escape hatches; understand the higher-level functions first.
 
+```js
+// applyMatrix reaches effects translate/rotate/scale can't produce alone, like shear.
+push();
+  applyMatrix(1, 0.3, 0, 1, 0, 0); // shear x by 0.3
+  rect(0, 0, 80, 80);
+pop();
+
+resetMatrix(); // slams the CTM back to identity, ignoring push/pop history
+```
+
 ### Connect to the next rung: vectors and forces
 
 In Lesson 6 you will replace individual `x`/`y` variables with `p5.Vector` objects. Notice that transforms and vectors are complementary: transforms move the *coordinate system*, vectors describe *motion and direction* in that system. A particle system uses vectors to compute positions frame-to-frame; when you want to draw a particle with a rotated sprite or a trail oriented along its velocity, transforms handle the rotation cleanly — and you will nest a `push`/`pop` around each particle exactly the way you nested one around each clock hand here.

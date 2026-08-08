@@ -36,6 +36,18 @@ A **Function-as-a-Service (FaaS)** platform — AWS Lambda, Google Cloud Functio
 
 Your function is stateless by design. Whatever you write to local memory or the local filesystem is gone when the environment is reclaimed. Across concurrent invocations, each gets its own isolated environment — there is no shared process memory between two parallel function executions. If you need state to survive across invocations you must push it somewhere external: a database, a cache, a blob store, a message queue.
 
+```mermaid
+stateDiagram-v2
+    [*] --> NoInstance
+    NoInstance --> ColdStart: invocation arrives
+    ColdStart --> Warm: environment provisioned<br/>and handler returns
+    Warm --> Warm: next invocation within<br/>the warm window
+    Warm --> Reclaimed: idle timeout elapses
+    Reclaimed --> [*]
+```
+
+*An execution environment is in exactly one of these states at any moment — traffic shape decides how often you pay the cold-start cost.*
+
 ### Cold Starts: The Physics
 
 A **cold start** is the latency cost of provisioning a new execution environment from scratch. It has several components:
@@ -43,6 +55,16 @@ A **cold start** is the latency cost of provisioning a new execution environment
 - **Environment provisioning**: spinning up the microVM or container (tens to hundreds of milliseconds for most platforms; AWS Lambda's Firecracker microVMs are typically sub-100ms at the hypervisor level).
 - **Runtime initialization**: starting the language runtime — JVM startup is notorious here, Python and Node.js are lighter, compiled Go or Rust binaries are fastest.
 - **Your initialization code**: anything you run outside the handler function (importing libraries, opening database connection pools, reading configuration) executes on cold start and not on subsequent warm invocations.
+
+```javascript
+// Runs once per cold start; skipped on warm invocations
+const db = createConnectionPool({ max: 5 });
+
+exports.handler = async (event) => {
+  const order = await db.query("SELECT * FROM orders WHERE id = $1", [event.orderId]);
+  return { statusCode: 200, body: JSON.stringify(order) };
+};
+```
 
 In practice, cold starts range from a few milliseconds for a simple Node.js function to several seconds for a large Java/JVM function with heavy dependencies. Cloudflare Workers, which runs V8 isolates rather than full containers, achieves sub-millisecond cold starts for many workloads — a fundamentally different tradeoff. The cold start penalty is not paid on every request, only when the platform needs to provision a new instance because no warm one is available. At steady moderate traffic, the majority of requests hit warm instances. At bursty or irregular traffic, cold starts bite more.
 

@@ -32,6 +32,32 @@ Second, the change is inserted into the **memtable** — an in-memory sorted dat
 
 That is the entire hot write path: one sequential disk append, one in-memory insertion. There is no reading of existing data, no page splits, no pointer updates to other structures. You can sustain extremely high write rates because the only disk operation is sequential.
 
+```mermaid
+sequenceDiagram
+    participant Client
+    participant WAL as WAL (disk, sequential)
+    participant Memtable as Memtable (in-memory, sorted)
+    participant Flusher as Background flush thread
+    participant SSTable as SSTable (disk, immutable)
+    participant Compactor as Compaction
+
+    Client->>WAL: append change record
+    WAL-->>Client: fsync complete
+    Client->>Memtable: insert sorted entry
+    Memtable-->>Client: write acknowledged
+
+    Note over Memtable: memtable fills to threshold
+    Memtable->>Flusher: mark immutable, hand off
+    Flusher->>SSTable: write sorted entries in one sequential pass
+    Note over Memtable: fresh memtable takes new writes immediately
+
+    Note over SSTable: multiple SSTables accumulate over time
+    Compactor->>SSTable: merge, drop superseded and tombstoned entries
+    Compactor->>SSTable: write new compacted SSTable, delete old inputs
+```
+
+*The write path is fast because everything before the dotted "fresh memtable" line is either an append or an in-memory insert — compaction happens later, off this path.*
+
 The memtable grows until it hits a configured size threshold. At that point:
 
 1. The current memtable is marked immutable — no more writes land in it.
@@ -47,6 +73,19 @@ Immutability is the defining property. An LSM engine never edits an SSTable afte
 **Updates and deletes are new entries, not in-place modifications.** If you update a key, the engine writes a new entry with a newer version. If you delete a key, the engine writes a **tombstone** — a special marker that records "this key has been deleted." The old entry in an older SSTable remains. The tombstone supersedes it. Physically removing the old data only happens during compaction.
 
 This means that at any given moment, the same logical key can appear in multiple places: the memtable, and several SSTables at different levels. The most recent version wins.
+
+An SSTable is conceptually a sorted sequence of entries like this, where a delete is just another entry rather than a physical removal:
+
+```json
+[
+  { "key": "user:1001:email", "seq": 4821, "value": "alice@example.com" },
+  { "key": "user:1001:plan",  "seq": 4820, "value": "pro" },
+  { "key": "user:1002:email", "seq": 4790, "tombstone": true },
+  { "key": "user:1003:email", "seq": 4650, "value": "bob@example.com" }
+]
+```
+
+`user:1002:email` was deleted (`tombstone: true`) — the entry stays in this file until compaction merges it away with any earlier version of that key in an older SSTable.
 
 ### Compaction: paying the deferred cost
 

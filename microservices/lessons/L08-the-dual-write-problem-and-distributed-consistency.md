@@ -62,6 +62,23 @@ Here is the pattern:
 
 The critical property: **the event exists if and only if the state change exists**, because they were written in the same transaction. A crash between step 2 and step 3 is survivable — the outbox row is still there when the relay restarts. It will be published eventually. There is no window where the DB has committed but the event is silently lost.
 
+```mermaid
+sequenceDiagram
+    participant App as OrderService
+    participant DB as Orders DB
+    participant Relay as Outbox Relay
+    participant Bus as EventBus
+    App->>DB: BEGIN transaction
+    App->>DB: INSERT INTO orders
+    App->>DB: INSERT INTO outbox, event=OrderPlaced
+    App->>DB: COMMIT
+    Relay->>DB: Poll outbox WHERE published_at IS NULL
+    DB-->>Relay: OrderPlaced row
+    Relay->>Bus: Publish OrderPlaced
+    Relay->>DB: UPDATE outbox SET published_at=now
+```
+*The order row and the outbox row commit atomically — the event's existence is never in doubt, only its delivery timing.*
+
 The relay introduces a new concern: it delivers the event at-least-once (more on this shortly), not exactly-once. The relay might publish an event, crash before marking it as processed, and publish it again on restart. Consumers must handle this. But at-least-once is far better than the alternative of maybe-never-once.
 
 **Outbox table shape (qualitative):**
@@ -78,6 +95,17 @@ published_at  nullable timestamp; null means not yet relayed
 ```
 
 The relay queries for rows where `published_at IS NULL`, ordered by `created_at`, publishes them in order, and sets `published_at` on success. The table grows; you'll want a cleanup job to archive or delete old rows. But the correctness guarantee is rock-solid.
+
+```sql
+CREATE TABLE outbox (
+  id            UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  aggregate_id  UUID NOT NULL,
+  event_type    TEXT NOT NULL,
+  payload       JSONB NOT NULL,
+  created_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
+  published_at  TIMESTAMPTZ
+);
+```
 
 ### Change Data Capture as a Relay
 

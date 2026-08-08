@@ -14,6 +14,25 @@ You knew exactly what you wanted. You made rational adjustments. You had direct 
 
 This is the single most important thing to understand about delays: they do not require ignorance or bad judgment to cause chaos. They require only that a person takes action, notices no result, and concludes — reasonably, but wrongly — that more action is needed. The delay takes competence and turns it against you.
 
+```mermaid
+sequenceDiagram
+    participant Person
+    participant Pipe as "Pipe (delay)"
+    participant Water
+
+    Person->>Pipe: turn hotter
+    Pipe-->>Water: still cold, first turn hasn't arrived
+    Person->>Pipe: turn hotter again
+    Pipe-->>Water: still cold
+    Person->>Pipe: turn to max
+    Pipe->>Water: first adjustment finally arrives
+    Pipe->>Water: second adjustment arrives
+    Pipe->>Water: third adjustment arrives
+    Water-->>Person: scalding, all three land at once
+```
+
+*Three actions taken before the first one landed all arrive together — the delay is what converts patience into a scald.*
+
 Every system you will ever work in has delays. The software performance fix you deploy today will not show up in your metrics until the cache warms. The engineer you hire today will not be productive for months. The price increase you announce today will affect customer churn on whatever timeline churn operates on in your industry. The debt you start accumulating today will stay invisible until it compounds into a crisis. Loops tell you what responds to what. Delays tell you when — and if you do not know when, you will act too soon, too hard, and then act again in the opposite direction when the first action finally lands.
 
 This lesson is about learning to see the delay before you act, so that the delay works with you instead of against you.

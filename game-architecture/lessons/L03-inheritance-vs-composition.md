@@ -46,6 +46,30 @@ Suppose you try to use multiple inheritance to solve the sea-eagle problem: `Sea
 
 C++ allows multiple inheritance and has complex rules (virtual inheritance) to resolve the diamond. Java and C# forbid multiple class inheritance entirely, allowing only single inheritance of classes — which is why Java introduced interfaces. Python allows multiple inheritance and uses a linearization algorithm (C3) to determine method resolution order. Game scripting languages (GDScript in Godot, for example) follow similar rules to their host language. The point is: diamonds are messy enough that many languages refuse to allow them for classes.
 
+```mermaid
+classDiagram
+    class Enemy
+    class FlyingEnemy
+    class SwimmingEnemy
+    class SeaEagle
+    Enemy <|-- FlyingEnemy
+    Enemy <|-- SwimmingEnemy
+    FlyingEnemy <|-- SeaEagle
+    SwimmingEnemy <|-- SeaEagle
+```
+*The diamond shape multiple inheritance draws: SeaEagle sits at the bottom point where two independently-overridden `takeDamage` implementations collide.*
+
+```cpp
+// C++ — a real diamond, not a hypothetical one
+class Enemy       { public: virtual void takeDamage(int amt) { hp -= amt; }       int hp = 100; };
+class FlyingEnemy   : public Enemy { public: void takeDamage(int amt) override { hp -= amt / 2; } };
+class SwimmingEnemy : public Enemy { public: void takeDamage(int amt) override { hp -= amt * 2; } };
+class SeaEagle : public FlyingEnemy, public SwimmingEnemy { };
+// seaEagle.takeDamage(10) is ambiguous — the compiler cannot choose between
+// FlyingEnemy's and SwimmingEnemy's override without an explicit
+// SeaEagle::FlyingEnemy::takeDamage(10) qualification.
+```
+
 **Failure mode 3: The Fragile Base Class**
 
 When you change a base class, you risk breaking every subclass, even subclasses whose authors had no idea the base class would ever change. If `GameObject.update()` starts calling a new virtual method `onPreUpdate()` that you forgot to implement in some obscure subclass written three months ago, that subclass silently gets the wrong behavior. The more subclasses you have, the more terrifying every base-class change becomes. This is called the **fragile base class problem** and it is one of the primary reasons large inheritance hierarchies become unmaintainable.

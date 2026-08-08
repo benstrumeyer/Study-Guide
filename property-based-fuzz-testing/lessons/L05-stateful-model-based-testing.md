@@ -29,6 +29,22 @@ That's stateful (model-based) testing. Instead of asserting a claim about one fu
 - `run(model, real)` — apply the command to *both* the model and the real system, then assert a **postcondition**: after this one command, do the model and the real system still agree on whatever this command can observe (a return value, a size, an ordering)?
 - `toString()` — a human-readable label, used when the framework prints the failing sequence.
 
+```mermaid
+sequenceDiagram
+    participant Runner as Property runner
+    participant Model as Reference model
+    participant SUT as Real system
+
+    Runner->>Model: check(command) - precondition legal?
+    Runner->>Model: run(command)
+    Runner->>SUT: run(command)
+    Model-->>Runner: model's observable state
+    SUT-->>Runner: real observable state
+    Runner->>Runner: compare postcondition + global invariant
+    Note over Runner: mismatch found -> shrink the command sequence
+```
+*Each generated command runs against both the reference model and the real system; the runner compares them after every step, not just at the end.*
+
 The test framework (fast-check's `commands()`/`modelRun()`, Hypothesis's `RuleBasedStateMachine`) then generates a random sequence of these command objects, replays them against a freshly-constructed model and SUT pair, and stops at the first command whose postcondition fails. Then it shrinks — not by shrinking individual command arguments the way L03 shrinks a single value, but by trying to *delete commands from the sequence* and *re-run the shorter sequence*, keeping any deletion that still reproduces the failure. That's why a shrunk stateful failure reads like "here are the 4 calls, in order, that break it" instead of "here's one weird input."
 
 **Preconditions vs. postconditions vs. invariants — three different checks, don't conflate them.**

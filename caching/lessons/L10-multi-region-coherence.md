@@ -136,7 +136,20 @@ print(g_counter_value(also_merged))  # 5 — same result, convergence guaranteed
 
 The G-Counter never loses an increment. No matter what order gossip arrives in, no matter how many times you re-merge, the result is always the correct total. This is convergence without coordination.
 
-The cost of this approach is that your data model changes shape. A simple integer becomes a map from region names to integers. Every reader has to sum the map to get the value. Every writer has to know which region it belongs to. If you want to support decrements, you need a PN-Counter (two G-Counters, one for increments and one for decrements, subtract at read time). If you want sets or maps or ordered sequences with CRDT semantics, the data structures grow in complexity. CRDTs work beautifully for additive, grow-only, or last-value-wins semantics. They become complicated or impossible for operations with semantic dependencies (for example: "decrement only if the value is greater than zero" cannot be modeled as a CRDT because the condition check and the write must be atomic).
+The cost of this approach is that your data model changes shape. A simple integer becomes a map from region names to integers. Every reader has to sum the map to get the value. Every writer has to know which region it belongs to. If you want to support decrements, you need a PN-Counter (two G-Counters, one for increments and one for decrements, subtract at read time).
+
+```python
+# PN-Counter: a decrement is just an increment on a separate "negative" slot
+def pn_counter_decrement(counter, region):
+    updated = dict(counter)
+    updated[f"{region}:neg"] = updated.get(f"{region}:neg", 0) + 1
+    return updated
+
+def pn_counter_value(counter):
+    pos = sum(v for k, v in counter.items() if not k.endswith(":neg"))
+    neg = sum(v for k, v in counter.items() if k.endswith(":neg"))
+    return pos - neg  # e.g. {"us-east-1": 5, "us-east-1:neg": 2} -> 3
+``` If you want sets or maps or ordered sequences with CRDT semantics, the data structures grow in complexity. CRDTs work beautifully for additive, grow-only, or last-value-wins semantics. They become complicated or impossible for operations with semantic dependencies (for example: "decrement only if the value is greater than zero" cannot be modeled as a CRDT because the condition check and the write must be atomic).
 
 ### Invalidation-by-gossip: the third path
 

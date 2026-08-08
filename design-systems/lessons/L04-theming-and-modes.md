@@ -139,6 +139,23 @@ This is jarring. It is especially bad for users with vestibular sensitivities, f
 
 The flash happens because there is a gap between when the browser first paints (using the server-rendered HTML with its default theme) and when your application JavaScript runs (which knows the real preference). The naive fix — set the right theme in your main JavaScript bundle — does not work because browsers render the first paint before executing non-blocking scripts.
 
+```mermaid
+sequenceDiagram
+    participant Server
+    participant Browser
+    participant AppJS as Application JS
+
+    Server->>Browser: HTML with default theme, light mode
+    Browser->>Browser: First paint, light theme rendered
+    Browser->>AppJS: Load and execute bundle
+    AppJS->>AppJS: Read localStorage preferred-mode
+    AppJS->>Browser: Set data-mode="dark" on html element
+    Browser->>Browser: Repaint, dark theme rendered
+    Note over Browser: User sees light, then a flash to dark
+```
+
+*The gap between server-rendered first paint and the JavaScript that knows the real preference is where the flash lives.*
+
 The reliable mitigation strategies:
 
 **Inline script in the `<head>`**. A small, synchronous script runs before any HTML is painted. It reads `localStorage` (or a cookie), determines the correct theme, and sets the `data-mode` attribute on `<html>` before the browser paints a single pixel. Because it is synchronous and inline, it blocks the parser just long enough to prevent the wrong theme from ever appearing. Keep this script tiny — it is blocking. Its only job is to read one value and set one attribute.

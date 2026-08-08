@@ -47,6 +47,34 @@ A trace follows a *single request* as it hops through your system — frontend t
 
 The pillars are far more powerful connected than separate. Generate a **request ID / trace ID** at the edge, **propagate it** through every service, and **stamp it on every log line and every span**. Now the workflow is: metric alerts you that p99 spiked → you find a slow trace → you grab its trace ID → you pull every log line tagged with that ID across all services. You've gone from "something is slow" to "here is the exact failing request and everything that happened to it" in three moves. Without correlation IDs you have three disconnected piles of data; with them you have one navigable system.
 
+```mermaid
+sequenceDiagram
+    participant Client
+    participant Edge as Edge/Gateway
+    participant Auth as Auth Service
+    participant DB as Order DB
+
+    Client->>Edge: request, no trace id yet
+    Edge->>Edge: generate trace id abc123
+    Edge->>Auth: check token (x-trace-id abc123)
+    Auth-->>Edge: ok (log: trace_id abc123)
+    Edge->>DB: fetch order (x-trace-id abc123)
+    DB-->>Edge: slow response (log: trace_id abc123, latency_ms 3800)
+    Edge-->>Client: response
+```
+
+*One trace id, generated once and forwarded on every hop, is what lets a slow-metric alert lead straight to the exact log lines that explain it.*
+
+A minimal version of the edge hand-off from the diagram above, as middleware:
+
+```javascript
+app.use((req, res, next) => {
+  req.traceId = req.headers['x-trace-id'] || crypto.randomUUID();
+  res.setHeader('x-trace-id', req.traceId);
+  next();
+});
+```
+
 ### The Golden Signals — your default metrics
 
 When someone asks "what should I even measure?", the boring correct answer is the four Golden Signals (from Google's SRE practice). Memorize these:

@@ -41,6 +41,14 @@ Jenkins has several built-in authorization strategies:
 
 **Matrix-based security** — a grid where rows are users/groups and columns are permissions. The permissions are granular: Overall/Read, Job/Build, Job/Configure, Job/Delete, Credentials/Create, Agent/Connect, and so on. You grant each combination explicitly. This is the most auditable model: you can read the entire access control list from one screen.
 
+| | Overall/Read | Job/Build | Job/Configure | Credentials/Create |
+|---|---|---|---|---|
+| developer | ✓ | ✓ | | |
+| release-manager | ✓ | ✓ | ✓ | |
+| readonly | ✓ | | | |
+
+*A matrix-security grid — rows are users/groups, columns are permission bits, a checked cell is a grant.*
+
 **Role-based authorization strategy (RBAC)** — provided by the Role Strategy plugin. You define named roles (e.g., `developer`, `release-manager`, `readonly`) with permission sets, then assign users or groups to roles, optionally scoped to a folder or job name pattern. This scales better than matrix when you have many teams sharing one controller.
 
 **Folder-based access** — the Folders plugin lets you nest jobs inside folders and assign permissions at the folder level. A team owns their folder; they cannot see or touch other teams' folders. This is the standard multi-tenant layout on a shared Jenkins controller.

@@ -98,6 +98,22 @@ The mutation score — the ratio of killed mutants to total mutants — is a muc
 
 The reason mutation testing is not universally adopted is cost. Injecting and testing every mutant in a large codebase is computationally expensive — it multiplies the test run time by the number of mutations. Tools exist that address this with selective mutation and incremental runs, but it remains more of an audit technique than an always-on practice. That said, running mutation testing even once against a suspicious part of your codebase can be revelatory: surviving mutants in code you thought was well-tested are a concrete, unambiguous signal that your tests are weaker than they appear.
 
+```python
+def shipping_cost(weight_kg, express):
+    if weight_kg > 20:
+        return 45.00
+    return 12.00 if express else 6.00
+
+# This single test gives shipping_cost 100% LINE coverage...
+def test_shipping_cost():
+    assert shipping_cost(weight_kg=5, express=True) == 12.00
+
+# ...but the `weight_kg > 20` branch and the `express=False` branch never ran —
+# branch coverage would flag both as untested. And a mutant that changes
+# `>` to `>=`, or `12.00` to `6.00`, still passes this suite: a surviving
+# mutant mutation testing would catch that neither coverage metric can see.
+```
+
 #### The decisive insight: coverage measures what ran, not what was verified
 
 This is worth saying plainly, separately, so it lands: coverage — line, branch, path, any coverage metric — measures which parts of the code were executed during the test run. It does not and cannot tell you whether any assertion was made about the output of that execution. A test file that instantiates every class and calls every method with no `assert` statements at all can achieve 100% line coverage. That suite is not a test suite. It is a smoke test that checks that the code doesn't crash. It says nothing about correctness.

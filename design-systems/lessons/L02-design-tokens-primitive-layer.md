@@ -69,7 +69,22 @@ This is the move that makes tokens genuinely cross-platform. The structured toke
 
 The idea is: one source, many targets. A transformation tool reads the token source and emits CSS custom properties for the web, Swift constants for iOS, XML resources for Android, or whatever the consuming platform needs. You author in one place, the tool does the mechanical work of expressing that value in each platform's idiom.
 
-Style Dictionary is a well-known open-source tool for this kind of transformation. Qualitatively, it lets you define tokens in a structured format, write (or use built-in) transforms for each platform, and run a build step that produces multiple output formats from one source. Mentioning it by name is useful because you will encounter it in real codebases; the important thing to understand is the concept of a transformation pipeline, not any particular tool's API. Other tools and build scripts accomplish the same thing. The concept is what matters: the source is platform-agnostic data, the outputs are platform-idiomatic, and the transformation step is the bridge.
+Style Dictionary is a well-known open-source tool for this kind of transformation. Qualitatively, it lets you define tokens in a structured format, write (or use built-in) transforms for each platform, and run a build step that produces multiple output formats from one source. Mentioning it by name is useful because you will encounter it in real codebases; the important thing to understand is the concept of a transformation pipeline, not any particular tool's API. A minimal Style Dictionary config, at the shape level, looks like this:
+
+```json
+{
+  "source": ["tokens/**/*.json"],
+  "platforms": {
+    "css": {
+      "transformGroup": "css",
+      "buildPath": "build/css/",
+      "files": [{ "destination": "tokens.css", "format": "css/variables" }]
+    }
+  }
+}
+```
+
+One source glob, one platform target, one output format. Adding an iOS or Android platform is another entry in `platforms`, not a rewrite of the source. Other tools and build scripts accomplish the same thing. The concept is what matters: the source is platform-agnostic data, the outputs are platform-idiomatic, and the transformation step is the bridge.
 
 This matters because design systems frequently need to serve more than one platform. A web component library that hard-codes `rem` values cannot directly inform an iOS engineer. A token source that stores raw numeric values — say, `16` — and a transformation step that appends the right unit for each target platform can. The token catalog is the shared truth; the transformation is the translator.
 

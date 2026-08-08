@@ -48,6 +48,20 @@ When a shot message arrives, the server:
 
 The history buffer is usually stored per-entity as a ring buffer of `(timestamp, position, rotation, hitbox_state)` structs. For characters with complex rigs, you might store per-bone positions or just the capsule/hitbox approximations — game-specific tradeoff between fidelity and storage cost.
 
+```mermaid
+sequenceDiagram
+    participant Shooter
+    participant Server
+    participant History as History Buffer
+    Shooter->>Server: fire event, rendered at T-100ms
+    Server->>History: look up target position at T-100ms
+    History-->>Server: rewound position
+    Server->>Server: cast ray against rewound hitbox
+    Server->>Server: restore entities to current positions
+    Server-->>Shooter: hit confirmed
+```
+*The server briefly rewinds its own history to judge the shot at the moment the shooter actually saw it, then snaps everything back to the present.*
+
 In Valve's Source engine (the canonical reference for this system, documented in their 2001 Latency Compensating Methods paper), the history buffer is typically 1 second deep. Unreal Engine's network system has similar hooks; games built on it often implement this at the `UProjectileMovementComponent` or custom ability system layer. Godot does not provide this out of the box but the pattern is straightforward to implement in any authoritative server setup.
 
 ### Part 3: The Unfair Side Effect — "Shot Behind Cover"

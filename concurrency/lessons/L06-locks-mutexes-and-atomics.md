@@ -77,6 +77,17 @@ Where a mutex has exactly one permit — you have it or you don't — a semaphor
 
 The canonical use case is a resource pool: a database connection pool with at most 20 connections, a rate limiter capped at 5 concurrent outbound calls, a thread pool slot tracker. The semaphore is not guarding shared data in the mutex sense — it is controlling access to a finite set of things.
 
+```python
+import threading
+
+db_pool = threading.Semaphore(20)   # at most 20 concurrent connections
+
+def handle_request():
+    with db_pool:                   # blocks here if 20 are already checked out
+        conn = acquire_connection()
+        conn.query(...)
+```
+
 A semaphore with count 1 behaves like a mutex, but the two are conceptually distinct: a mutex has ownership (only the thread that acquired it should release it), while a semaphore does not (one thread can release a permit that a different thread acquired). This distinction matters for correctness and for detecting bugs.
 
 **Condition variable**

@@ -62,6 +62,24 @@ Walk through what happens the first time a user loads a host application that co
 
 From the user's perspective, this happens invisibly — usually behind a loading state while steps 3 through 5 complete — and then the content appears. From the system's perspective, two independently built and deployed artifacts have just collaborated at runtime, coordinated only by a URL and a shared vocabulary.
 
+```mermaid
+sequenceDiagram
+    participant Host
+    participant Network as Network / CDN
+    participant Container as Remote Container
+    Host->>Host: reach async boundary
+    Host->>Network: fetch catalog-remote/remoteEntry.js
+    Network-->>Host: remoteEntry.js
+    Host->>Container: init(shareScope)
+    Container-->>Host: share scope negotiated
+    Host->>Container: get("./ProductCard")
+    Container->>Network: fetch chunk_abc.js
+    Network-->>Container: chunk_abc.js
+    Container-->>Host: ProductCard module
+    Host->>Host: render ProductCard in host realm
+```
+*The six-step request sequence: manifest first, chunks only once a specific module is asked for.*
+
 ### "In your house" — no isolation boundary
 
 This is the most important conceptual point of rung 1, and it will echo through every advanced rung.

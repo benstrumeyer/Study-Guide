@@ -14,7 +14,24 @@ That is what a vector store does. An embedding model converts any piece of text 
 
 The retrieval loop: at indexing time, split documents into chunks, embed each chunk, store the vectors. At query time, embed the query, find the nearest vectors in the store, return the corresponding text chunks. Inject those chunks into the model's context. The model answers grounded in retrieved evidence rather than in statistical memory.
 
-This pattern — Retrieval-Augmented Generation — is the dominant architecture for knowledge-intensive LLM applications. See [RAG](../rag/_index.md) for full treatment.
+This pattern — Retrieval-Augmented Generation — is the dominant architecture for knowledge-intensive LLM applications. See [RAG](../../rag/_index.md) for full treatment.
+
+```mermaid
+flowchart TD
+    A["Documents"] --> B["Chunk"]
+    B --> C["Embed each chunk"]
+    C --> D[("Vector store")]
+    Q["Query"] --> E["Embed query"]
+    E --> F["Search vector store<br/>(top-k ANN)"]
+    D --> F
+    F --> G{"Re-rank?"}
+    G -->|"yes"| H["Cross-encoder re-rank<br/>top-50 to top-5"]
+    G -->|"no"| I["Inject chunks into context"]
+    H --> I
+    I --> J["Model generates<br/>grounded answer"]
+```
+
+*Indexing (left) happens once per document; the query path (right) runs on every request and optionally re-ranks before injection.*
 
 ---
 
@@ -50,11 +67,27 @@ A vector store indexes embedding vectors and provides efficient approximate near
 
 - **FAISS (local)**: Facebook's open-source library. No server required. Good for prototyping and batch processing.
 - **pgvector**: Postgres extension. If you are already on Postgres, this is the lowest-friction path.
-- **Pinecone**: Managed SaaS, easy to get started, generous free tier, strong for production. See [Pinecone guide](../pinecone/_index.md).
+- **Pinecone**: Managed SaaS, easy to get started, generous free tier, strong for production. See [Pinecone guide](../../pinecone/_index.md).
 - **Qdrant**: Open-source with managed option. Strong filtering support (metadata filters combined with vector search).
 - **Weaviate**: Open-source with managed option. Built-in hybrid search.
 
 For a panel company: respondent profiles, survey question banks, interview transcripts, and tagged response corpora are all natural vector store candidates. A profile search like "find respondents similar to this description" is precisely what dense retrieval is built for.
+
+A stored chunk is a vector plus metadata, keyed by an ID you control:
+
+```json
+{
+  "id": "handbook_pdf_chunk_007",
+  "values": [0.0123, -0.0456, 0.0891, "... 1536 floats total"],
+  "metadata": { "source": "handbook.pdf", "chunk_index": 7, "text": "..." }
+}
+```
+
+Querying returns the nearest neighbors with their metadata attached, ready to inject into context:
+
+```python
+results = index.query(vector=query_embedding, top_k=3, include_metadata=True)
+```
 
 ### Cosine Similarity
 
@@ -185,9 +218,9 @@ The tell: simple queries need one chunk; complex queries need ten; you hardcode 
 
 ## Going Deeper
 
-**Read:** The [RAG guide](../rag/_index.md) for full depth on chunking strategies, retrieval evaluation, and advanced patterns.
+**Read:** The [RAG guide](../../rag/_index.md) for full depth on chunking strategies, retrieval evaluation, and advanced patterns.
 
-**Read:** The [Pinecone guide](../pinecone/_index.md) for managed vector store setup and production patterns.
+**Read:** The [Pinecone guide](../../pinecone/_index.md) for managed vector store setup and production patterns.
 
 **Practice:** Swap your chunking strategy (fixed → semantic) and re-run your retrieval eval. Measure whether recall improves. Tune chunk size.
 

@@ -112,6 +112,18 @@ Play out the reversal. Suppose you make this call, act on it, and a month later 
 - **Reversible-but-costly:** Bring in a second perspective. Write down the key assumptions. Give yourself a short deliberation window — not open-ended, but enough to pressure-test the main reasoning. The owner can still decide; they just shouldn't decide alone.
 - **One-way:** Bring in more stakeholders. Write down the reasoning and what would change your mind. Hunt for disconfirming evidence. Consider who has dissenting views and whether you've really heard them. Set a decide-by date to prevent drift, but give yourself real time.
 
+```mermaid
+flowchart TD
+    A["How expensive to undo,<br/>and for how long does that window stay open?"] --> B{"Cost to reverse?"}
+    B -->|"Trivial, window stays open"| C["Two-way door"]
+    B -->|"Real but bounded"| D["Reversible-but-costly"]
+    B -->|"Permanent or ruinous"| E["One-way door"]
+    C --> F["Decide fast and local"]
+    D --> G["Second opinion,<br/>bounded deliberation window"]
+    E --> H["Broad input,<br/>hunt disconfirming evidence"]
+```
+*Tag the door first — the tag, not the topic's visibility, sets the rigor.*
+
 **Step 5: Name the owner.**
 Two-way decisions should have one owner, decided immediately. One-way decisions still need one owner — but the owner should have consulted widely before deciding.
 

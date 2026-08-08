@@ -118,6 +118,23 @@ This is the coordination that scales. You are not coordinating on every implemen
 
 The failure mode is the seam nobody agreed on. One team has an implicit assumption about what the interface will look like; the other team has a different implicit assumption; neither surfaced it because it seemed too obvious. This is the implicit dependency at the architectural level, and it typically surfaces at integration time, which is the most expensive time to discover a mismatch.
 
+A written interface contract is concrete, not a paragraph of prose gesturing at "the event." For example, two teams agreeing on what crosses a queue boundary might settle on something as specific as:
+
+```typescript
+// Contract: Payments team -> Notifications team, topic "payments.completed"
+interface PaymentCompletedEvent {
+  paymentId: string;
+  userId: string;
+  amountCents: number;
+  currency: "USD" | "EUR" | "GBP";
+  completedAt: string; // ISO 8601
+}
+// Delivery: at-least-once, consumer must dedupe on paymentId.
+// Redelivery window on consumer NACK: 24h.
+```
+
+Both teams read this, raise objections, and sign off before either builds deep — changing a field name or the delivery guarantee later is a renegotiation, not a silent edit.
+
 ---
 
 ## The workflow (copy this)

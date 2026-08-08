@@ -52,6 +52,25 @@ Where `expire` defaults to a very large number (effectively one year) unless you
 
 The background regeneration is a single invocation of your server function. Vercel implements **request collapsing**: if 500 users hit a stale path simultaneously, only one regeneration function runs. The other 499 receive the stale cached response while that one function completes. When it finishes, the new response is written to durable storage, the edge PoP cache is updated, and all subsequent requests see the fresh version.
 
+```mermaid
+sequenceDiagram
+    participant U1 as User 1
+    participant U2 as User 2
+    participant E as Edge PoP
+    participant S as Durable ISR Store
+    participant F as Origin Function
+    U1->>E: GET /articles/123
+    E->>S: read cached entry
+    S-->>E: entry past revalidate window
+    E-->>U1: stale response
+    U2->>E: GET /articles/123
+    E-->>U2: stale response
+    E->>F: single regeneration call
+    F-->>E: fresh HTML
+    E->>S: write fresh entry
+```
+*Request collapsing: many concurrent stale hits, one regeneration, everyone else served the stale copy.*
+
 **Important nuance for Vercel specifically:** stale-while-revalidate at the pure CDN level is not what drives ISR regeneration on Vercel. The platform intercepts ISR logic at the edge routing layer, reads the cache entry's age and revalidation timestamp, and triggers background regeneration through its own mechanism. The `s-maxage` and `stale-while-revalidate` headers are what Vercel propagates to *other* intermediaries (browsers, upstream proxies) — but Vercel's own edge logic handles the regeneration orchestration internally.
 
 ### On-demand revalidation: revalidateTag and revalidatePath

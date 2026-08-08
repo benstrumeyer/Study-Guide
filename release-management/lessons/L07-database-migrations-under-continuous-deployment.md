@@ -116,6 +116,21 @@ The contract step is a `DROP COLUMN` or `DROP TABLE`. Depending on your database
 
 The bake period before contracting is not optional. Async workers, reporting scripts, ETL jobs, and third-party integrations may all reference the old column and are not part of your application deploy. Audit every consumer before contracting.
 
+```mermaid
+stateDiagram-v2
+    [*] --> OldShapeOnly
+    OldShapeOnly --> Expanded: add new column (nullable)
+    Expanded --> DualWrite: deploy new code, start backfill
+    DualWrite --> ReadCutover: backfill complete, flag flipped
+    ReadCutover --> OldWritesStopped: deploy code that writes only new shape
+    OldWritesStopped --> Contracted: bake period elapses, old column dropped
+    Contracted --> [*]
+
+    ReadCutover --> DualWrite: flag flipped back (kill-switch)
+```
+
+*The schema is in exactly one of these shapes at a time; only the read-cutover step is instantly reversible.*
+
 ### Dangerous DDL: what to avoid in a single-shot migration
 
 Certain DDL statements in common relational databases cause problems during continuous deployment. The exact behavior varies by database engine and version — always consult your engine's documentation — but these patterns are broadly risky:

@@ -41,6 +41,15 @@ Four patterns show up again and again in generated code, and none of them look w
 - **N-1 case handling.** Four cases handled beautifully, the fifth silently falling through to a default, or not handled at all — often because the fifth case wasn't in the prompt and the model optimized for what it was asked rather than what's actually possible.
 - **Plausible-but-wrong defaults.** A timeout value, a retry count, a rounding mode, a currency assumption — something that is reasonable-sounding in general and simply incorrect for this system, and that only bites on the input nobody tried in the demo.
 
+```typescript
+// AI-generated: reads clean, boundary is inverted silently
+function isEligible(age: number): boolean {
+  return age < 18; // should be age >= 18 — "eligible" got inverted
+}
+```
+
+*A one-character boundary error hiding inside otherwise flawless-looking code.*
+
 You don't spot these by looking for bugs. You spot them by reading with intent — tracing what each line actually does to actual values, rather than pattern-matching "this looks like validation" and moving on.
 
 Notice also that none of these four patterns require you to be a stronger engineer than the model to catch. They require you to be a slower one — to actually trace the specific values through the specific branches, on purpose, instead of trusting your first impression of the shape of the code. That's a discipline, not a talent, and it's the discipline this whole rung is built around.

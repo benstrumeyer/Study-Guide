@@ -90,6 +90,21 @@ When you have a minimal, reliable reproduction, you are one small step from an a
 
 A regression test is a test that captures a specific bug — it fails when the bug is present and passes when the bug is fixed. The minimal reproduction you just built is almost exactly that test. In most cases, you are adding a few lines of test harness around the reproduction recipe you already have: call the function, assert the expected behavior, run it with your test runner.
 
+```javascript
+// tests/cart/coupon_after_remove.test.js
+test("coupon after remove-then-readd stays positive", () => {
+  const cart = new Cart();
+  cart.add({ id: 101, qty: 1, unitPrice: 50.0 });
+  cart.remove(101);
+  cart.add({ id: 101, qty: 1, unitPrice: 50.0 });
+  cart.applyCoupon("SAVE10");
+
+  expect(cart.total).toBe(45.0); // was -45.0 before the fix
+});
+```
+
+*The minimal reproduction from the recipe above, wrapped in a test — it fails on the old code and locks the fix in place.*
+
 The payoff is double. First, the regression test proves that your fix actually works — you run the test, it was failing before, it passes now. You have not just made the symptoms go away, you have demonstrated that the specific causal path is repaired. Second, the regression test prevents recurrence — if anyone ever reintroduces the same fault, the test will fail in CI before the code ships. Bugs that have regression tests almost never come back.
 
 This is why the minimal reproduction recipe is the lesson's handle. It is not just a diagnostic tool — it is the seed of a permanent guard.

@@ -71,6 +71,20 @@ When propagation works correctly, Service B receives the `traceparent` header, e
 
 When propagation fails, B creates a new root span with a fresh trace ID. The trace backend sees two unrelated traces. There is no way to join them after the fact — the information that would link them was never written anywhere.
 
+```mermaid
+sequenceDiagram
+    participant A as Service A
+    participant B as Service B
+
+    Note over A: Context holds trace_id abc123, span_id 001
+    A->>A: inject(context, headers)
+    A->>B: HTTP request<br/>traceparent, 00-abc123-001-01
+    Note over B: extract(headers) reads trace_id abc123,<br/>parent_span_id 001
+    B->>B: startSpan(parent = 001)
+    Note over B: New span shares trace_id abc123 - same trace
+```
+*Inject on the way out, extract on the way in — this is the entire propagation contract.*
+
 The failure is silent. No error is thrown. No warning appears. The tracer happily creates spans, the backend happily stores them, and the only indication something is wrong is that your traces look weirdly shallow and your services look weirdly disconnected in the dependency graph.
 
 ### The sampling flag and why it propagates

@@ -74,6 +74,22 @@ services:
       retries: 5
 ```
 
+```mermaid
+sequenceDiagram
+    participant Compose
+    participant DB as db container
+    participant App as app container
+    Compose->>DB: start container
+    loop until healthy
+        Compose->>DB: run healthcheck (pg_isready)
+        DB-->>Compose: unhealthy
+    end
+    DB-->>Compose: healthy
+    Compose->>App: start container
+```
+
+*`condition: service_healthy` is what turns "started" into "actually gates on this."*
+
 Three conditions exist in current Compose:
 - `service_started` — the default; just wait for the container to start
 - `service_healthy` — wait until the healthcheck reports healthy

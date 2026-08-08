@@ -20,6 +20,23 @@ CDC makes this implicit thing explicit and executable in three steps:
 
 This is the load-bearing distinction people miss: a passing Pact consumer test tells you nothing about the real provider. It tells you the consumer's parsing/handling logic is correct against a stated expectation, and it produces the artifact that lets someone else check whether that expectation is true. Skipping provider verification and treating the consumer test alone as "contract tested" is a common and dangerous shortcut — see Pitfalls.
 
+```mermaid
+sequenceDiagram
+    participant Test as Consumer test
+    participant Mock as Mock provider
+    participant File as Pact file
+    participant Broker as Broker
+    participant CI as Provider CI
+
+    Test->>Mock: declare interaction, given request X
+    Mock-->>Test: canned response Y
+    Test->>Test: assert consumer code parses Y correctly
+    Test->>File: write recorded interaction
+    File->>Broker: publish pact, tagged with consumer version
+    Broker->>CI: webhook, new contract available
+```
+*A passing consumer test proves the consumer's parsing logic, not the real provider — that proof waits for L06.*
+
 ### Why invert authorship at all?
 
 Three concrete failure modes that provider-authored specs don't catch, but CDC does:

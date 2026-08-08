@@ -91,6 +91,24 @@ class EventQueue:
 
 **Decoupling in time** is the new gift here. The code that fires `monster_killed` no longer needs to think about when the achievement system, sound system, and analytics system are ready to receive. It just drops the event in the queue and moves on. Processing happens when the game chooses — once per frame, or in a background thread, or during a loading screen.
 
+```mermaid
+sequenceDiagram
+    participant Combat as CombatSystem
+    participant Queue as EventQueue
+    participant Achieve as AchievementSystem
+
+    Note over Combat,Achieve: Plain Observer - synchronous, immediate
+    Combat->>Achieve: notify MONSTER_KILLED
+    Achieve-->>Combat: on_notify runs before notify returns
+
+    Note over Combat,Queue: Event Queue - buffered, decoupled in time
+    Combat->>Queue: enqueue MONSTER_KILLED
+    Queue-->>Combat: returns immediately, no dispatch yet
+    Queue->>Achieve: flush dispatches on_notify next frame
+```
+
+*Observer notifies mid-frame and blocks until every listener returns; Event Queue lets the sender move on and defers dispatch to a controlled flush point.*
+
 This has concrete gameplay benefits:
 
 - **No mid-frame surprises.** If achievements and sound effects process at the start of each frame, you always know exactly when they run relative to physics, AI, and rendering. No re-entrancy hazards from nested notifications.

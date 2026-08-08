@@ -12,6 +12,20 @@ This isn't a hypothetical. SolarWinds' Orion build server was compromised and sh
 
 A software supply chain has a shape: **source → dependencies → build → artifact → registry → deploy.** Every arrow in that chain is a place where trust can be forged, and the chain is only as strong as its weakest arrow — which is almost never the arrow teams spend the most time securing (the application code itself).
 
+```mermaid
+flowchart TD
+    Source["Source repo<br/>reviewable text"] --> Deps["Dependencies<br/>resolved from registry"]
+    Deps --> Build["Build<br/>CI runner"]
+    Build --> Artifact["Artifact<br/>container image"]
+    Artifact --> Registry["Registry"]
+    Registry --> Deploy["Deploy<br/>production"]
+    Deps -.->|"typosquatting, dependency confusion"| Attack1["wrong package resolved"]
+    Deps -.->|"compromised maintainer"| Attack2["legit package, bad update"]
+    Build -.->|"build-server compromise"| Attack3["clean inputs, backdoored output"]
+```
+
+*Each of the three recurring attack classes exploits a different arrow in the chain, which is why one control never covers all three.*
+
 **The trust boundary that matters here is the build step.** Before the build, you have text in a repository — reviewable, diffable, attributable to a commit and an author. After the build, you have a binary or container image that will run with production privileges. That transformation is a **trust-boundary** exactly like the ones in L03 and L04: the moment something crosses it, it must be re-verified, because what comes out the other side is not self-evidently the same as what went in. A build server that pulls unpinned dependencies, runs unreviewed third-party scripts, and hands its output straight to a registry with no attestation is a trust boundary with no gate on it at all — everything downstream (your app, your data, your customers) inherits whatever crossed that line unchecked.
 
 Three attack classes recur because they exploit three different arrows in the chain:

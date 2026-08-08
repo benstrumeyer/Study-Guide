@@ -33,6 +33,22 @@ The critical mechanism is the **shared scope**: a runtime singleton object that 
 
 If negotiation fails (incompatible version ranges, or `singleton: true` violated), webpack either throws a runtime error or falls back to loading a second copy — depending on your `strictVersion` setting. A duplicated React at runtime is a classic Federation foot-gun.
 
+```mermaid
+sequenceDiagram
+    participant Host
+    participant Remote
+    participant Scope as Shared scope
+
+    Host->>Scope: advertise react singleton, requiredVersion
+    Remote->>Scope: advertise react singleton, requiredVersion
+    Scope->>Scope: pick highest version satisfying all ranges
+    Host->>Scope: request react instance
+    Scope-->>Host: return negotiated singleton
+    Remote->>Scope: request react instance
+    Scope-->>Remote: return the same negotiated singleton
+```
+*Both applications negotiate against the shared scope, not against each other directly.*
+
 **Eager vs lazy sharing.** By default, shared modules are lazy — the shared scope is populated after the async boundary that fetches the remote. If you set `eager: true`, the module is included in the initial chunk, which eliminates the async boundary at the cost of bundle size. For `react` in an app that cannot tolerate a flash of the async shell, `eager: true` on the host is common.
 
 **Versioning and the singleton contract.** `singleton: true` tells the runtime "there must be exactly one instance of this module across the entire page, regardless of version conflicts." Without it, two incompatible versions will both load. With it, the runtime will use one — but if the versions are incompatible, it prints a console warning and uses the higher one, which may break the lower consumer. Knowing when to set `singleton: true` (React, React DOM, any context-based library) versus leaving it off (utility libraries that tolerate multiple instances) is an architect-level judgment call.
@@ -42,6 +58,21 @@ If negotiation fails (incompatible version ranges, or `singleton: true` violated
 `webpack-bundle-analyzer` is a plugin that reads the stats object webpack emits after every build and renders an interactive treemap. Each rectangle is a module; its area is proportional to its parsed (or gzipped) size. The colors group modules by chunk.
 
 The underlying data is `stats.json`, which webpack produces via `--json` or `stats: { all: true }` in config. The stats object is a deep record of every module, every chunk, every asset, every reason a module was included (its "issuer path"). The analyzer is just a viewer — you can also `jq` the stats file directly for scripted audits.
+
+```json
+{
+  "modules": [
+    {
+      "name": "./src/utils/format.js",
+      "size": 1204,
+      "chunks": ["main"],
+      "reasons": [
+        { "moduleName": "./src/index.js", "type": "harmony side effect evaluation" }
+      ]
+    }
+  ]
+}
+```
 
 Key things the analyzer reveals that are invisible from `ls -la dist/`:
 

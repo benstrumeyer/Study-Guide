@@ -148,6 +148,21 @@ The standard mechanism is the **idempotency key**: a unique identifier generated
 3. If found and the original operation is still in progress, return an "in progress" response (or wait, depending on the semantics).
 4. If not found, execute the operation, store the result under the key, then return the result.
 
+```mermaid
+stateDiagram-v2
+    [*] --> Checking: request arrives with idempotency key
+    Checking --> NotFound: key absent from dedup store
+    Checking --> InProgress: key present, operation not finished
+    Checking --> Completed: key present, operation finished
+    NotFound --> Executing: run operation
+    Executing --> Completed: store result with TTL
+    InProgress --> Completed: original attempt finishes
+    Completed --> [*]: return stored result
+    Completed --> Expired: TTL elapses
+    Expired --> [*]: next attempt treated as new operation
+```
+*A retry with the same key never re-executes the side effect — it only ever reads whatever state the first attempt left behind.*
+
 This is not "at-most-once delivery" — the network may still deliver the request multiple times. It is **exactly-once effect under at-least-once delivery**: the transport can retry as many times as it likes, but the side effect (the charge, the order, the email) happens once.
 
 A few design details matter enormously in practice.

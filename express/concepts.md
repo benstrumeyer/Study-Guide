@@ -10,6 +10,13 @@ Express is a minimal, unopinionated web framework for Node.js. It sits just abov
 
 Node's built-in `http` module can handle HTTP requests, but you end up writing your own routing logic, manual header management, and body buffering from scratch every time. Express wraps that complexity so you can declare `app.get('/hello', (req, res) => res.send('hi'))` and have a working route immediately. The app instance is the central registry — routes and middleware attach to it, and `app.listen` binds to a port. `res.json` sets the `Content-Type` header and serializes your object in one call; `res.status(404).send('Not found')` chains status and body fluently.
 
+```json
+{
+  "message": "Welcome to my Express server",
+  "timestamp": "2026-08-07T14:32:01.000Z"
+}
+```
+
 **Handle:** Stand up a running Express server with three routes — a JSON endpoint, a plain-text endpoint, and one that sets a non-200 status — and hit each one with `curl` or a browser, reading the actual status line and body back.
 
 ---
@@ -58,7 +65,15 @@ HTTP request bodies are streams — they don't materialize into objects automati
 
 **Cluster:** The special four-argument `(err, req, res, next)` error middleware and why the arity matters; passing errors with `next(err)`; synchronous throws vs rejected promises and why async errors need explicit forwarding; a centralized error handler; distinguishing operational errors from programmer errors; consistent error response shape; not leaking stack traces to clients.
 
-Express detects an error-handling middleware by inspecting the function's `.length` — it must have exactly four parameters or Express treats it as normal middleware. Synchronous throws inside a route handler are caught by Express automatically; rejected promises are not (without a wrapper or Node's `--unhandled-rejections` behavior), so async handlers need `try/catch` that calls `next(err)`. A single centralized error handler at the bottom of the stack is where you map error types to status codes, strip stack traces from the client-facing response, and log the full detail server-side.
+Express detects an error-handling middleware by inspecting the function's `.length` — it must have exactly four parameters or Express treats it as normal middleware:
+
+```js
+function errorHandler(err, req, res, next) {
+  res.status(err.status || 500).json({ error: err.message });
+}
+```
+
+Synchronous throws inside a route handler are caught by Express automatically; rejected promises are not (without a wrapper or Node's `--unhandled-rejections` behavior), so async handlers need `try/catch` that calls `next(err)`. A single centralized error handler at the bottom of the stack is where you map error types to status codes, strip stack traces from the client-facing response, and log the full detail server-side.
 
 **Handle:** Implement a single centralized error-handling middleware that catches both a thrown synchronous error and a rejected async error (forwarded via `next`), maps them to appropriate status codes, and returns a consistent JSON error shape without leaking internals.
 
@@ -68,7 +83,18 @@ Express detects an error-handling middleware by inspecting the function's `.leng
 
 **Cluster:** Authentication vs authorization; session-cookie auth (server-side session, signed cookie, store) vs token auth (e.g., JWT — stateless, bearer header); where each stores state and the tradeoffs (revocation, scaling, CSRF surface); auth as middleware that populates `req.user`; protecting routes and gating by role; secure cookie flags; password handling done by a vetted library, never hand-rolled crypto.
 
-Session auth stores the session record server-side (in memory, Redis, a database) and hands the client a signed, opaque cookie; the server is the source of truth, so revocation is immediate but you need a shared store for horizontal scaling. Token auth (commonly JWT) encodes claims in a self-contained token the client holds; the server is stateless, which simplifies scaling, but revocation requires a blocklist or short expiry. Both approaches are expressed as middleware that validates the credential, populates `req.user`, and calls `next()` on success or responds with a 401 on failure. Authorization is a separate check — verifying that the authenticated identity has permission — and belongs either in the route middleware chain or in the service layer, not intermingled with auth.
+Session auth stores the session record server-side (in memory, Redis, a database) and hands the client a signed, opaque cookie; the server is the source of truth, so revocation is immediate but you need a shared store for horizontal scaling. Token auth (commonly JWT) encodes claims in a self-contained token the client holds — for example:
+
+```json
+{
+  "sub": "user_123",
+  "role": "admin",
+  "iat": 1718000000,
+  "exp": 1718003600
+}
+```
+
+the server is stateless, which simplifies scaling, but revocation requires a blocklist or short expiry. Both approaches are expressed as middleware that validates the credential, populates `req.user`, and calls `next()` on success or responds with a 401 on failure. Authorization is a separate check — verifying that the authenticated identity has permission — and belongs either in the route middleware chain or in the service layer, not intermingled with auth.
 
 **Handle:** Build an auth middleware that verifies a credential (session or token), attaches the identity to `req.user`, rejects unauthenticated requests with a 401, and gates one route so only an authorized role can reach it (403 otherwise).
 

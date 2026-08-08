@@ -55,11 +55,29 @@ There is an important category that looks like it could be deferred but cannot: 
 
 The test for whether something must be synchronous is: **does the user need this result in order to proceed, and would giving them a false answer cause real harm?** If yes, it must be synchronous. If the user can proceed with a ticket, it can be deferred.
 
+```mermaid
+flowchart TD
+    A["New step in the endpoint"] --> B{"Does the user need this result to proceed?"}
+    B -->|No| E["Defer to background job"]
+    B -->|Yes| C{"Would a false or delayed answer cause real harm?"}
+    C -->|Yes| D["Keep it synchronous, inline"]
+    C -->|No| E
+```
+*Deciding whether a step can leave the request/response cycle.*
+
 ### "Accepted" is a real answer
 
 HTTP has a status code for exactly this situation: `202 Accepted`. The specification says it means "the request has been accepted for processing, but the processing has not been completed." This is not a workaround or a hack — it is a first-class semantic in the protocol.
 
 When you respond with a `202`, you are making a contract with the caller: "I have received your request. I am not telling you the work is done; I am telling you I have committed to doing it." The body of a `202` typically contains enough information for the caller to check back: an ID, a status URL, maybe a human-readable note.
+
+```json
+{
+  "status": "accepted",
+  "jobId": "job_8f21c3",
+  "statusUrl": "/orders/8f21c3/status"
+}
+```
 
 This matters because there is a real difference between a `200 OK` and a `202 Accepted`. A `200` says "here is the result." A `202` says "here is a ticket." Clients that understand this difference know they cannot treat a `202` as final — they know the system will do more work. Systems that respond `200` when they mean `202` are making a false promise: they're handing the user a coat when they actually just took a ticket. If the background work later fails, the user was misinformed.
 

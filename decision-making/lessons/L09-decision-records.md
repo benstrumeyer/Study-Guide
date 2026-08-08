@@ -92,6 +92,17 @@ This is how individual judgment improves over time in the aggregate. On Rung 4, 
 
 Without records and review, this learning happens informally — someone in a meeting says "we always underestimate how long partnerships take to close" — but it doesn't happen systematically. With records and review, you can actually test that claim. You can look at past decisions and see whether partnership timelines were consistently optimistic, by how much, and whether the pattern is stable or getting better.
 
+```mermaid
+stateDiagram-v2
+    [*] --> Active: decision made, record written
+    Active --> Active: review trigger fires,<br/>assumptions still hold
+    Active --> Superseded: a new decision replaces this one
+    Active --> Closed: decision reaches natural resolution
+    Superseded --> [*]
+    Closed --> [*]
+```
+*The Status field is a lifecycle, not a label — most records sit in Active until a trigger moves them.*
+
 This feedback loop is one of the highest-leverage things a decision record enables, and it is almost never the main reason people start writing records. People start writing records to avoid groundhog decisions and to protect institutional memory. They discover the calibration value later, when they start doing reviews and find patterns in their own history that they couldn't have seen otherwise.
 
 ### How records make judgment outlive the individual

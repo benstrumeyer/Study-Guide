@@ -157,6 +157,19 @@ Pinecone uses **pre-filtering**: the metadata filter is applied *before* the ANN
 
 This is a meaningful architectural choice. It means your filter is a hard gate, not a soft hint.
 
+```mermaid
+flowchart TD
+    Q["Query vector + filter arrive"] --> P{"Post-filter or pre-filter?"}
+    P -->|"Naive post-filter<br/>(not what Pinecone does)"| A["Run ANN search over full index<br/>get top-1000 by similarity"]
+    A --> B["Apply metadata filter<br/>to those results"]
+    B --> C["Return survivors<br/>(may be fewer than top_k)"]
+    P -->|"Pinecone's pre-filter"| D["Apply metadata filter first<br/>shrink the candidate set"]
+    D --> E["Run ANN search only<br/>over matching records"]
+    E --> F["Return top_k<br/>(reliable count)"]
+```
+
+*Pinecone narrows the candidate set before the similarity scan runs, instead of scanning everything and discarding non-matches afterward.*
+
 ### Indexed fields and performance
 
 By default, Pinecone indexes all metadata fields for filtering. This is the right default for most workloads.

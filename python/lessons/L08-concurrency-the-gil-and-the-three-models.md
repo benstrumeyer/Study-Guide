@@ -64,6 +64,17 @@ Rule of thumb:
 | I/O-bound (many tasks) | Good | Wasteful | Best |
 | I/O-bound (few tasks, blocking libs) | Good | Wasteful | N/A |
 
+```mermaid
+flowchart TD
+    A{"Is the bottleneck CPU computation or waiting on I/O?"} -->|CPU-bound| B{"Pure Python, or a C-extension that releases the GIL?"}
+    A -->|I/O-bound| C{"How many concurrent tasks?"}
+    B -->|Pure Python| D["Use multiprocessing<br/>(ProcessPoolExecutor)"]
+    B -->|"Releases GIL (e.g. NumPy)"| E["Threads can work<br/>(ThreadPoolExecutor)"]
+    C -->|Tens to low hundreds| F["Use threads<br/>(ThreadPoolExecutor)"]
+    C -->|Thousands| G["Use asyncio<br/>(single event loop)"]
+```
+*The entire Python concurrency decision, reduced to two questions: what's the bottleneck, and how many tasks.*
+
 ### Data sharing and pickling hazards
 
 When threads share state, all the usual hazards apply: race conditions, deadlocks, check-then-act bugs. The GIL protects CPython's internals but does NOT protect your application-level data structures. Two threads can still interleave in ways that corrupt a shared list or dict at the *operation* level even though each individual bytecode instruction is atomic.
@@ -74,6 +85,22 @@ When processes share data, the main mechanisms are:
 - **Manager objects**: a server process holds Python objects and other processes access them via proxies. Flexible but slow.
 
 Not everything is picklable. Lambda functions, local functions defined inside another function, file handles, sockets, and certain third-party objects cannot be pickled. This means they cannot be passed directly to a process pool worker. The workaround is usually to rebuild the un-picklable object *inside* the worker function.
+
+```python
+from multiprocessing import Queue
+from multiprocessing.shared_memory import SharedMemory
+
+# Queue: pickles each item across the process boundary
+q = Queue()
+q.put({"status": 200, "path": "/api/users"})
+item = q.get()  # unpickled automatically on receipt
+
+# shared_memory: raw bytes, no pickling, but manual synchronization
+shm = SharedMemory(create=True, size=1024)
+shm.buf[:5] = b"hello"
+shm.close()
+shm.unlink()
+```
 
 ### `concurrent.futures`: the unifying API
 

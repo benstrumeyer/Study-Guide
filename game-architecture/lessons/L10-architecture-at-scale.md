@@ -90,6 +90,20 @@ Multiplayer adds a dimension that reshapes every other decision. At a high level
 
 **How does your architecture support replication?** Systems with clean, flat, typed state surfaces (ECS components, data-oriented structs) replicate naturally — you can delta-compress component arrays, snapshot archetypes, and transmit diffs. Systems where state is scattered across object methods, C# properties with side effects, or deeply nested class hierarchies require significant marshaling work to replicate.
 
+```csharp
+// Unity Netcode for GameObjects — server-authoritative enemy health
+public class EnemyHealth : NetworkBehaviour
+{
+    public NetworkVariable<int> CurrentHp = new(100);
+
+    public void ApplyDamage(int amount)
+    {
+        if (!IsServer) return;   // only the authoritative side may write
+        CurrentHp.Value -= amount;
+    }
+}
+```
+
 **When do you decide?** The costly mistake is deciding "we'll add multiplayer later" and building an architecture where state is completely intertwined with rendering, UI, and platform concerns. Retroactively extracting simulation state for replication is one of the most expensive refactors in game development. Even if multiplayer is a stretch goal, a "simulation first" architecture — where the simulation can run headlessly, driven by pure inputs, producing explicit state outputs — is the right foundation. This also enables deterministic simulation for testing and replay systems.
 
 ### Build Speed, Iteration Speed, and Runtime Performance
@@ -151,6 +165,16 @@ Read the brief for: genre and scale (how many entities? what kind of gameplay?),
 
 **Step 2: Identify the performance-critical simulation axis.**
 What is the largest N this game needs to simulate per frame? Hundreds of entities? Thousands? Tens of thousands? This determines whether cache-efficient ECS archetype storage pays off at all. If N < 500 under normal gameplay conditions, ECS performance benefits are unlikely to materialize in a way players notice. If N > 5,000, ECS is strongly motivated on performance grounds alone.
+
+```mermaid
+flowchart TD
+    A["How many entities must update per frame?"] -->|"< 500"| B["OO is fine — ECS overhead not worth it"]
+    A -->|"500-5000"| C{"Is the hot path profiled as the bottleneck?"}
+    A -->|"> 5000"| D["ECS or archetype storage strongly motivated"]
+    C -->|"No"| B
+    C -->|"Yes"| E["Hybrid: ECS for the hot subsystem, OO elsewhere"]
+```
+*A rough triage for OO vs ECS vs hybrid — a starting question, not a substitute for actually profiling.*
 
 **Step 3: Map entity types to paradigm.**
 List the major entity categories in the game. For each, ask: Is this a "bulk" entity (many instances, similar behavior, needs fast iteration)? → ECS or lightweight component table. Is this a "unique" entity (one or few instances, complex scripted behavior, deep identity)? → OO. Is this a scene hierarchy concern (spatial containment, transform composition, culling)? → scene graph node.

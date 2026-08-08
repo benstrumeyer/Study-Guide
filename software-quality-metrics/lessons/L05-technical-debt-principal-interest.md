@@ -66,6 +66,17 @@ Not all debt is the same, and naming the kind is not academic — each calls for
 
 This is the legitimate financing tool. You know the better design. You consciously choose not to implement it right now because shipping matters more than perfection right now, and you have a plan to pay it back. "We're hardcoding the tenant ID to get this pilot out; we'll parameterize it when we onboard customer two" is a deliberate-and-prudent debt with a clear trigger for repayment.
 
+```typescript
+// Shortcut: tenant ID hardcoded to ship the pilot by Friday. Repay when
+// customer #2 signs — parameterize TENANT_ID and thread it through the
+// caller chain below. Tracked as DEBT-114.
+const TENANT_ID = "acme-pilot";
+
+function calculateInvoice(order: Order) {
+  return applyDiscount(order, TENANT_ID); // every caller assumes one tenant
+}
+```
+
 The defining features: the decision was conscious, the trade-off was understood, and there is a repayment plan — even an informal one. This kind of debt is not a failure. It is engineering judgment. A team that never takes on deliberate-and-prudent debt is a team that ships late.
 
 The risk: the repayment plan evaporates when the deadline passes. "We'll fix it after launch" is the most frequently broken promise in software. Deliberate-and-prudent debt requires actually writing down the plan and actually revisiting it on a schedule.

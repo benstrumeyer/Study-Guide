@@ -24,6 +24,27 @@ The five resources that matter:
 
 **5. Finalize.** Once every authorization on the order is `valid`, the client submits a CSR (the same DV request you built by hand in L03, just POSTed instead of pasted into a portal) to the order's `finalize` URL. The CA signs it and the order moves to `valid`, exposing a `certificate` URL the client downloads.
 
+```mermaid
+sequenceDiagram
+    participant Client
+    participant CA
+    participant Target as Domain host
+
+    Client->>CA: newAccount, register account key
+    Client->>CA: newOrder, list of domain identifiers
+    CA-->>Client: Order pending, authorization URLs
+    Client->>CA: Fetch authorization, get challenge options
+    Client->>Target: Publish challenge response
+    Client->>CA: Notify challenge ready
+    CA->>Target: Fetch challenge response independently
+    Target-->>CA: Challenge value
+    CA-->>Client: Authorization valid
+    Client->>CA: Finalize with CSR
+    CA-->>Client: Certificate URL
+    Client->>CA: Download certificate
+```
+*The CA always fetches the challenge from its own vantage point on the public internet — it never takes the client's word that the proof was published.*
+
 Concretely, a slice of the exchange looks like this (simplified, headers omitted):
 
 ```

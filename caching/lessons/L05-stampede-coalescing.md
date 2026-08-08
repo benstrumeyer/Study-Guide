@@ -60,6 +60,23 @@ Coalescing adds a coordination layer inside the application tier. The pattern ha
 
 The origin is called exactly once per key per expiry event, regardless of how much concurrent traffic was hitting the key at expiration time.
 
+```mermaid
+sequenceDiagram
+    participant R1 as Request 1
+    participant R2 as Request 2
+    participant Reg as In-flight Registry
+    participant O as Origin
+
+    R1->>Reg: check key, not in-flight, register as owner
+    R1->>O: fetch value
+    R2->>Reg: check key, in-flight, subscribe
+    O-->>R1: value returned
+    R1->>Reg: clear in-flight entry
+    R1-->>R2: deliver value to subscriber
+```
+
+*Only the owning request touches the origin; every subscriber shares its result.*
+
 ### The registry is local to a process — distributed coalescing requires more
 
 An important constraint: the in-flight registry described above lives in the memory of a single application process. On a server with four goroutines the coalescing is perfect — all four share the registry. On a fleet of fifty application servers each running independently, each server has its own registry. If the key expires and all fifty servers receive a request in the same millisecond, you still get fifty origin calls — one per server rather than one per request, which is a massive improvement (fifty instead of forty thousand), but not the theoretical minimum of one.

@@ -48,6 +48,17 @@ Main Menu  →  Playing  →  Paused  →  Playing
              Game Over  ─────────────→ Playing (restart)
 ```
 
+```mermaid
+stateDiagram-v2
+    [*] --> Menu
+    Menu --> Playing: press Start
+    Playing --> Paused: press Pause
+    Paused --> Playing: press Resume
+    Playing --> GameOver: lose condition met
+    GameOver --> Playing: press Restart
+```
+*The same four-state skeleton, drawn as a state machine: the game is in exactly one of these states at any moment.*
+
 Let's walk through each state.
 
 **Main Menu (or Title Screen)**

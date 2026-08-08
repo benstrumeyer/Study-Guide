@@ -32,6 +32,26 @@ When a client connects to port 443, the sequence is:
 
 IIS itself is largely a passenger for steps 1–5. The heavy lifting happens in **HTTP.sys** (kernel mode) and **Schannel** (the Windows TLS implementation in `schannel.dll`). This is why TLS protocol versions and cipher suites are *not* configured in IIS Manager — they are configured at the Windows/Schannel level, and every application that uses Schannel inherits those settings.
 
+```mermaid
+sequenceDiagram
+    participant Client
+    participant HTTPsys as HTTP.sys
+    participant Schannel
+    participant Store as Cert Store (LocalMachine\My)
+
+    Client->>HTTPsys: TCP connect, port 443
+    Client->>HTTPsys: TLS ClientHello (SNI: shop.example.com)
+    HTTPsys->>HTTPsys: Match SNI hostname against binding table
+    HTTPsys->>Store: Look up certificate by thumbprint for this binding
+    Store->>HTTPsys: Certificate + private key handle
+    HTTPsys->>Schannel: Negotiate cipher suite, present certificate
+    Schannel->>Client: ServerHello + Certificate
+    Client->>Schannel: Key exchange
+    Note over Client,Schannel: Symmetric session keys derived
+    Client->>HTTPsys: HTTP request (now encrypted)
+```
+*Certificate selection happens before any HTTP bytes exist — SNI is what makes that selection hostname-aware.*
+
 ### The Windows certificate store
 
 Windows maintains a hierarchical store of certificates. The relevant locations for IIS server certificates are:
@@ -61,7 +81,18 @@ Under the hood, HTTP.sys registers each binding using `netsh http add sslcert`. 
 netsh http show sslcert
 ```
 
-Each entry shows the certificate hash, the application ID (IIS's GUID), and the SNI flag. This is the ground truth — what HTTP.sys will actually use, regardless of what IIS Manager displays.
+Each entry shows the certificate hash, the application ID (IIS's GUID), and the SNI flag. This is the ground truth — what HTTP.sys will actually use, regardless of what IIS Manager displays. A single entry for an SNI binding looks like:
+
+```
+Hostname:port                : shop.example.com:443
+Certificate Hash              : a909502dd82ae41433e6f83886b00d4277a32a7
+Application ID                : {4dc3e181-e14b-4a21-b022-59fc669b0914}
+Certificate Store Name        : My
+Enable Session ID Reuse       : Enabled
+SNI enabled                   : true
+```
+
+If `SNI enabled` reads `false` here for a binding you expect to share an IP with other sites, that binding will act as a fallback for any client that does not send SNI — check "Require Server Name Indication" in the binding dialog.
 
 ### The certificate chain and trust
 

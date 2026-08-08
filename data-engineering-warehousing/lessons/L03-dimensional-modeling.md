@@ -107,6 +107,13 @@ Dimensions change over time. A respondent changes country. A panel changes clien
 
 **SCD Type 1 — Overwrite**: Update the existing row. Simple. Loses history. The fact table row will forever reflect the *current* country, not the country at the time of the completion. Wrong for any historical analysis that cares about the attribute at the time of the event.
 
+```sql
+-- SCD Type 1: overwrite in place, no history kept
+UPDATE dim_respondent
+SET country = 'CA'
+WHERE respondent_id = 98765;
+```
+
 **SCD Type 2 — Add a new row with validity dates**: When an attribute changes, expire the current row (`valid_to = today`) and add a new row (`valid_from = today`, `valid_to = NULL`). The fact table's FK always points to a specific version of the dimension. Historical analysis is correct because the completion's FK points to the row that was valid at the time.
 
 ```sql

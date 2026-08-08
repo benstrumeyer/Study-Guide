@@ -30,6 +30,22 @@ One subtlety worth knowing: case folding in Unicode is not always a simple upper
 
 The `i` flag is the most universally supported flag across all major engines and flavors. If you need only one flag, you will always find `i`.
 
+```python
+import re
+
+# Python: flags combine with bitwise OR, passed to compile/search
+pattern = re.compile(r'^error:', re.IGNORECASE | re.MULTILINE)
+pattern.findall("INFO: ok\nError: disk full\nerror: retrying")
+# => ['Error:', 'error:']
+```
+
+```js
+// JavaScript: flags are a literal suffix on the pattern
+const pattern = /^error:/gim;
+"INFO: ok\nError: disk full\nerror: retrying".match(pattern);
+// => ["Error:", "error:"]
+```
+
 ### The global flag: `g`
 
 The `g` flag does not change what a single match attempt does — it changes how many attempts the engine makes and how the result is returned.

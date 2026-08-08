@@ -50,7 +50,26 @@ Between the two extremes sit two more patterns that deserve examination because 
 
 **Design tokens as the lowest-coupling layer.** Design tokens are design decisions expressed as data: a named color value, a named spacing increment, a named font weight. Rather than encoding these into component implementations, you distribute the tokens themselves — as CSS custom properties, as a JSON file that a build tool processes, as a Sass variable file. Each remote then imports and uses the tokens, but builds its own component implementations.
 
-This is low-coupling at the design-decisions layer and higher-coupling at the component layer — because you are not sharing components at all. Each remote is responsible for writing its own `Button`, its own `Card`, its own `Input`. They all look visually consistent because they draw from the same token values (the same "red" value, the same spacing scale). But the component implementations are separate code owned by separate teams. When the platform team updates the warning color token, every remote picks it up on its own next rebuild without a synchronized deploy. The tradeoff is that component behaviors and interaction patterns can still diverge — the button shapes might differ, the focus ring styles might differ, the hover states might differ — because there is nothing enforcing that all remotes implement components identically. Tokens give you consistent brand data; they do not give you consistent component behavior.
+This is low-coupling at the design-decisions layer and higher-coupling at the component layer — because you are not sharing components at all. Each remote is responsible for writing its own `Button`, its own `Card`, its own `Input`. They all look visually consistent because they draw from the same token values (the same "red" value, the same spacing scale). But the component implementations are separate code owned by separate teams.
+
+```json
+{
+  "color.brand.primary": "#1a56db",
+  "color.feedback.warning": "#b45309",
+  "spacing.sm": "8px",
+  "spacing.md": "16px",
+  "font.weight.bold": 700
+}
+```
+
+```css
+.button-primary {
+  background: var(--color-brand-primary);
+  padding: var(--spacing-sm) var(--spacing-md);
+}
+```
+
+Each remote consumes the same token values but writes and owns its own `.button-primary` rule. When the platform team updates the warning color token, every remote picks it up on its own next rebuild without a synchronized deploy. The tradeoff is that component behaviors and interaction patterns can still diverge — the button shapes might differ, the focus ring styles might differ, the hover states might differ — because there is nothing enforcing that all remotes implement components identically. Tokens give you consistent brand data; they do not give you consistent component behavior.
 
 **Web components and custom elements as a framework-agnostic distribution format.** A design system distributed as Web Components (using the Custom Elements API) can be consumed by a React remote, a Vue remote, an Angular remote, and a plain-HTML remote without framework-specific adapters. The component is defined once as a custom element registered in the browser's element registry. Every remote uses the HTML tag, which the browser resolves against the registry. This is useful in architectures where remotes are built with different frameworks — a common situation in large organizations where different teams have different toolchain histories. The tradeoff is that Web Components have a specific feel and set of constraints — styling via shadow DOM can be surprising, event-based APIs feel different from React's props model — and not all design system components map cleanly to this model.
 

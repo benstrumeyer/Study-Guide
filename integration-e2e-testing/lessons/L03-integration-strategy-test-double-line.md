@@ -42,6 +42,16 @@ The critical distinction from a stub: a mock is an assertion mechanism, not just
 
 The risk with mocks is that they tightly couple the test to the implementation's communication pattern. If you refactor the order module to batch emails instead of sending one at a time, and the observable behavior is the same, the mock fails because the call pattern changed. This is the right failure if you intended to assert on the calling convention; it is an annoying false negative if you did not mean to. Choose mocks deliberately when the interaction itself is the thing being verified.
 
+```typescript
+// Stub: just returns something so the code has data to work with
+const pricingService = { getPrice: () => 9.99 };
+
+// Mock: asserts on the interaction itself
+const emailService = { send: jest.fn() };
+await placeOrder(order, { pricingService, emailService });
+expect(emailService.send).toHaveBeenCalledWith(order.customerEmail, "order-confirmation");
+```
+
 #### Fake
 
 A fake is a real, working, lightweight implementation that is suitable for tests but not for production. It is not a stand-in that returns canned answers — it actually does the work, just in a simplified way.
@@ -96,6 +106,22 @@ Third-party payment gateways, external email providers, SMS services, and upstre
 For these, you want a stub (for passive input-control: "the payment gateway returns a success response") or a fake (for behavioral coverage: a local in-memory implementation of the payment protocol). You might also reach for record-and-replay, which captures real interactions once and replays them in tests — but that is a technique for later rungs.
 
 The deciding question is not "is this real?" but "does running this real give me integration confidence I cannot get more cheaply another way?" For your own database: yes. For a third-party API: almost always no, especially once you combine a contract or a well-maintained fake with verification against the real thing in a pre-deploy environment.
+
+```mermaid
+flowchart TD
+    A[Collaborator this operation touches] --> B{"Cheap, deterministic,<br/>and yours to operate?"}
+    B -->|Yes| C{"Is this where real<br/>integration bugs hide?"}
+    C -->|Yes| D[Run it real]
+    C -->|No| E[Double it]
+    B -->|No| E
+    E --> F{"What job does<br/>the double need to do?"}
+    F -->|"Return controlled data"| G[Stub]
+    F -->|"Verify how it was called"| H[Mock]
+    F -->|"Behave like the real thing, lightweight"| I[Fake]
+    F -->|"Record calls for later inspection"| J[Spy]
+```
+
+*Deciding whether a collaborator runs real or gets doubled, and which kind of double to reach for.*
 
 ### Over-mocking: the silent green failure
 

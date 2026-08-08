@@ -45,6 +45,22 @@ When you call `io.to("room-42").emit("update", data)` on node 1 with a Redis ada
 
 The result: a message from any node reaches every socket in the room, regardless of which node they connected to.
 
+```mermaid
+sequenceDiagram
+    participant ClientA
+    participant NodeA as Node A
+    participant Redis
+    participant NodeB as Node B
+    participant ClientB
+    ClientA->>NodeA: emit "broadcast-to-room"
+    NodeA->>Redis: publish to room channel
+    Redis-->>NodeA: deliver to locally-connected sockets
+    Redis-->>NodeB: deliver to subscribed node
+    NodeB->>ClientB: emit "room-message" to local socket
+    NodeA->>ClientA: emit "room-message" to local socket
+```
+*Redis Pub/Sub is the switchboard between the floor panels — neither node needs to know the other's local socket map.*
+
 ### The two Redis adapter flavors
 
 **`@socket.io/redis-adapter` (Pub/Sub adapter):** The original. Uses Redis Pub/Sub. Each Socket.IO server publishes to and subscribes from Redis channels. Simple and battle-tested. The weakness: if the Redis connection is severed, in-flight broadcasts are silently dropped. The server does not buffer or retry; it just loses the messages.

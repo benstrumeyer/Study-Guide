@@ -28,6 +28,16 @@ Flakiness is not random. Every flaky test belongs to one of a small, finite set 
 
 **Async timing / missing awaits.** The test kicks off an asynchronous operation — a fetch, a database write, an event emission — and then checks the result before the operation has actually completed. On a fast machine or an unloaded CI runner, the operation finishes first anyway and the test passes. On a slow runner, or when the event loop is busy, the check races ahead and finds stale state. The tell is a failure message that looks like "expected X but got undefined" or an element-not-found error in a UI test, where X is clearly the thing the async operation would have produced. The fix is always to await the actual completion signal — the promise, the callback, the event — rather than assuming the operation will be done by the time the assertion runs.
 
+```javascript
+// flaky — assertion can run before the write finishes
+saveUser(user);
+expect(db.users.count()).toBe(1);
+
+// fixed — await the real completion signal
+await saveUser(user);
+expect(db.users.count()).toBe(1);
+```
+
 **Order dependence / leaked state.** A test silently depends on state left behind by an earlier test: a row in the database, a module-level variable mutated by the setup of test A, a temp file that test B expects to already exist. In a serial run this state is always present because test A always runs first. In a parallelized run the order varies, and now test B sometimes runs first and fails. The tell is a test that passes alone but fails in-suite, or that fails intermittently under parallelism when it never failed serially. This is the isolation defect from rung 3, now showing up intermittently as parallel scheduling varies. The fix is to make the test own its setup: create the state it needs in its own setup block, and tear it down — or isolate it in a schema or namespace — so no test can see another's residue.
 
 **Time and timezone dependence.** The test reads the real clock — `new Date()`, `DateTime.now()`, or equivalent — and then reasons about the result in a way that only holds true at certain times. A test that checks "the event happened today" will fail if it runs at 23:59:59 and the event's timestamp was written just after midnight. A test written in one timezone will fail on a CI runner in another. The tell is failures that cluster at hour or day boundaries, or tests that pass locally (developer machine timezone) but fail on CI (UTC). The fix is to replace the real clock with a controlled one — a fake timer that you advance explicitly — so the test never reads the real wall clock.

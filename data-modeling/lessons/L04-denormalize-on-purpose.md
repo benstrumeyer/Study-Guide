@@ -32,6 +32,20 @@ There is a small, concrete set of things you can actually do when you decide to 
 
 **Collapsed JSON child.** You take a one-to-many relationship and serialize the "many" side into a JSON or array column on the parent row. A product with multiple images might store those images as a JSON array inside the product row rather than in a separate `product_images` table. The benefit is that reading a product and all its images requires fetching one row instead of a join. The cost is that partial updates to the child set (adding one image, removing one image) require reading the entire array, modifying it, and writing it back — and any concurrent writer doing the same thing will collide unless you handle it carefully.
 
+```json
+{
+  "id": 4821,
+  "name": "Trail Running Shoe — Ridge 3",
+  "price_cents": 12900,
+  "category_id": 55,
+  "images": [
+    { "url": "https://cdn.example.com/4821/main.jpg", "sort_order": 0 },
+    { "url": "https://cdn.example.com/4821/side.jpg", "sort_order": 1 }
+  ]
+}
+```
+*A `product_images` table collapsed into the parent row: one read fetches the product and every image together.*
+
 **Materialized view.** You ask the database to maintain a query result as a physical table that can be indexed. The database itself is now responsible for keeping the view populated. The benefit is the view is always queryable like a regular table, potentially with its own indexes. The cost is not zero: most engines require an explicit refresh step (either triggered or scheduled), the refresh can take a lock on the view, and during the refresh window the view is either stale or unavailable depending on the engine. A materialized view is not a magic free read — it is a scheduled sync job that lives inside the database.
 
 ### The bill: every duplicate is a fact to sync forever

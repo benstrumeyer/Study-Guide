@@ -23,6 +23,18 @@ This is why model choice is not a leaderboard lookup. The public benchmark (MTEB
 
 An embedding model is a neural network — typically a transformer encoder — that reads your text and outputs a fixed-length list of floating-point numbers. For a 1 536-dimensional model, every chunk of text becomes a point in 1 536-dimensional space, regardless of whether the input was three words or three hundred.
 
+A real embedding API call returns exactly that — an index and a vector of floats, wrapped in a small envelope:
+
+```json
+{
+  "data": [
+    {"index": 0, "embedding": [0.0123, -0.0087, 0.0451, "...1533 more floats"]}
+  ],
+  "model": "text-embedding-3-small",
+  "usage": {"prompt_tokens": 8, "total_tokens": 8}
+}
+```
+
 The numbers themselves are meaningless individually. What matters is the geometric relationships between vectors. Two vectors that are "close" in that space came from texts that the model judged semantically related during training.
 
 ### Distance metrics: cosine, dot-product, Euclidean

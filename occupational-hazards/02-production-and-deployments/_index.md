@@ -10,6 +10,20 @@
 - **No documented rollback plan** — Before every deploy, write down the exact rollback steps (git revert SHA, feature-flag flip, or re-deploy prior image) and confirm they work in staging; paste the plan into the deploy ticket.
 - **Shipping without watching the deploy** — Stay live in your observability dashboard (error rate, latency p99, key business metrics) for at least 15 minutes post-deploy; set an alert threshold before you ship.
 - **Big-bang 0-to-100% rollout with no canary** — Use a canary or progressive rollout (1% → 10% → 50% → 100%) with automated rollback triggers on error-rate spike; never go straight to full traffic for a risky change.
+
+```mermaid
+flowchart TD
+    A["Deploy to 1% of traffic"] --> B{"Error rate spike?"}
+    B -- yes --> R["Auto-rollback"]
+    B -- no --> C["Ramp to 10%"]
+    C --> D{"Error rate spike?"}
+    D -- yes --> R
+    D -- no --> E["Ramp to 50%"]
+    E --> F{"Error rate spike?"}
+    F -- yes --> R
+    F -- no --> G["Ramp to 100%"]
+```
+*Each rollout stage gates on error-rate before advancing to the next.*
 - **Irreversible prod operations without a dry-run** — Run with `--dry-run` (or equivalent) first, capture the output, confirm it matches intent, then execute for real; applies to migrations, bulk scripts, and infrastructure changes.
 - **Manual SSH production changes** — All prod changes go through CI/CD or an audited run-book; if a hotfix truly requires SSH, immediately codify it in a follow-up commit so config drift doesn't persist.
 - **Staging that diverges from prod** — Staging must mirror prod's infra tier, env vars, data shape (anonymized), and dependency versions; treat staging drift as a P2 bug.

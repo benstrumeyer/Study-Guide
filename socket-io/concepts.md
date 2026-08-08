@@ -27,6 +27,13 @@ Socket.IO organizes communication around named events rather than raw byte strea
 
 **Handle:** Implement a round-trip where the client emits an event, the server processes it and replies via an acknowledgement callback with a timeout, and the client distinguishes three outcomes: success, server-side error, and timed-out/no response.
 
+```javascript
+socket.timeout(5000).emit("orderPlaced", { orderId: "42", qty: 2 }, (err, result) => {
+  if (err) return console.log("ack timed out — outcome unknown, not failure");
+  console.log("server acked:", result); // { ok: true, orderId: "ORD-9182" }
+});
+```
+
 ---
 
 ## Rung 3 · [Novice] — Rooms, Namespaces, and Broadcasting
@@ -46,6 +53,16 @@ Namespaces (`/admin`, `/chat`) are application-level channels that share the und
 Engine.IO owns the actual connection. On first contact it establishes an HTTP long-polling session and returns a handshake payload — session ID (`sid`), a list of supported upgrades (typically `["websocket"]`), `pingInterval`, `pingTimeout`, and `maxPayload`. The upgrade to WebSocket happens as a probe: the client opens a WebSocket, sends a `2probe` packet (Engine.IO type 2 = ping), the server replies `3probe` (pong), then the client sends a `5` (upgrade) packet and both sides switch over. Polling-first maximizes connection success through corporate proxies, captive portals, and load balancers that terminate WebSocket upgrades. Once on WebSocket, Engine.IO maintains liveness via ping/pong at the configured `pingInterval` (default 25 s) with a `pingTimeout` (default 20 s) before declaring the connection dead. Socket.IO adds its own framing on top of Engine.IO packets — a bare `ws://` server will not speak Socket.IO, and vice versa.
 
 **Handle:** Capture a real connection in browser DevTools. Identify the polling handshake request and response, the WebSocket upgrade probe exchange, and the recurring ping/pong frames. Explain why a client stuck on polling still works, just less efficiently.
+
+```json
+{
+  "sid": "wZzR9v3wJvNijQzXAAAB",
+  "upgrades": ["websocket"],
+  "pingInterval": 25000,
+  "pingTimeout": 20000,
+  "maxPayload": 1000000
+}
+```
 
 ---
 
@@ -86,6 +103,12 @@ The Socket.IO client reconnects automatically by default with exponential backof
 A single Node.js process has a connection ceiling (roughly proportional to available memory and file descriptors — check current OS limits and your runtime's constraints for hard numbers). Horizontal scaling requires two things. First, **sticky sessions** (session affinity) at the load balancer: because the polling phase of Engine.IO sends multiple HTTP requests that must all hit the same server, IP-hash or cookie-based affinity is mandatory during the handshake. If affinity breaks, clients receive HTTP 400 errors on polling requests because the receiving server has no record of the session. Once a client is fully upgraded to WebSocket, the TCP connection is pinned, but affinity still protects the upgrade window. Second, an **adapter** that bridges rooms and broadcasts across processes. The `@socket.io/redis-adapter` uses Redis Pub/Sub (or the newer streams-based variant) so that `io.to(room).emit(...)` on node A reaches clients on node B. When Redis becomes unavailable, broadcasts collapse to local-only — the adapter fails open rather than halting, meaning cross-node events silently drop. Understand this failure mode before deploying. Sticky sessions can be relaxed if you disable HTTP long-polling transport entirely (`transports: ['websocket']` on the client), but this sacrifices the fallback that makes Socket.IO resilient in hostile network environments.
 
 **Handle:** Stand up two or more Socket.IO nodes behind a load balancer with sticky sessions and a Redis (or comparable) adapter. Prove a broadcast from node A reaches a client on node B. Then deliberately remove sticky session affinity and observe the 400-series errors that appear during polling handshakes.
+
+```javascript
+const pubClient = new Redis({ host: "localhost", port: 6379 });
+const subClient = pubClient.duplicate(); // subscriber mode can't issue other commands
+io.adapter(createAdapter(pubClient, subClient));
+```
 
 ---
 

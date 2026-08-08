@@ -54,6 +54,20 @@ The key insight: `shutdown()` is called every time a scene stops. If you restart
 | `this.scene.get(key)` | Get a reference to another live scene instance. |
 | `this.scene.sendToBack()` / `bringToTop()` | Control render order among parallel scenes. |
 
+```mermaid
+stateDiagram-v2
+    [*] --> Active: start() / launch()
+    Active --> Paused: pause()
+    Paused --> Active: resume()
+    Active --> Sleeping: sleep()
+    Sleeping --> Active: wake()
+    Active --> Stopped: stop()
+    Paused --> Stopped: stop()
+    Sleeping --> Stopped: stop()
+    Stopped --> [*]
+```
+*A scene is always in exactly one of these states — paused keeps it rendering, sleeping stops rendering too, which is the distinction Pitfall 6 turns on.*
+
 ### Parallel Scenes and the HUD Pattern
 
 When you call `this.scene.launch('HUDScene')` from inside `GameScene`, both scenes run simultaneously. They each have their own `update()` call each frame. HUDScene draws on top of GameScene by default (launched scenes land at the top of the display stack).

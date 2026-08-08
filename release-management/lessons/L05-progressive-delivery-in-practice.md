@@ -40,6 +40,25 @@ The percentage you start with is a risk management decision. It is not a technic
 
 Each successive percentage is a ring. Ring 0 is your internal employees and staging environments (dogfooding). Ring 1 might be 1% of production users. Ring 2 might be 10%. Ring 3 might be 50%. Ring 4 is 100% — general availability. Some teams add named cohorts before percentage rings: beta users who've opted in, users in a low-risk geography, users on a specific client version. The shape of the ring ladder is specific to your team, your traffic volume, and the sensitivity of the change. The principle is the same regardless: incremental, instrumented, reversible.
 
+```mermaid
+stateDiagram-v2
+    [*] --> DarkDeployed
+    DarkDeployed --> Ring0Internal: enable for internal ring
+    Ring0Internal --> Ring1: gate passes, bake time elapsed
+    Ring1 --> Ring2: gate passes, bake time elapsed
+    Ring2 --> Ring3: gate passes, bake time elapsed
+    Ring3 --> GA: gate passes, bake time elapsed
+    GA --> [*]: flag scheduled for cleanup
+
+    Ring0Internal --> Killed: gate fails
+    Ring1 --> Killed: gate fails
+    Ring2 --> Killed: gate fails
+    Ring3 --> Killed: gate fails
+    Killed --> [*]: flag flipped to 0%
+```
+
+*A rollout is in exactly one ring at a time; a failed gate drops it straight to Killed, not back a ring.*
+
 ### The Two Questions Progressive Delivery Answers
 
 There is a conceptual trap that catches intermediate practitioners: conflating infrastructure health with release readiness. Progressive delivery actually surfaces answers to two distinct questions, and it is important to keep them separate.

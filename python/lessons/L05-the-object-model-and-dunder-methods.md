@@ -390,6 +390,18 @@ Returning `None` from a dunder silently produces `None` as the result of the ope
 
 **Fix:** always end binary dunders with `return NotImplemented`, not `return None` and not just falling off the end.
 
+```mermaid
+flowchart TD
+    A["a + b evaluated"] --> B["Call a.__add__(b)"]
+    B --> C{"Returned NotImplemented?"}
+    C -->|No| D["Use that result"]
+    C -->|Yes| E["Call b.__radd__(a)"]
+    E --> F{"Returned NotImplemented?"}
+    F -->|No| D
+    F -->|Yes| G["Raise TypeError"]
+```
+*Python's fallback for binary operators: only after both sides decline does the interpreter give up.*
+
 ---
 
 ### 4. Mutating `self` inside arithmetic dunders

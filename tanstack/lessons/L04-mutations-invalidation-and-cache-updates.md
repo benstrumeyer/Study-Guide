@@ -32,6 +32,18 @@ idle → (call mutate) → pending → success
        (call reset)  ← ──────────┘
 ```
 
+```mermaid
+stateDiagram-v2
+  [*] --> idle
+  idle --> pending: mutate called
+  pending --> success: mutationFn resolves
+  pending --> error: mutationFn rejects
+  success --> idle: reset called
+  error --> idle: reset called
+```
+
+*`reset()` is the only way back to `idle` — a settled mutation otherwise stays in `success` or `error` until the component calls `mutate` again.*
+
 The hook returns `{ mutate, mutateAsync, status, isPending, isSuccess, isError, data, error, variables, reset }`.
 
 - **`mutate(variables)`** fires the mutation function and is fire-and-forget from the call site. Errors are caught internally and surfaced via `isError`/`error`.
@@ -117,6 +129,16 @@ The `predicate` is the escape hatch. Use it when prefix matching and `exact` are
 - `predicate` — custom function
 
 These filters are also used by `removeQueries`, `cancelQueries`, `refetchQueries`, and `resetQueries`. Learn the filter shape once; it applies everywhere.
+
+```ts
+// A concrete QueryFilter, as passed to invalidateQueries
+{
+  queryKey: ['todos'],
+  exact: false,
+  type: 'active',
+  stale: undefined,
+}
+```
 
 ---
 

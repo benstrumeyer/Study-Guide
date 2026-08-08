@@ -49,6 +49,20 @@ The consumer's test suite does not call the real provider. Instead, it runs agai
 
 The consumer writes that expectation before making the call. Then the test runs the real consumer code against the mock provider. If the consumer code correctly parses the response and does something meaningful with `name` and `email`, the test passes. The mock provider enforces that the consumer actually issues the expected request — the right method, path, headers, and body.
 
+```javascript
+await provider
+  .given("a user with id 42 exists")
+  .uponReceiving("get user 42")
+  .withRequest({ method: "GET", path: "/users/42" })
+  .willRespondWith({
+    status: 200,
+    body: { id: 42, name: like("Test User"), email: like("t@example.com") },
+  });
+
+const user = await userClient.getUser(42);
+expect(user.name).toBeTruthy();
+```
+
 This means the consumer's test is not a fiction. It exercises the real consumer code — the actual HTTP client, the actual deserialization, the actual business logic that consumes the response. Only the far end (the provider) is a controlled stand-in. That is precisely the right double-line from Rung 3: you mock at the network boundary, where you do not own the implementation.
 
 ### Step 2 — The contract is emitted as a byproduct
@@ -77,6 +91,26 @@ The provider's build pipeline pulls the contract from the broker and runs a **pr
 - It checks that the response matches the expectations recorded in the contract — the right status code, the right fields present, values matching any matchers the consumer declared.
 
 If the provider's response satisfies the contract, verification passes and the result is published back to the broker. If the provider has dropped a field, changed a status code, or broken its response structure in a way the consumer depends on, verification fails — in the provider's own build, before anyone deployed anything.
+
+```mermaid
+sequenceDiagram
+    participant Consumer as Consumer Tests
+    participant Mock as Mock Provider
+    participant Broker as Contract Broker
+    participant Verifier as Provider Verification
+    participant Provider as Provider Service
+
+    Consumer->>Mock: GET /users/42
+    Mock-->>Consumer: 200 with name, email
+    Consumer->>Broker: publish generated contract
+    Verifier->>Broker: pull contract
+    Verifier->>Provider: run state hook, user 42 exists
+    Verifier->>Provider: replay GET /users/42
+    Provider-->>Verifier: 200 with name, email
+    Verifier->>Broker: publish verification result
+```
+
+*Consumer and provider each verify their half of the interface independently, coordinated only through the broker.*
 
 ### Why this catches breakage earlier than a shared environment
 

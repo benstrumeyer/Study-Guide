@@ -71,6 +71,21 @@ The query string begins with a `?` and carries key-value pairs separated by `&`.
 
 The fragment begins with `#` and is the odd one out in this list, because it **never leaves the browser**. When you type a URL with a fragment into the address bar and press Enter, the browser strips the fragment off before sending the request to the server. The server receives the path and query string, but it never sees `#introduction`. The fragment is a purely client-side instruction: once the browser has the page loaded, scroll to the element with `id="introduction"` or, in single-page applications, change the displayed view to the one named "introduction." Because the server never sees it, the fragment cannot be used for server-side routing or access control. Developers sometimes mistakenly assume a `#token` in a URL is secure because it is not in the server logs — but it is still visible in the browser address bar and can be extracted by JavaScript on the page.
 
+The browser exposes this same breakdown programmatically. The `URL` object parses a string into exactly these parts:
+
+```javascript
+const url = new URL(
+  "https://www.example.com:443/articles/web-basics?page=2&sort=asc#introduction"
+);
+
+url.protocol   // "https:"
+url.hostname   // "www.example.com"
+url.port       // "" (default 443, so it's omitted)
+url.pathname   // "/articles/web-basics"
+url.search     // "?page=2&sort=asc"
+url.hash       // "#introduction"
+```
+
 ### What the server actually receives
 
 When you press Enter or click a link, the browser constructs an HTTP request. Strip away everything else and an HTTP/1.1 request is a text document with two parts: a **request line** and **headers** (and sometimes a **body** for POST/PUT requests, which we are not sending in a simple page load).
@@ -118,6 +133,26 @@ Here is why. The server's response to your initial `GET /articles/web-basics` re
 When the browser receives that HTML and starts parsing it, it discovers each of those references and fires a brand-new request for each one. CSS files, JavaScript files, images, fonts, icons, analytics beacons, third-party widgets — each one is a separate HTTP request/response cycle. The browser does not wait for each one to fully complete before starting the next; it fires many of them in parallel. But each one still requires its own round trip to a server.
 
 The practical consequence is that "loading a page" is better thought of as orchestrating a small fleet of requests. The HTML document is the captain — it arrives first and tells the browser what else to go fetch. Sub-resources are the crew members that follow.
+
+```mermaid
+sequenceDiagram
+    participant Browser
+    participant Server as example.com
+    Browser->>Server: GET /articles/web-basics
+    Server-->>Browser: 200 OK, HTML body
+    Note over Browser: Parses HTML, discovers references
+    par Fetch stylesheet
+        Browser->>Server: GET /styles/main.css
+        Server-->>Browser: 200 OK, CSS body
+    and Fetch script
+        Browser->>Server: GET /js/app.js
+        Server-->>Browser: 200 OK, JS body
+    and Fetch image
+        Browser->>Server: GET /images/hero.jpg
+        Server-->>Browser: 200 OK, image bytes
+    end
+```
+*The HTML document arrives first and tells the browser what else to fetch; sub-resource requests then fire in parallel.*
 
 This is not a flaw. It is the design. By separating content into discrete resources, servers can cache each one independently, CDNs can serve images from edge nodes close to the user, and browsers can prioritize what to fetch first. But it also means the web's performance characteristics are deeply tied to how many requests a page requires, how large each one is, and in what order they must complete.
 

@@ -117,6 +117,16 @@ When you pick up a new feature, run through this decomposition before writing an
 
 7. **Review the assignments after the feature lands.** Were your calls right? Did the spiked parts turn out to have crisp enough behavior to have been TDD'd? Did the strict-TDD parts turn out to depend on external behavior you should have integration-tested? This retrospective is how you calibrate your judgment over time.
 
+```mermaid
+flowchart TD
+    A["Part of the feature"] --> B{"Inputs and outputs crisp?"}
+    B -->|No| C["Spike-then-rederive"]
+    B -->|Yes| D{"Where does the risk live?"}
+    D -->|"In the logic"| E["Strict TDD"]
+    D -->|"At the seam"| F["Integration coverage"]
+```
+*Two questions route each part of a feature to the testing discipline that actually matches its risk.*
+
 ---
 
 ## Produce the Artifact

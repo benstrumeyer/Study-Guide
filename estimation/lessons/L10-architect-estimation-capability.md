@@ -68,6 +68,20 @@ When a team's estimates are not believed — by leadership, by other teams, by t
 
 **The vocabulary is absent.** Leadership conflates estimates with commitments. When an engineer says "I think that'll take two weeks," it is heard as a promise. The engineer learns to avoid saying anything at all until certain, which means information stops flowing upward at exactly the moments it is most needed.
 
+```mermaid
+flowchart TD
+    Sym["Estimates aren't believed"] --> Q1{"Work finishes<br/>much earlier than estimated?"}
+    Q1 -- Yes --> Sand["Fear-driven sandbagging"]
+    Q1 -- No --> Q2{"Slips surface only<br/>at the deadline?"}
+    Q2 -- Yes --> Shoot["Shoot-the-messenger"]
+    Q2 -- No --> Q3{"Ranges get flattened<br/>to a single date?"}
+    Q3 -- Yes --> Flat["Leadership forcing single numbers"]
+    Q3 -- No --> Q4{"Same biases recur<br/>project after project?"}
+    Q4 -- Yes --> Loop["No feedback loop"]
+    Q4 -- No --> Vocab["Vocabulary conflation"]
+```
+*Most trust failures trace to one dominant cause — diagnose it before prescribing a fix.*
+
 ### Re-engineering incentives so honesty is easiest
 
 This is the capstone skill. It is not enough to diagnose the incentive problem; you have to change the structure so that honest behavior becomes the path of least resistance.

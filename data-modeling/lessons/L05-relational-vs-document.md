@@ -46,6 +46,20 @@ A document store keeps each aggregate as one document — typically a blob of JS
 
 At write time, the same logic applies in reverse. When the cart changes, you write the new version of the document. The database replaces or patches it. One network round trip, one write. If the document's internal consistency invariant is satisfied before you write, the database commits it as a whole. You get atomicity within the document for free.
 
+```json
+{
+  "_id": "cart_9f2a1",
+  "customer_id": 42,
+  "status": "active",
+  "line_items": [
+    { "product_id": 4821, "name_snapshot": "Ridge 3", "unit_price_cents": 12900, "quantity": 1 },
+    { "product_id": 5510, "name_snapshot": "Trail Socks", "unit_price_cents": 1400, "quantity": 2 }
+  ],
+  "total_cents": 15700
+}
+```
+*One document, one read, one write — the cart and its line items travel together because they are the same aggregate.*
+
 The costs are real and worth naming explicitly.
 
 **Cross-document consistency is gone.** Document stores do not enforce foreign keys across documents. If a product's price changes in the products collection, none of the cart documents that already embed that price are automatically updated. You must handle that in application logic — or accept that embedded prices are intentional snapshots rather than live references. The moment you treat embedded data as a live reference rather than a snapshot, you have silently taken on a synchronization burden the database will never help you with.

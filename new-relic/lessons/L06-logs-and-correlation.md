@@ -39,6 +39,24 @@ NR-LINKING|<entity.guid>|<hostname>|<trace.id>|<span.id>|<entity.name>|
 
 New Relic's log ingest pipeline parses this token on arrival and promotes its contents to top-level attributes, so the querying experience is identical regardless of whether you used JSON or text format.
 
+Once parsed, that log line is a `Log` row with the same correlation fields a `Span` carries — this is the whole trick:
+
+```json
+{
+  "eventType": "Log",
+  "timestamp": 1749825607841,
+  "message": "slow query detected: SELECT * FROM orders WHERE customer_id = 8821 took 4498ms",
+  "level": "WARN",
+  "trace.id": "4bf92f3577b34da6a3ce929d0e0e4736",
+  "span.id": "00f067aa0ba902b7",
+  "entity.guid": "MzYxMDzY2fEFQTXxBUFBMSUNBVElPTnw0NTY3",
+  "entity.name": "order-service",
+  "hostname": "order-prod-03"
+}
+```
+
+*Same `trace.id` and `span.id` as the span it explains — the UI join is a plain `WHERE` clause.*
+
 **2. Log forwarding** — the decorated log records need to physically arrive in NRDB. There are several paths:
 
 - **APM agent built-in forwarder (default on modern agents):** The agent itself batches log records and ships them to New Relic's Log API over HTTPS. No third-party shipper is needed. This is the zero-config path for most teams.

@@ -36,6 +36,18 @@ IA has three components:
 
 **Navigation.** The controls — tabs, sidebars, breadcrumbs, menus, pagination, search — that let users move through the structure. Navigation is downstream of IA. You choose navigation patterns after you understand the structure's depth and breadth, not before.
 
+```json
+{
+  "label": "Claims",
+  "path": "/claims",
+  "children": [
+    { "label": "Open Claims", "path": "/claims/open" },
+    { "label": "Submit a Claim", "path": "/claims/new" }
+  ]
+}
+```
+*The IA tree expressed as the config a nav component would actually consume — user-language labels, not internal names.*
+
 ### IA must mirror users' categories, not your schema
 
 There is a reliable failure mode in product development: the team structures the product to match how they think about the product. Engineers organize features by the database tables they touch. PMs organize features by the team that owns them. Product areas grow to reflect the org chart, not user needs.

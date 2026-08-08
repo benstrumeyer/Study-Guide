@@ -24,6 +24,16 @@ The red-green-refactor loop is the three-beat rhythm that enforces this:
 
 That is the whole loop. Everything else in TDD is commentary on these three beats. This lesson is about internalizing them at a muscle-memory level before you worry about doing them gracefully.
 
+```mermaid
+stateDiagram-v2
+    [*] --> Red
+    Red --> Green: minimum code passes
+    Green --> Refactor: structure improves, behavior unchanged
+    Refactor --> Red: next failing test
+    Refactor --> [*]: done for now
+```
+*The three-beat rhythm — each state is a distinct mental mode, and you never wear two hats at once.*
+
 ---
 
 ## What's actually happening

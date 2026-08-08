@@ -73,6 +73,10 @@ p5.js exposes `noise(x)`, `noise(x, y)`, and `noise(x, y, z)`. The function alwa
 
 **Octaves and falloff**: By default p5 noise has a certain roughness. `noiseDetail(lod, falloff)` lets you add octaves (`lod` = level of detail) for finer texture, and control how much influence each octave has (`falloff`). More octaves = more fine-grained detail. You rarely need to touch this, but it exists.
 
+```js
+noiseDetail(4, 0.6); // 4 octaves, each contributing 60% of the previous one's amplitude
+```
+
 For a 2D flow field you sample `noise(x * scale, y * scale)` where `x` and `y` are grid cell coordinates, and `scale` is a small number like 0.005. This produces a smooth 2D landscape of values in [0, 1] that you then map to angles.
 
 ### noiseSeed and randomSeed

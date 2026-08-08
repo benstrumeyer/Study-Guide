@@ -40,6 +40,26 @@ The three skills in sequence are:
 
 Once you have all three, you know your next action. Before you have all three, any action you take is a guess.
 
+```mermaid
+flowchart TD
+  A["Failed CI run"] --> B["Find failing step"]
+  B --> C["Locate first error<br/>(not the summary line)"]
+  C --> D{"Code ran at all?"}
+  D -->|"No"| E["Compile / install failure"]
+  D -->|"Crashed / timed out"| I["Infrastructure error"]
+  D -->|"Yes"| F{"Assertion compared<br/>expected vs actual?"}
+  F -->|"Yes"| G["Failed test<br/>(logic problem)"]
+  F -->|"No"| H["Errored test<br/>(plumbing problem)"]
+  E --> J["Check base branch"]
+  G --> J
+  H --> J
+  I --> J
+  J --> K{"Already red on base?"}
+  K -->|"Yes"| L["Pre-existing failure<br/>note it, don't self-blame"]
+  K -->|"No"| M["Your change is the cause<br/>investigate that path"]
+```
+*Locate, classify, then attribute — the procedure for turning a wall of log output into a next action.*
+
 ---
 
 ## What's Actually Happening

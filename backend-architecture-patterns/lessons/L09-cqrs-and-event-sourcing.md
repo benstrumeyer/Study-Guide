@@ -59,6 +59,25 @@ This is *eventual consistency*. The read model will *eventually* be consistent w
 
 For many use cases, this is completely acceptable. If you post a tweet, you do not need to see it in your timeline the instant you hit "post." For others, it is unacceptable. If you submit a bank transfer, you need to see the updated balance immediately. Managing these tradeoffs is a major part of the operational complexity CQRS introduces.
 
+```mermaid
+sequenceDiagram
+    participant Client
+    participant Handler as Command Handler
+    participant Store as Event Store
+    participant Worker as Projection Worker
+    participant ReadDB as Read Model
+
+    Client->>Handler: DepositMoney command
+    Handler->>Store: append MoneyDeposited (expected version N)
+    Store-->>Handler: appended at version N+1
+    Store->>Worker: MoneyDeposited (subscription)
+    Worker->>ReadDB: update balance
+    Client->>ReadDB: GetAccountSummary query
+    ReadDB-->>Client: balance (may lag by projection delay)
+```
+
+*The write path and the read path are separate trips through the system — the gap between them is where eventual consistency lives.*
+
 ### Event Sourcing: Events as the Source of Truth
 
 Now let us go deeper. Event Sourcing is the decision to make the **event log** the primary source of truth, rather than the current-state snapshot.

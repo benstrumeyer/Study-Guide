@@ -50,6 +50,17 @@ Each `Function` object stored in `grad_fn` knows two things:
 
 When you write `loss = (pred - y_true) ** 2`, PyTorch does not store the expression as a string. It stores a linked chain: `loss.grad_fn` → `PowBackward0` → `SubBackward0` → (branches to pred's and y_true's histories). Each node holds references to the inputs it consumed (via `saved_tensors`) so it can compute its local Jacobian during the backward pass.
 
+```mermaid
+flowchart LR
+    W["w (leaf, requires_grad=True)"] --> Mul["MulBackward0<br/>(w * x)"]
+    X["x (leaf, no grad)"] --> Mul
+    Mul --> Sub["SubBackward0<br/>(result - 6.0)"]
+    Sub --> Pow["PowBackward0<br/>(result ** 2)"]
+    Pow --> Loss["loss (scalar)"]
+```
+
+*The forward pass builds this DAG live, left to right; `.backward()` walks it right to left, applying the chain rule at each node.*
+
 ### Reverse-mode autodiff and the chain rule
 
 The chain rule says: if `L = f(g(x))`, then `dL/dx = (dL/df) * (df/dg) * (dg/dx)`. Forward we composed functions; backward we multiply their local derivatives in reverse order.

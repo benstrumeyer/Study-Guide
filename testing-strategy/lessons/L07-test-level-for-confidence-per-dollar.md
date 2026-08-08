@@ -76,6 +76,36 @@ Every time you choose to run a test at a lower level than the full system, you a
 
 **Dummies** are placeholder arguments that satisfy a type signature but are never actually used in the execution path being tested.
 
+```mermaid
+classDiagram
+    class TestDouble {
+        <<interface>>
+    }
+    class Fake {
+        +workingLightweightImplementation()
+    }
+    class Stub {
+        +returnsCannedResponse()
+    }
+    class Mock {
+        +returnsCannedResponse()
+        +assertsHowItWasCalled()
+    }
+    class Spy {
+        +recordsCallsForLaterInspection()
+    }
+    class Dummy {
+        +satisfiesTypeSignatureOnly()
+    }
+    TestDouble <|-- Fake
+    TestDouble <|-- Stub
+    TestDouble <|-- Spy
+    TestDouble <|-- Dummy
+    Stub <|-- Mock
+```
+
+*A mock is a stub that also verifies interaction — every other double is a different bet about the collaborator, at a different fidelity.*
+
 ### Every double is a guess about a collaborator that can drift
 
 This is the sharpest insight of this lesson, so it deserves a slow, concrete treatment.
@@ -106,6 +136,25 @@ This is not an argument to never mock. It is an argument to mock asymmetrically:
 **Do not mock these:**
 
 - Your own database. This is the most common mistake in unit-heavy suites. Mocking SQL queries means you are verifying that you call `db.query` with a certain string — not that the string is valid SQL, not that the schema matches, not that the indexes make the query performant, not that the transaction semantics are correct. Use a real database (in CI: a Docker container, an in-memory SQLite equivalent, a test schema on a shared instance) or a high-fidelity fake (an in-memory implementation of your repository interface that is tested separately against a real database). The wiring between your application code and your database is often where bugs live. Do not mock it away.
+
+```javascript
+// Mocking your own database — verifies nothing about correctness
+test('save persists the user', () => {
+  const db = { query: jest.fn().mockResolvedValue({ rows: [] }) };
+  const repo = new UserRepository(db);
+  repo.save(user);
+  expect(db.query).toHaveBeenCalledWith('INSERT INTO users ...', [user.id]);
+  // passes even if the SQL is malformed or the users table doesn't exist
+});
+
+// A fake — a real, lightweight implementation of the same interface
+test('save persists the user', async () => {
+  const db = new InMemoryUserStore(); // implements the same query interface
+  const repo = new UserRepository(db);
+  await repo.save(user);
+  expect(await db.findById(user.id)).toEqual(user); // asserts on real state
+});
+```
 - Your own internal module boundaries. If you mock the service layer in the controller test and mock the repository in the service test, you have written three suites that each verify only that you called the mock with the right arguments. You have not verified that the controller, service, and repository work together. Push the test level up until the real wiring is exercised.
 - HTTP routing within your own service. The route-handler wiring is glue code. Test it with a real (in-process) HTTP request.
 

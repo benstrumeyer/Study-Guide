@@ -71,6 +71,23 @@ As of recent Lighthouse updates, the Performance section of a report is organize
 - **Diagnostics** — More traditional, isolated technical checks: cache TTL settings, image format recommendations, render-blocking resources, etc. Each diagnostic shows an estimated saving if fixed.
 - **Passed audits** (collapsed by default) — The full list of checks that were green. Always worth opening once to confirm the things you believe are in place actually are.
 
+Everything on screen is a view over one JSON object. The category score circles read `categories.<name>.score`; the metrics strip reads the `numericValue` on each metric's own audit entry:
+
+```json
+{
+  "categories": {
+    "performance": { "score": 0.73 },
+    "accessibility": { "score": 0.96 }
+  },
+  "audits": {
+    "largest-contentful-paint": { "numericValue": 2734, "score": 0.61 },
+    "total-blocking-time": { "numericValue": 180, "score": 0.88 }
+  }
+}
+```
+
+Save a report with `--output json` (shown in Step 2 below) and you can grep this structure directly instead of reading it off the rendered page.
+
 The non-Performance categories (Accessibility, Best Practices, SEO) follow a similar structure: failing checks at the top, passing checks collapsed at the bottom.
 
 ---

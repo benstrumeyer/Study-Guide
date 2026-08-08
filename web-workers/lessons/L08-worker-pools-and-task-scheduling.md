@@ -52,6 +52,18 @@ When any worker finishes its current task, the pool pulls from the front of the 
 
 This is identical in structure to a thread pool in every language — the novelty is expressing it with Promises rather than OS synchronization primitives.
 
+```mermaid
+stateDiagram-v2
+    [*] --> Idle: worker spawned at pool construction
+    Idle --> Busy: task dispatched
+    Busy --> Idle: result or error posted,<br/>queue empty
+    Busy --> Busy: result posted,<br/>next queued task dispatched
+    Idle --> [*]: pool.terminate()
+    Busy --> [*]: pool.terminate()
+```
+
+*A pooled worker is always in exactly one of these states; the queue only matters for deciding what happens on the Busy → Idle edge.*
+
 ### Dispatch strategies
 
 **Round-robin** distributes tasks in rotation, ignoring current load. It is simple and produces even distribution when tasks have uniform duration.

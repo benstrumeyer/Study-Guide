@@ -101,6 +101,18 @@ Setup:
 **Custom anomaly detection:**
 For teams that want more control: export the Cost and Usage Report (CUR) to S3, query it with Athena, and write a Lambda that compares daily spend against a rolling 7-day average. Alert when deviation exceeds a threshold (e.g., 30% above average and >$20 absolute). This approach gives full control over sensitivity and alert routing.
 
+```sql
+SELECT
+  line_item_usage_start_date,
+  product_servicecode,
+  SUM(line_item_unblended_cost) AS daily_cost
+FROM cur_report
+WHERE line_item_usage_start_date >= date_add('day', -7, current_date)
+GROUP BY 1, 2
+ORDER BY 1 DESC;
+```
+The Lambda compares each day's `daily_cost` per service against the trailing 7-day average and fires when it deviates past the threshold.
+
 **Alert routing:**
 Anomaly alerts must go to the people who can act on them, immediately. The right routing:
 - General anomaly (whole account): engineering channel in Slack
@@ -108,6 +120,22 @@ Anomaly alerts must go to the people who can act on them, immediately. The right
 - Service-scoped anomaly (DynamoDB): whoever owns the DynamoDB configuration
 
 Alerts that go only to email are often ignored. Alerts that go to Slack during working hours are acted on the same day.
+
+```mermaid
+sequenceDiagram
+    participant CAD as Cost Anomaly Detection
+    participant SNS
+    participant Router as Alert Router Lambda
+    participant Slack as Team Slack Channel
+    participant Eng as On-call Engineer
+
+    CAD->>SNS: publish anomaly, DynamoDB spend +220%
+    SNS->>Router: deliver notification
+    Router->>Slack: post formatted alert
+    Slack->>Eng: notify channel
+    Eng->>Slack: acknowledge and investigate
+```
+*The routing chain that decides whether an anomaly is caught in hours or discovered on next month's bill.*
 
 ### Building cost dashboards
 

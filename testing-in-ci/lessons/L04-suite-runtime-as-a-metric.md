@@ -69,6 +69,15 @@ The fix has two flavors. The first is to make the fixture smaller: the test only
 
 **Literal sleeps.** `time.sleep(2)` in a test is almost always wrong. The original author put it there because something was asynchronous and the test was intermittently checking the result before the operation completed. The sleep is a band-aid: it lowers the failure rate without removing the underlying race. It also adds fixed cost to every run, even on fast machines where the operation completes in 200 milliseconds.
 
+```javascript
+// band-aid — passes on fast machines, flakes on loaded ones
+await sleep(2000);
+expect(queue.length).toBe(0);
+
+// real fix — waits for the actual completion signal, no fixed cost
+await waitFor(() => queue.length === 0, { timeout: 5000 });
+```
+
 Sleeps accumulate. A suite with twenty tests that each sleep for one or two seconds has twenty to forty seconds of completely wasted time in every run. More insidiously, sleeps fail when the machine is slow (the operation takes longer than the sleep) and pass when the machine is fast (the operation completes before the assertion, just as intended). They are both slow and brittle.
 
 The correct fix is to replace the sleep with a proper wait — polling until the condition is true with a reasonable timeout, using event-driven primitives if the framework supports them, or controlling the clock with a fake timer if the test is about time-dependent behavior. Any of these produces a test that is faster on fast machines, more reliable on slow ones, and honest about what it is actually testing.

@@ -42,6 +42,18 @@ Draw processes as circles or rounded rectangles. Label them with a verb phrase: 
 
 Draw data stores as two parallel horizontal lines (open-ended rectangle, like a barrel viewed from the front). Label them with a noun: "user accounts DB", "session cache", "audit log".
 
+```json
+// A realistic row in the reset-tokens data store from the password-reset feature
+{
+  "resetToken": "8f14e45fceea167a5a36dedd4bde2ec5",
+  "userId": "u_8841",
+  "issuedAt": "2026-08-07T18:00:00Z",
+  "expiresAt": "2026-08-07T18:15:00Z",
+  "used": false
+}
+```
+*The shape of what actually sits in a data store — this is what "reset tokens table" means concretely.*
+
 **Data flow.** A data flow is data moving between any two of the above elements. It's the arrow connecting them. An HTTP request from a browser to your API is a data flow. Your API querying the database is a data flow. A webhook notification arriving from a third-party service is a data flow. The arrow's direction tells you which way the data moves.
 
 Important: label the arrow. Don't just draw lines. "POST /login with credentials", "JWT", "SQL query + params", "query result rows" — these labels are where a lot of threat-thinking happens. When you label a flow "user password (plaintext)", you've already surfaced a finding before you've formally run any analysis.

@@ -78,6 +78,13 @@ selectivity(city = 'Portland') × selectivity(postal_code = '97201')
 
 Because it multiplies them, it produces a far smaller number than the true selectivity. The predicate `city = 'Portland' AND postal_code = '97201'` matches a large chunk of rows — all the Portland rows that have that code — but the planner's independence assumption makes it think the combined filter is extremely selective, because it multiplied two already-small numbers. The planner estimates fewer rows than actually pass the filter, causing it to choose plans optimized for small row counts: nested loops, index scans, small hash buckets. At actual scale these choices can be disastrously expensive.
 
+```text
+Bitmap Heap Scan on addresses  (cost=45.20..612.80 rows=12 width=64)
+                                (actual time=0.891..14.203 rows=1840 loops=1)
+  Recheck Cond: (city = 'Portland' AND postal_code = '97201')
+```
+The planner expected 12 rows from multiplying two independent selectivities; the real count was 1,840 — the independence assumption failed.
+
 The same pattern appears anywhere domain logic ties columns together: country and timezone, product category and subcategory, order status and fulfillment date (an order cannot have a fulfillment date if it has never been fulfilled), user role and permission flag.
 
 **The fix.** Databases that support it offer extended statistics or multi-column statistics: a statistic that records the joint distribution of two or more columns together, so the planner knows they are not independent. In PostgreSQL, you create these explicitly:

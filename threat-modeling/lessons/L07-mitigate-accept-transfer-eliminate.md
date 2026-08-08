@@ -46,6 +46,18 @@ This does not mean eliminate is always the right answer. Raising the house is ex
 
 The point is that the choice should be made deliberately, with a clear-eyed look at all four options, rather than defaulting reflexively to "we'll add a control" without considering whether the threat could be eliminated or whether the risk is worth treating at all.
 
+```mermaid
+flowchart TD
+    Th["Ranked threat"] --> Q1{"Can a redesign make it impossible?"}
+    Q1 -- Yes --> E["Eliminate<br/>(threat class removed by construction)"]
+    Q1 -- No --> Q2{"Is another party structurally better positioned to hold it?"}
+    Q2 -- Yes --> Tr["Transfer<br/>(managed provider, insurer)"]
+    Q2 -- No --> Q3{"Is an affordable control available?"}
+    Q3 -- Yes --> M["Mitigate<br/>(structural or compensating)"]
+    Q3 -- No --> A["Accept<br/>(written record, owner, revisit date)"]
+```
+*The four dispositions in the order they should be considered — eliminate and transfer are questions asked before you default to mitigate.*
+
 ### Transfer via managed providers and insurance
 
 Transfer deserves more examination than it usually gets. When you move an authentication system to a specialized identity provider, you are not just buying convenience — you are offloading a substantial threat surface to an organization whose entire business model is defending it, who runs dedicated red teams against their own infrastructure, and who can afford to invest in protections that would be disproportionate for a single product team. That is a rational security decision, not just a build-vs-buy tradeoff.
@@ -64,7 +76,18 @@ A proper acceptance record changes this. It says: on this date, this team looked
 
 This distinction is one of the most practically important and most commonly blurred in security conversations.
 
-A **structural control** changes the architecture so that a threat becomes impossible, or impossible via a specific vector. Parameterized queries do not make SQL injection harder — they make it impossible for that code path, because user input is never interpolated into the query string. An append-only audit log does not make tampering with records harder — it makes retroactive alteration impossible by construction. An egress proxy with an allow-list does not make SSRF harder — it makes it impossible to reach any destination not on the list. The control works independently of whether an attacker tries hard, whether an engineer forgets to apply it in one place, or whether monitoring is up.
+A **structural control** changes the architecture so that a threat becomes impossible, or impossible via a specific vector. Parameterized queries do not make SQL injection harder — they make it impossible for that code path, because user input is never interpolated into the query string.
+
+```python
+# Compensating-at-best: user input interpolated directly into the query string
+query = f"SELECT * FROM users WHERE email = '{email}'"
+
+# Structural: input is bound as a parameter, never parsed as SQL syntax
+cursor.execute("SELECT * FROM users WHERE email = %s", (email,))
+```
+*The second form doesn't make injection harder to pull off — there is no code path left for it to occur on.*
+
+An append-only audit log does not make tampering with records harder — it makes retroactive alteration impossible by construction. An egress proxy with an allow-list does not make SSRF harder — it makes it impossible to reach any destination not on the list. The control works independently of whether an attacker tries hard, whether an engineer forgets to apply it in one place, or whether monitoring is up.
 
 A **compensating control** assumes the threat may still occur and limits the blast radius or increases the chance of detection. Rate limiting assumes a brute-force attempt may arrive and slows it down. Anomaly detection assumes something bad may be happening and alerts on it. Encryption at rest assumes an attacker may reach the storage layer and reduces what they can read. These controls are genuinely valuable — defense in depth requires them. But they have two properties structural controls lack: they can be tuned wrong, and they can be bypassed.
 

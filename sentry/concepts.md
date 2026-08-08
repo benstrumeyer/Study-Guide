@@ -17,6 +17,12 @@ Every SDK call eventually produces an **event** — a JSON envelope containing t
 
 **Handle:** Install the SDK in a small app, wire up the DSN via `Sentry.init`, deliberately throw an uncaught error, and watch it land as an Issue. Then manually capture a caught exception so you can articulate, in one sentence, the difference between an event and an issue.
 
+The DSN itself is just a URL-shaped credential — nothing more mysterious than this:
+
+```
+https://a1b2c3d4e5f6@o447321.ingest.sentry.io/4506123456789
+```
+
 ---
 
 ## 2. [Novice] Breadcrumbs, Context, and the Scope That Travels With an Error
@@ -36,6 +42,12 @@ The **scope** is an implicit container that travels alongside every event the SD
 Sentry groups events by computing a **fingerprint** — a hash derived from the stack trace frames, exception type, and message. When two events share a fingerprint, they land in the same issue; diverge on any significant frame and they split. You can override this in two places: in the SDK by setting an event's `fingerprint` array (mix literal strings and `{{ default }}` to extend rather than replace the default), or in the Sentry UI under **Project Settings → Issue Grouping → Fingerprint Rules** using glob-based matchers against error type, message, or URL — no redeploy needed. A critical nuance: rules only affect **new incoming events**; existing issues do not retroactively regroup, which is why a rule that looks correct still leaves the old giant issue untouched until you manually merge or unmerge.
 
 **Handle:** Find a noisy issue that should be many (or many that should be one), fix it two ways — an SDK-side fingerprint for one case and a server-side fingerprint rule for another — then explain in a comment why the pre-existing issue did not retroactively regroup.
+
+A fingerprint is just a list of strings; the special token refines rather than replaces the default:
+
+```js
+event.fingerprint = ["{{ default }}", "payments-service"];
+```
 
 ---
 
@@ -76,6 +88,12 @@ Tracing records **where time goes**, not just **what broke**. A **transaction** 
 At any meaningful scale you cannot afford to record every trace: the quota cost and storage would be prohibitive. `tracesSampleRate` is the blunt instrument — a single float applied uniformly to all transactions. `tracesSampler` is the scalpel: a function you provide that receives a `samplingContext` object (containing the transaction name, parent sampling decision, and request attributes) and returns a rate between 0 and 1. The two options are **mutually exclusive**; if both are set, `tracesSampler` wins. The critical correctness rule is **parent decision inheritance**: if an upstream service already decided to sample (or drop) a trace, your `tracesSampler` must honor that decision and return the same value — otherwise distributed traces arrive at Sentry with missing spans. Common strategy: near-zero for high-volume noise routes (health checks, static asset requests), high rates for business-critical paths (checkout, auth), and 100% for anything that previously errored.
 
 **Handle:** Replace a flat `tracesSampleRate` with a `tracesSampler` that down-samples a noisy health-check route to near-zero while keeping checkout-path transactions at a high rate, and verify the parent decision is honored so cross-service traces stay intact.
+
+The object your `tracesSampler` function receives looks roughly like this:
+
+```json
+{ "name": "GET /api/checkout", "parentSampled": undefined, "attributes": { "user.authenticated": true } }
+```
 
 ---
 

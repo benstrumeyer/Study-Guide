@@ -98,6 +98,12 @@ Some implementations use **extrapolation** instead: they predict forward from th
 
 **Godot** separates `_physics_process(delta)` (fixed rate, default 60 Hz) from `_process(delta)` (every render frame). The engine runs the accumulator internally. Godot 4 introduced physics interpolation as a project setting that handles the lerp automatically.
 
+```gdscript
+func _physics_process(delta: float) -> void:
+    velocity.y += gravity * delta
+    position += velocity * delta
+```
+
 **Unreal Engine** has a fixed tick option per actor and subsystem, though by default actors tick at variable rate. Physics is handled by Chaos (Unreal 5+) with its own sub-stepping configuration.
 
 The pattern is engine-agnostic. Whether you implement it yourself in a custom engine or configure it in an existing one, the logic is the same.

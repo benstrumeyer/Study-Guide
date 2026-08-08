@@ -146,6 +146,20 @@ document.querySelector('user-avatar').triggerAnimation();
 
 You can also use `customElements.upgrade(root)` to imperatively upgrade all candidates in a subtree — useful when you've built a fragment of HTML in a string and appended it before the definition was ready.
 
+```mermaid
+stateDiagram-v2
+  [*] --> UpgradeCandidate: parsed before define() runs
+  [*] --> Constructed: createElement or already-defined tag
+  UpgradeCandidate --> Constructed: customElements.define executes
+  Constructed --> Connected: connectedCallback
+  Connected --> Connected: attributeChangedCallback fires for observed attrs
+  Connected --> Disconnected: disconnectedCallback
+  Disconnected --> Connected: re-inserted into document
+  Connected --> Connected: adoptedCallback fires when moved to new Document
+```
+
+*An element occupies exactly one lifecycle state at a time; attributeChangedCallback and adoptedCallback fire as self-transitions without ever leaving Connected.*
+
 ---
 
 ## The workflow (copy this)

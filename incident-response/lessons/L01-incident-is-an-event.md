@@ -70,6 +70,17 @@ The five phases are: detection, response, mitigation, resolution, and learning.
 
 **Learning** is everything that happens after the incident is resolved: studying the timeline, writing the postmortem, identifying contributing factors, producing action items, and tracking those action items to completion. The goal of the learning phase is not to re-litigate the incident or assign blame. The goal is to extract durable knowledge that reduces the chance of this class of incident recurring.
 
+```mermaid
+stateDiagram-v2
+    [*] --> Detection
+    Detection --> Response: human acknowledges
+    Response --> Mitigation: facts established
+    Mitigation --> Resolution: harm stopped,<br/>cause still open
+    Resolution --> Learning: system genuinely healthy
+    Learning --> [*]
+```
+*An incident occupies exactly one lifecycle phase at a time, and the live phases (Detection through Mitigation) share a single goal — stop the harm — that is deliberately different from Learning's goal of durable improvement.*
+
 ### The critical split: live phases vs. the learning phase
 
 This is arguably the most important structural insight in all of incident response, and it is worth being blunt about it.
@@ -98,6 +109,21 @@ Why does this distinction matter? Because declaring resolution at mitigation has
 - Three weeks later the bug is redeployed and the incident happens again.
 
 Keeping mitigation and resolution as distinct milestones is the structural guardrail that prevents this.
+
+The distinction is worth making concrete. An incident record that tracks both timestamps separately, rather than a single "fixed" flag, is what keeps a team honest about the difference:
+
+```json
+{
+  "incident_id": "INC-4821",
+  "severity": "SEV2",
+  "began_at": "2026-08-07T14:02:00Z",
+  "detected_at": "2026-08-07T14:52:00Z",
+  "mitigated_at": "2026-08-07T15:10:00Z",
+  "resolved_at": null
+}
+```
+
+While `resolved_at` is still `null`, the incident stays open — even though users stopped feeling harm twenty minutes ago at `mitigated_at`.
 
 ### Incidents are normal in complex systems
 

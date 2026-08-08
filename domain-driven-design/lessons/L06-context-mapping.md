@@ -155,6 +155,38 @@ For each directed edge, apply the pattern that describes what is actually happen
 
 If the reality does not match any one pattern cleanly, that is worth noting — it may mean the relationship is in transition, or that two patterns apply (for example, an open-host service that a downstream team has decided to consume via an ACL).
 
+```mermaid
+flowchart TD
+    A["Downstream needs data<br/>from an upstream context"] --> B{"Both teams jointly<br/>maintain the shared piece?"}
+    B -->|yes| SK["Shared Kernel"]
+    B -->|no| C{"Downstream has roadmap<br/>influence over upstream?"}
+    C -->|yes| CS["Customer / Supplier"]
+    C -->|no| D{"Downstream accepts upstream<br/>model wholesale?"}
+    D -->|yes| CF["Conformist"]
+    D -->|no| E{"Is upstream model<br/>alien or legacy?"}
+    E -->|yes| ACL["Anti-Corruption Layer"]
+    E -->|no| F{"Does upstream serve many<br/>consumers via a stable,<br/>documented protocol?"}
+    F -->|yes| OHS["Open-Host + Published Language"]
+    F -->|no| SW["Separate Ways"]
+```
+*The pattern-selection order from Step 4 — walk it top to bottom for each directed edge on the map.*
+
+```typescript
+// Anti-corruption layer: translates the legacy ERP's order into our clean domain model
+function toDomainOrder(erpRecord: LegacyErpOrder): Order {
+  return new Order(
+    OrderId.of(erpRecord.order_no),
+    CustomerId.of(erpRecord.party_id),
+    erpRecord.line_items.map(li => new LineItem(
+      ProductId.of(li.sku_cd),
+      li.qty,
+      Money.of(li.unit_price_cents / 100, "USD"),
+    )),
+  );
+}
+```
+*The translation lives once, at the edge — the erp's `party_id` and `sku_cd` never appear past this function.*
+
 **Step 5: Mark every edge where an ACL is needed but absent.**
 Go through the conformist edges. For each one, apply the decisive factors above: Is this core domain? Is the upstream model alien or legacy? Is the upstream outside your control? If two or more of those are yes, flag the edge as "conformist — ACL recommended" and note why.
 

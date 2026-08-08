@@ -90,6 +90,16 @@ That's five responsibilities spanning validation, payments, persistence, messagi
 
 **Sketch of the redrawn boundary:** `checkout(order, user)` orchestrates `payments.charge()`, `orders.save()`, and emits `OrderPlaced`; separate cohesive modules own payments, persistence, and notification, each behind a thin interface. Checkout now changes only when the *checkout flow* changes.
 
+```mermaid
+flowchart TD
+    Checkout["checkout(order, user)"]
+    Checkout --> Payments["payments.charge()"]
+    Checkout --> Orders["orders.save()"]
+    Checkout -->|"emits"| Event["OrderPlaced event"]
+    Event --> Notifications["notifications.orderConfirmed()"]
+```
+*The redrawn boundary: checkout orchestrates three cohesive modules through thin interfaces instead of reaching into their internals.*
+
 ---
 
 ## Pitfalls

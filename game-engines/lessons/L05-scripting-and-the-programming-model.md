@@ -89,6 +89,19 @@ public class PlayerMover : MonoBehaviour
 
 The key insight: **the order is Start → (Update every frame) → OnDestroy**. Awake fires even earlier, before Start, and FixedUpdate is interleaved with Update but on a different clock.
 
+```mermaid
+sequenceDiagram
+    participant Engine
+    participant Script as PlayerMover
+    Engine->>Script: Awake()
+    Engine->>Script: Start()
+    loop Every frame
+        Engine->>Script: Update(deltaTime)
+    end
+    Engine->>Script: OnDestroy()
+```
+*The engine drives lifecycle hooks in a fixed order, calling Update once per frame until the object is destroyed.*
+
 To attach the `PlayerMover` to a character, you drag the script file onto the character's GameObject in the Inspector, or use "Add Component" and search for it. The Inspector then exposes any `public` field — like `speed` — as a tweakable slider, no recompile needed.
 
 **MonoBehaviour's cost**: Unity's classic MonoBehaviour system has a non-trivial per-frame overhead when you have thousands of objects, because calling managed C# code from the native engine runtime involves marshaling. This is why Unity developed DOTS/Burst/ECS for performance-critical scenarios. For most games, with hundreds of active objects, MonoBehaviour is completely fine.

@@ -65,6 +65,16 @@ The canonical PyTorch training loop is five lines of intent with a hundred ways 
 
 CUDA OOM is not a bug — it is information: your activation tensors, parameters, gradients, and optimizer states together exceed device memory. Mixed precision via `torch.amp.autocast` runs eligible ops (linear layers, convolutions) in float16 or bfloat16 (check current docs for hardware recommendations — bfloat16 is generally preferred on Ampere+ for its larger dynamic range), while keeping numerically sensitive ops in float32. `GradScaler` compensates for float16's limited range by scaling the loss up before backward and unscaling before the optimizer step. Gradient accumulation lets you simulate larger batch sizes by accumulating `.grad` across N micro-steps before calling `optimizer.step()`.
 
+```python
+scaler = torch.amp.GradScaler("cuda")
+with torch.amp.autocast(device_type="cuda", dtype=torch.bfloat16):
+    outputs = model(inputs)
+    loss = criterion(outputs, targets)
+scaler.scale(loss).backward()
+scaler.step(optimizer)
+scaler.update()
+```
+
 **Handle:** Take the rung-5 training run and make it device-agnostic and memory-efficient: add `torch.amp.autocast` + `GradScaler` (verify loss and accuracy hold), add gradient accumulation, and deliberately trigger then diagnose a CUDA OOM, reporting peak memory via `torch.cuda.max_memory_allocated()` before and after.
 
 ---
@@ -95,6 +105,14 @@ NaN loss is almost never random — it has a cause: exploding gradients, a divis
 
 DDP is the starting point: every rank holds a full model replica, processes its shard of the batch, and syncs gradients via all-reduce after each backward pass. It scales well as long as a single replica fits in GPU memory. FSDP2 (the DTensor-based successor to the original FSDP, available in recent PyTorch 2.x releases) shards parameters, gradients, and optimizer states across ranks — making it possible to train models that are a multiple of single-GPU size. `torchrun` is the current launcher (replacing the deprecated `torch.distributed.launch`); it sets `RANK`, `LOCAL_RANK`, and `WORLD_SIZE` automatically. `DistributedSampler` ensures each rank sees a non-overlapping partition of the dataset.
 
+```bash
+torchrun --standalone --nproc_per_node=4 train_ddp.py
+```
+```python
+local_rank = int(os.environ["LOCAL_RANK"])   # torchrun set this — read, don't compute it
+torch.cuda.set_device(local_rank)
+```
+
 **Handle:** Convert the single-GPU run to multi-GPU DDP launched with `torchrun` (correct `DistributedSampler`, per-rank logging, only rank-0 checkpointing), confirm near-linear throughput scaling, then articulate exactly when you'd reach for FSDP2 instead and what it shards.
 
 ---
@@ -104,5 +122,11 @@ DDP is the starting point: every rank holds a full model replica, processes its 
 **Cluster:** `torch.compile` (TorchDynamo graph capture, AOTAutograd, TorchInductor) and graph breaks, eval/`inference_mode` serving patterns, `torch.export` producing a portable strict graph (`.pt2`), AOTInductor for ahead-of-time compiled shared-library artifacts, ExecuTorch for edge/on-device (`.pte` files via lightweight C++ runtime), TorchServe for HTTP-based managed serving, quantization for inference, and why TorchScript is considered legacy.
 
 `torch.compile` is a JIT path: TorchDynamo captures Python bytecode into an FX graph using CPython frame evaluation hooks, AOTAutograd traces the backward ahead-of-time, and TorchInductor emits fused kernels (via OpenAI Triton on NVIDIA/AMD GPUs). Graph breaks — points where Dynamo can't trace and falls back to Python — are the main source of compile overhead and reduced speedup; the goal is to eliminate them. `torch.export` is the strict, portable alternative: it produces a fully serializable graph (no Python fallback) that can be handed off to AOTInductor (compiles to a `.so` shared library for server-side non-Python runtimes), TorchServe (HTTP serving with autoscaling), or ExecuTorch (edge devices and microcontrollers via a tiny C++ runtime). TorchScript (`torch.jit.script/trace`) predates this stack and is in maintenance mode — prefer `torch.export` for new work.
+
+```python
+compiled = torch.compile(model, mode="reduce-overhead")     # fast path, still Python
+exported = torch.export.export(model, args=(example_input,))  # portable, no Python fallback
+torch.export.save(exported, "model.pt2")
+```
 
 **Handle:** Take a trained model to a deployable artifact: accelerate it with `torch.compile` and measure the speedup, capture a portable graph with `torch.export`, and pick the right serving target (AOTInductor-compiled artifact, TorchServe, or ExecuTorch for edge) for a stated latency/footprint budget — justifying the choice.

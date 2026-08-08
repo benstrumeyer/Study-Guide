@@ -24,7 +24,7 @@ API management is fundamentally about **topology and flow**: where requests ente
 
 ### The gateway admin / config plane
 
-**What it is.** The control plane for your ingress — the registry of routes, the policy definitions (auth, rate-limit, transforms), and the health of the data-plane proxy that enforces them. This is where the request pipeline from [Gateway architecture](./L02-gateway-architecture.md) is *declared*: TLS terminate → route → authenticate → authorize → rate-limit → transform → proxy → transform response → log.
+**What it is.** The control plane for your ingress — the registry of routes, the policy definitions (auth, rate-limit, transforms), and the health of the data-plane proxy that enforces them. This is where the request pipeline from [Gateway architecture](./lessons/L02-gateway-architecture.md) is *declared*: TLS terminate → route → authenticate → authorize → rate-limit → transform → proxy → transform response → log.
 
 **How a staff engineer actually uses it.** Not to click policies on and off — to answer "what is *really* enforced, in what *order*, right now?" The dangerous gap in every gateway is between the config you *think* is live and the config actually running the hot path. So the staff move is to read the effective config as data, not to trust the UI's summary. In the L02 PoC this is the `GET /rules` endpoint: the enforced policy *exposed as data* so a human or a CI job can diff intended against actual. When a reject is mysterious, you go straight to the ordered pipeline and ask which gate fired first — because order is behavior. Rate-limiting declared *before* auth is not a cosmetic mistake; it lets an anonymous flood eat a real client's quota.
 
@@ -34,7 +34,7 @@ API management is fundamentally about **topology and flow**: where requests ente
 
 ### The observability stack — the three pillars, used as a sequence
 
-**What it is.** Metrics (aggregate trends), logs (discrete events), traces (one request across all hops) — each blind exactly where the others see, per [Observability & analytics](./L06-observability-analytics.md).
+**What it is.** Metrics (aggregate trends), logs (discrete events), traces (one request across all hops) — each blind exactly where the others see, per [Observability & analytics](./lessons/L06-observability-analytics.md).
 
 **How a staff engineer actually uses it.** Not as three separate dashboards you stare at hopefully, but as an ordered pipeline: **an alert fires (metric) → you open the trace → the trace points at the slow or failing hop → you read that hop's log line → root cause.** The amateur pattern is to jump straight into log grep and drown. The staff pattern is to let the cheap aggregate tell you *that* something is wrong and *roughly where*, let the trace tell you *which hop*, and only then spend attention on the expensive discrete detail. On the metrics themselves, you read the **RED** trio — Rate, Errors, Duration — and you read Duration as **p95/p99, never the mean**, because the mean launders the tail where your worst-served users actually live.
 
@@ -54,7 +54,7 @@ API management is fundamentally about **topology and flow**: where requests ente
 
 ### The rate-limit store (Redis)
 
-**What it is.** The shared counter behind distributed rate limiting — canonically a Redis sorted set per client key (score = timestamp, member = nonce), pruned and counted in one pipelined round trip. See [Rate limiting & quotas](./L04-rate-limiting-quotas.md).
+**What it is.** The shared counter behind distributed rate limiting — canonically a Redis sorted set per client key (score = timestamp, member = nonce), pruned and counted in one pipelined round trip. See [Rate limiting & quotas](./lessons/L04-rate-limiting-quotas.md).
 
 **How a staff engineer actually uses it.** As the source of truth when 429s don't add up. The classic bug is a per-instance in-memory counter behind a load balancer: five gateway instances each allow the full limit, so a client silently gets 5× its quota — or, inversely, a key-derivation mismatch splits one client across keys and throttles them early. When the numbers are wrong, you inspect the *actual key* the store is counting under and confirm every instance is reading and writing the same shared key. You also decide its failure posture deliberately: this stage **fails open** (serve briefly unmetered) rather than take the whole API down because Redis blipped — while auth next door **fails closed**.
 
@@ -64,7 +64,7 @@ API management is fundamentally about **topology and flow**: where requests ente
 
 ### The spec, the linter, and the contract test
 
-**What it is.** The OpenAPI/AsyncAPI file as the *single source of truth*, plus the CI gate that diffs a proposed schema against the published one. From [Developer portal & catalog](./L07-developer-portal-catalog.md) and [Versioning & deprecation](./L05-versioning-deprecation.md).
+**What it is.** The OpenAPI/AsyncAPI file as the *single source of truth*, plus the CI gate that diffs a proposed schema against the published one. From [Developer portal & catalog](./lessons/L07-developer-portal-catalog.md) and [Versioning & deprecation](./lessons/L05-versioning-deprecation.md).
 
 **How a staff engineer actually uses it.** As the governance gate, not documentation. The spec is what generates the docs, the try-it console, the SDKs, the mock server, *and the gateway's request-validation config* — so the whole class of "docs say one thing, API does another" drift is designed out. The contract test is where you make the **breaking-vs-non-breaking** call mechanical: removing a field, renaming one, narrowing a type, adding a *required* request field, or tightening validation all break consumers; adding an *optional* field, a new endpoint, or widening a type are safe. The test encodes those rules and blocks the deploy when a breaking change appears.
 
@@ -80,7 +80,7 @@ The wrong first tool costs you the first ten minutes of an incident. Match the t
 - **"This one customer says it's broken, but the dashboard looks fine."** Skip aggregate metrics — they're averaging the problem away. Go to **API analytics filtered to that consumer**, or grab their correlation ID and pull the trace + logs directly. Per-consumer catastrophes hide inside healthy blended numbers.
 - **"429s are firing when they shouldn't."** The rate-limit **store** first — inspect the actual key and count, and confirm all gateway instances share it — *before* you touch the algorithm or the limit. Most surprise-429 bugs are keying or per-instance-counter bugs, not the threshold.
 - **"We're about to ship a schema change."** The **contract test / schema diff** first, in CI, before merge — not after deploy when a consumer's already broken. If it's a breaking change, the tool's job is to *stop* you and route you to a new version boundary.
-- **"A downstream dependency is flapping."** Metrics to confirm the blast radius, then the gateway/mesh **circuit-breaker state** — is it open, and is it protecting callers or masking the outage? See [Traffic management & resilience](./L08-traffic-management-resilience.md).
+- **"A downstream dependency is flapping."** Metrics to confirm the blast radius, then the gateway/mesh **circuit-breaker state** — is it open, and is it protecting callers or masking the outage? See [Traffic management & resilience](./lessons/L08-traffic-management-resilience.md).
 
 ## Setup that pays rent
 
@@ -97,7 +97,7 @@ The staff move is that **the incident is not the time to add logging.** Everythi
 
 - [Debugging at Staff Level](./debug.md) — the playbook for when these instruments show something wrong
 - [API Management — the full course](./high-level-lesson.md) — the eight-level lifecycle map and glossary (this folder's overview and concept index)
-- [L02 — Gateway architecture](./L02-gateway-architecture.md) · [L04 — Rate limiting & quotas](./L04-rate-limiting-quotas.md) · [L06 — Observability & analytics](./L06-observability-analytics.md)
+- [L02 — Gateway architecture](./lessons/L02-gateway-architecture.md) · [L04 — Rate limiting & quotas](./lessons/L04-rate-limiting-quotas.md) · [L06 — Observability & analytics](./lessons/L06-observability-analytics.md)
 - [slos-and-alerting](../slos-and-alerting/_index.md) — going deeper on SLIs, SLOs, and error budgets
 - [opentelemetry](../opentelemetry/_index.md) — the tracing standard behind the correlation-ID workflow
 - [resilience-failure-handling](../resilience-failure-handling/_index.md) — the resilience quartet in depth

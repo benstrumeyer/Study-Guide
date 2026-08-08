@@ -57,6 +57,15 @@ The simplest useful constraint is a layering rule:
 - **Features** may depend on utility libraries and shared configuration, but not on other features (unless the two features have an explicitly documented composition relationship) and never on apps.
 - **Utility libraries** are the most constrained: they may not depend on features, and they certainly may not depend on apps.
 
+```mermaid
+flowchart TD
+  app["type:app"] --> feature["type:feature"]
+  feature --> util["type:util"]
+  util --> config["type:config"]
+```
+
+*Every arrow points downward — an edge running the other way is exactly what the constraint rules exist to block.*
+
 This forms a directed layer: apps at the top, utils at the bottom, features in the middle. Dependencies always point downward, never sideways or upward. The rule "utils do not depend on apps" sounds obvious — but without enforcement, a utility author who needs a quick config value will reach upward and create the edge anyway. One upward edge makes the "utility" no longer a utility. Ten upward edges make the entire bottom layer of the graph useless for reuse.
 
 Alongside type-based layering, domain-based layering matters too. A `checkout` scoped package probably should not import from a `cms` scoped package. A `payments` feature should not reach into `user-profile` internals. Scope boundaries map to team boundaries, and preserving them is what allows teams to own their packages with confidence.

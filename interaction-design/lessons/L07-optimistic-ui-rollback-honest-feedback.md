@@ -30,6 +30,26 @@ Without optimistic UI, the sequence is: user acts → spinner or loading state �
 
 This directly extends what Rung 6 established: the fastest perceived loading state is the one that never appears. Optimistic UI is the most aggressive application of that principle, and it only works because most mutating actions succeed most of the time in well-built systems.
 
+```mermaid
+sequenceDiagram
+    participant User
+    participant Client
+    participant Server
+
+    User->>Client: Tap like button
+    Client->>Client: Fill heart, increment count (optimistic)
+    Client->>Server: POST like request
+    alt Server confirms
+        Server-->>Client: 200 OK
+        Client->>Client: No visible change, state was already correct
+    else Server rejects
+        Server-->>Client: 500 error
+        Client->>Client: Revert heart, decrement count
+        Client->>User: Show inline explanation, preserve retry
+    end
+```
+*The happy path never touches the user again after the tap — the rollback branch is where the honesty lives.*
+
 ### Why it feels instant despite real latency
 
 Human perception of interactions is not just about clock time — it is about the gap between action and feedback. When you press a key and see a character appear on screen, the feedback is so immediate that the keyboard feels physical, mechanical, direct. When you press a key and wait 200ms for a character to appear, the keyboard feels broken.
@@ -89,6 +109,19 @@ The explanation should appear close to the element that changed. A toast at the 
 This is the part most teams get wrong. The rollback animation runs, the error message appears, and then the user is looking at a blank input field where they had just typed a long message. Or a form where all their selections have been cleared. Or a cart that has reverted but remembered nothing of what they were trying to add. That is a rollback that punishes the user for a failure that was not their fault.
 
 Intent preservation means: the data the user provided stays. The action they intended stays queued or pre-populated. The path back to "done" is as short as possible.
+
+```js
+function likePost(post) {
+  const prev = { liked: post.liked, count: post.count };
+  post.liked = true; post.count += 1; render(post);        // optimistic
+  api.like(post.id).catch(() => {
+    post.liked = prev.liked; post.count = prev.count;        // rollback
+    render(post);
+    showInlineError(post, "Couldn't save your like — tap to retry");
+  });
+}
+```
+*`prev` is the intent-preservation mechanism here — it's what the rollback reverts to, captured before the optimistic change ever ran.*
 
 ### The silent optimistic failure — the deepest trust cost
 

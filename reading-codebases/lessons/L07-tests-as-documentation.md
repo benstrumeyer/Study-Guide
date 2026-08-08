@@ -32,6 +32,20 @@ This is meaningfully different from reading the function itself. When you read s
 
 Pay attention to what is asserted and what is not. A test that checks `expect(result.status).toBe(200)` but does not check the shape of `result.body` is telling you that the author cared about the status code at that moment but did not commit to the body shape. That is information. The boundary of the contract is drawn by what is asserted, not by what the function happens to produce.
 
+```typescript
+describe("calculateDiscount", () => {
+  it("returns 0 when the cart is empty", () => {
+    expect(calculateDiscount({ items: [] })).toBe(0);
+  });
+
+  it("applies a 10% discount for orders over $100", () => {
+    const cart = { items: [{ price: 150, qty: 1 }] };
+    expect(calculateDiscount(cart)).toBeCloseTo(15);
+  });
+});
+```
+*Two assertions are the whole contract here: empty cart is 0, orders over $100 get 10% off — anything not asserted is not promised.*
+
 ### What vs. aspiration
 
 There is a real and important distinction between what the README says the system does and what the tests say the last green build actually did. READMEs and design documents describe intent. They were written in the future tense of an earlier time. Tests describe behavior — observable, machine-verified behavior at the moment CI last turned green.

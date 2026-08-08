@@ -122,6 +122,24 @@ func TestWithdraw_ForcedOverdraftInterleaving(t *testing.T) {
 }
 ```
 
+```mermaid
+sequenceDiagram
+    participant Test
+    participant A as Goroutine A
+    participant B as Goroutine B
+    Test->>A: WithdrawWithHook(80)
+    A->>A: check balance, 100 >= 80
+    A-->>Test: afterCheck signal, A paused
+    Test->>B: Withdraw(80), no hook
+    B->>B: check balance, 100 >= 80
+    B->>B: balance -= 80, balance=20
+    Test->>A: proceed
+    A->>A: balance -= 80, balance=-60
+    Note over Test: forced overdraft reproduced deterministically
+```
+
+*The test drives the exact schedule by hand — A is mechanically paused between check and act while B completes a full withdrawal.*
+
 Before the fix, this fails deterministically — not once in a thousand runs, every single run, because the schedule is no longer up to chance:
 
 ```

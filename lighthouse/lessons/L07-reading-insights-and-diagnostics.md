@@ -53,6 +53,22 @@ The new structure has two named sections:
 
 Note: `non-composited-animations` and `unsized-images` ended up remaining as separate Diagnostic audits rather than being folded into `cls-culprits-insight` as originally announced. Always check the current report for the actual grouping — the announced plan and the shipped plan differed slightly.
 
+Each Insight is just another entry in the same `audits` object described in L01, with a `details` payload shaped for its Insight type rather than a flat table:
+
+```json
+"audits": {
+  "lcp-discovery-insight": {
+    "score": 0.2,
+    "displayValue": "2.1 s potential savings",
+    "details": {
+      "type": "insight",
+      "lcpElement": "img.hero",
+      "discoveryDelayMs": 1350
+    }
+  }
+}
+```
+
 **Diagnostics** — Unchanged technical audits. These are the audits from Accessibility, SEO, Best Practices, and a residual set of performance checks that did not migrate into Insights. They are still individually listed, still actionable, but they do not carry the consolidated root-cause framing that Insights do.
 
 ### How estimated savings are computed
@@ -149,6 +165,19 @@ This document is your contract. It forces you to discount the modeled savings (S
 **Step 8: Implement, re-run, compare**
 
 Deploy to staging. Run the same median-of-5 Lighthouse protocol. Compare medians — not single runs. If the metric improved by at least the discounted floor estimate, the Insight was real and the fix worked. If it did not, go back to the trace: either the fix was incomplete or you were looking at the wrong bottleneck.
+
+```mermaid
+flowchart TD
+    S1["Run median-of-5 audit"] --> S2["Pick top Insight by estimated savings"]
+    S2 --> S3["Record trace in Performance panel"]
+    S3 --> Q1{"Insight confirmed<br/>in the trace?"}
+    Q1 -->|No| S2
+    Q1 -->|Yes| S4["Name the offending resource/element"]
+    S4 --> S5["Write before/after hypothesis"]
+    S5 --> S6["Implement fix, deploy to staging"]
+    S6 --> S7["Re-run median-of-5,<br/>compare to pass criterion"]
+```
+*The insight-to-verified-fix loop: an unconfirmed insight sends you back to re-audit, not to code.*
 
 ---
 

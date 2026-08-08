@@ -30,6 +30,22 @@ The shell does not render the remote the way React renders a child component. It
 
 This sounds obvious written out. In practice, teams skip it. They hard-code `window.MyRemote.mount(document.getElementById('my-remote'))` in the shell, and the remote exports that function with no documentation. Three months later someone renames the export to `bootstrap` to match another remote's convention, and the shell silently renders nothing. There was never a contract to violate, so there was never a compile-time error.
 
+```mermaid
+sequenceDiagram
+    participant User
+    participant Shell
+    participant Remote
+    User->>Shell: navigates to /checkout
+    Shell->>Remote: load remoteEntry.js
+    Shell->>Remote: mount(container, props)
+    Remote-->>Shell: remote:navigate event, on user action
+    Shell->>Remote: mount(container, updatedProps)
+    User->>Shell: navigates away
+    Shell->>Remote: unmount(container)
+    Remote-->>Shell: listeners removed, timers cancelled
+```
+*The mount/unmount lifecycle across time: props flow in, events flow out, and unmount must leave nothing running.*
+
 **2. Props in**
 
 The shell passes configuration and data to the remote at mount time, and sometimes updates them after mount. These props constitute a typed surface. The contract must specify: what keys exist, what type each carries, which are required versus optional, and what the remote is supposed to do if a required prop is absent (throw loudly, render a fallback, no-op silently?).

@@ -37,6 +37,24 @@ The issuance flow, from a standing start, looks like this regardless of which CA
 7. **The CA signs the public key plus the validated subject information**, producing the leaf certificate, and returns it along with the intermediate chain needed to build a path to a trusted root (L02).
 8. **Install the certificate and the private key together** on the server. Notice the private key was never part of steps 4-7 at all — it did its one job (signing the CSR in step 3) and then sat still on disk the entire time the CA was doing its work.
 
+```mermaid
+sequenceDiagram
+    participant Req as Requester
+    participant CA
+    participant Host as Domain host
+
+    Req->>Req: Generate keypair locally
+    Req->>Req: Build and sign CSR
+    Req->>CA: Submit CSR
+    CA-->>Req: Domain-control challenge
+    Req->>Host: Publish challenge response
+    Req->>CA: Notify challenge ready
+    CA->>Host: Fetch challenge response independently
+    Host-->>CA: Challenge value
+    CA-->>Req: Leaf cert plus intermediate chain
+```
+*The private key never appears in this exchange — it signed the CSR once, locally, and the CA verifies domain control from its own vantage point rather than trusting the requester's word.*
+
 **The three DV challenge mechanics**, so you can recognize them when a CA (or ACME client) asks for one:
 
 | Challenge type | What you do | What it proves | Limitation |

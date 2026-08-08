@@ -36,6 +36,20 @@ At frame F on your client, you press "move forward." Five things happen, nearly 
 
 When your client receives that snapshot, you are now at frame F+delta, where delta is the round-trip time in frames. The snapshot describes where you were when the server processed seq=42. You must now figure out where you should be right now given that past truth, because you have sent — and applied locally — inputs 43, 44, 45, 46… up to whatever the current sequence number is.
 
+```mermaid
+sequenceDiagram
+    participant C as Client
+    participant S as Server
+    C->>C: apply input seq=42 locally, frame F
+    C->>S: send input seq=42
+    Note over C: frames continue, seq 43-46 applied locally
+    S->>S: receive seq=42, validate, simulate
+    S->>C: state update, seq_ack=42, authoritative position
+    C->>C: discard seq<=42, snap to authoritative state
+    C->>C: replay seq 43-46 on top of the snapshot
+```
+*The client keeps predicting ahead while the seq_ack is in flight, then replays only the inputs the server has not yet acknowledged.*
+
 ### The pending-input buffer in detail
 
 The pending-input buffer is a simple ordered list of every input you have sent but not yet had acknowledged by the server. In pseudocode it looks like this:

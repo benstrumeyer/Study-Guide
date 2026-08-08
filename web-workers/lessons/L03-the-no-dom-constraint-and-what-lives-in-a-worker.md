@@ -189,6 +189,17 @@ The main thread reads the DOM once to extract data, posts the raw data to the wo
 
 If a line does both (e.g., "read a value from an input field and use it in a calculation"), split it: read on the main thread, pass the raw value, calculate in the worker.
 
+```mermaid
+flowchart TD
+    A["Line of the task"] --> B{"Reads/writes a DOM node,<br/>or calls a browsing-context API?"}
+    B -->|Yes| C["Main thread only"]
+    B -->|No| D{"Operates purely on data?"}
+    D -->|Yes| E["Worker-eligible"]
+    D -->|"Does both"| F["Split: read/write on main thread,<br/>pass raw data, compute in worker"]
+```
+
+*The boundary-analysis question, applied line by line, is what draws the worker/main-thread split.*
+
 ---
 
 ## Produce the Artifact

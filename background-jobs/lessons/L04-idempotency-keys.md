@@ -115,6 +115,19 @@ The database's constraint enforcement is atomic. Exactly one INSERT succeeds. Th
 
 This is why the uniqueness constraint is not a performance optimization or a nice-to-have. It is the mechanism by which the concurrent double-run resolves to one winner. Without it, you have a race. With it, you have a clean, deterministic outcome: one winner, one loser, one effect.
 
+```mermaid
+sequenceDiagram
+    participant A as Worker A
+    participant B as Worker B
+    participant D as Dedup Store
+    A->>D: INSERT key=order-99
+    B->>D: INSERT key=order-99
+    D-->>A: insert succeeded
+    D-->>B: unique constraint violation
+    Note over B: treat as done, return prior result
+```
+*The uniqueness constraint turns a read-check-then-write race into one clean winner and one clean loser.*
+
 A similar atomic primitive exists in caches: `SETNX` in Redis (set-if-not-exists) is the same semantics — write the key only if it does not already exist, and report whether the write succeeded. If it did, you are the winner. If it didn't, you are the loser. One round-trip, no race.
 
 ### Returning the first result on the no-op path

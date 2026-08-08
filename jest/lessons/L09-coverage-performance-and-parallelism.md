@@ -23,6 +23,16 @@ This lesson is about both problems simultaneously: knowing what your numbers act
 
 When you run `jest --coverage`, Jest does not simply count which lines you called. Under the hood it uses **Istanbul** (via `babel-jest` or `@jest/transform`) to rewrite every source file before execution. Istanbul inserts counters — tiny increment statements — at every statement boundary, branch point, and function entry. After all tests finish, Jest collects those counters and aggregates them into the four metrics:
 
+```js
+// Roughly what Istanbul's rewrite adds around your source (illustrative only —
+// real output is keyed by generated statement/function ids, not literal names)
+function add(a, b) {
+  __coverage__['src/add.js'].f['0']++;   // this function was entered
+  __coverage__['src/add.js'].s['1']++;   // this statement ran
+  return a + b;
+}
+```
+
 | Metric | What it counts |
 |---|---|
 | **Statements** | Every executable statement hit at least once |

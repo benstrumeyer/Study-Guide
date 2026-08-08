@@ -99,6 +99,18 @@ This removes the entry from the PEL. From the group's perspective, the job is do
 
 If the worker crashes after receiving the entry but before sending XACK, the entry stays in the PEL forever (or until someone reclaims it). It is not lost. It is not redelivered automatically. It waits.
 
+```mermaid
+stateDiagram-v2
+    [*] --> Pending: XREADGROUP delivers entry
+    Pending --> Acknowledged: XACK
+    Pending --> Reclaimed: XCLAIM / XAUTOCLAIM<br/>after idle timeout
+    Reclaimed --> Pending: delivered to new consumer
+    Reclaimed --> DeadLettered: delivery count exceeds MAX_RETRIES
+    Acknowledged --> [*]
+    DeadLettered --> [*]
+```
+*An entry sits in exactly one state at a time — the PEL is what makes "delivered but not yet done" a first-class, queryable state instead of a silent gap.*
+
 **XPENDING** lets you inspect the damage:
 
 ```

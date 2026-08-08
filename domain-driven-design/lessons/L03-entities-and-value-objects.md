@@ -151,6 +151,28 @@ The problem is not the primitive per se. The problem is that a raw `number` carr
 
 Primitives also fragment behavior. Every function that operates on "a money amount" has to re-implement currency logic, rounding rules, and formatting. A `Money` value object centralizes all of that. The code becomes not just safer but richer — the domain concepts show up in the type signatures, making the code more readable to someone who understands the business.
 
+```typescript
+class Money {
+  private constructor(private readonly cents: number, readonly currency: string) {}
+
+  static of(amount: number, currency: string): Money {
+    return new Money(Math.round(amount * 100), currency);
+  }
+
+  add(other: Money): Money {
+    if (other.currency !== this.currency) throw new Error("currency mismatch");
+    return new Money(this.cents + other.cents, this.currency);
+  }
+
+  equals(other: Money): boolean {
+    return this.cents === other.cents && this.currency === other.currency;
+  }
+}
+
+const fee = Money.of(50, "USD");
+```
+*A `Money` value object: no identity, arithmetic that refuses to mix currencies, equality by value.*
+
 The cost of extracting a value object from a primitive is very low. The benefit compounds across the entire codebase. It is almost always worth it for any domain concept that has:
 
 - A structural invariant (must be positive, must be a valid format, two parts that must relate a certain way)

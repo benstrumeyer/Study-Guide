@@ -28,6 +28,25 @@ Each entry in the state file is keyed by a **resource address** — the dotted p
 
 2. **Cached attributes** — a snapshot of all the attributes Terraform read from the provider the last time it observed the resource. Things like the ARN, the availability zone, the public IP address. These cached values are what Terraform uses when you reference `aws_instance.web_server.public_ip` inside another resource. They are also what Terraform diffs against your configuration when computing the plan.
 
+A single ledger entry, simplified, looks like this:
+
+```json
+{
+  "type": "aws_s3_bucket",
+  "name": "uploads",
+  "instances": [
+    {
+      "attributes": {
+        "id": "my-uploads-bucket-abc123",
+        "arn": "arn:aws:s3:::my-uploads-bucket-abc123",
+        "bucket": "my-uploads-bucket-abc123",
+        "region": "us-east-1"
+      }
+    }
+  ]
+}
+```
+
 The reason state exists at all is efficiency and safety. If Terraform had no state, every single `terraform plan` would have to call the provider API for every resource in your configuration just to find out whether it already exists and what its current values are. For a large deployment with hundreds of resources, that would be slow, expensive in API call quotas, and error-prone. State lets Terraform know, before it asks the cloud, that `aws_s3_bucket.uploads` exists and its last-known ARN was `arn:aws:s3:::my-uploads-bucket-abc123`. The plan refresh step still calls the API to check for drift, but it is targeted and incremental rather than a full rediscovery of the world.
 
 The deeper point: **applies are not full rebuilds.** Terraform does not look at your config, look at the cloud, and figure out what to do by comparing them directly. It uses state as the middle layer. Config → state → cloud is the data flow for both reading and writing. State is the standing instruction: "I believe the world looks like this. Check if reality still matches, then figure out what, if anything, I need to do."
@@ -39,6 +58,20 @@ Here is a corollary that bites beginners often. If a resource exists in your clo
 Now consider the reverse: an entry in the state file whose real resource has been deleted — someone went into the console and deleted the S3 bucket that `aws_s3_bucket.uploads` was tracking. The state file still has an entry for it. The next `terraform plan` will refresh state, discover the bucket is gone, and show a **create** in the plan: Terraform believes the bucket should exist (because your config says so), it checks the cloud and finds it doesn't, and it schedules a recreate. This is usually what you want — Terraform is self-healing. But it can be surprising if you deleted that resource intentionally and expected Terraform to just shrug and move on. The right remedy is `terraform state rm` to remove the state entry first, which tells Terraform "forget you ever knew about this resource."
 
 **Divergence** — the gap between what state believes and what reality is — is the central operational hazard at this rung. Rung 9 covers drift in depth, but it starts here.
+
+```mermaid
+stateDiagram-v2
+    [*] --> Unmanaged
+    Unmanaged --> Managed: terraform apply (creates it)
+    Unmanaged --> Managed: terraform import
+    Managed --> Managed: plan/apply, no drift
+    Managed --> Drifted: out-of-band change found on refresh
+    Drifted --> Managed: apply reverts, or config codifies it
+    Managed --> VanishedFromCloud: resource deleted outside Terraform
+    VanishedFromCloud --> Managed: next apply recreates it
+    Managed --> Unmanaged: terraform state rm
+```
+*A resource's status relative to Terraform's ledger — not a property of the resource itself, but of whether state agrees with reality.*
 
 ### Why state is sensitive
 

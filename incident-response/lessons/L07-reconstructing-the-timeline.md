@@ -48,6 +48,17 @@ Not all sources are equally reliable, but all of them are more reliable than mem
 
 The discipline is simple: for every entry in your timeline, write down which evidence type it came from. Not just "14:02 — deploy completed" but "14:02 — deploy completed (CI/CD deploy log, job #4421)." That citation is what distinguishes a timeline from a story.
 
+A single entry, once you strip it to its load-bearing fields, looks like this:
+
+```json
+{
+  "timestamp": "2026-08-07T14:02:00Z",
+  "event": "Deploy #4421 completed",
+  "evidence_source": "CI/CD deploy log, job #4421",
+  "contributing_factors": ["CF-1: alert threshold"]
+}
+```
+
 ### The six load-bearing moments
 
 A complete incident timeline must mark six specific moments. These are not the only entries — you will have many more — but these six are the ones the postmortem will compute from and reason against.
@@ -90,6 +101,17 @@ The three computed intervals are not just interesting numbers. Each one points a
 **Time-to-resolve (began to resolved).** This is the full span of user harm and engineering disruption. It is the number that a CTO or VP will ask about, and it is the product of both of the above intervals plus whatever cleanup happened between mitigation and genuine resolution. By itself it is less actionable than the sub-intervals, but it is the headline and the first question to answer when reporting upward.
 
 The key insight is that a long total time-to-resolve can mean two completely different things depending on where the time was spent. An incident where detection took two hours but mitigation took ten minutes has a very different fix than an incident where detection took five minutes but mitigation took three hours. Collapsing to the single headline number loses that distinction.
+
+```mermaid
+flowchart LR
+    Began["Began<br/>14:02"] --> Detected["Detected<br/>14:52"]
+    Detected --> Mitigated["Mitigated<br/>15:10"]
+    Mitigated --> Resolved["Resolved<br/>16:00"]
+    Began -.->|"time-to-detect: 50m"| Detected
+    Detected -.->|"time-to-mitigate: 18m"| Mitigated
+    Began -.->|"time-to-resolve: 118m"| Resolved
+```
+*Which interval is longest — not the total — tells you where to invest: a long time-to-detect indicts monitoring, a long time-to-mitigate indicts tooling and process.*
 
 ### Contributing factors as distinct threads
 

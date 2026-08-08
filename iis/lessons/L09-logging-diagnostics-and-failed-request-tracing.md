@@ -116,7 +116,23 @@ The HTTP status code tells you the broad outcome. The IIS substatus code tells y
 
 FReT is IIS's most powerful built-in diagnostic tool and is criminally underused. When enabled for a site and triggered by a matching rule, IIS writes an XML file for every matching request. That XML contains a timestamped event for every point in the IIS pipeline that the request touched: every module's begin/end events, the handler execution, authentication, authorization, response sending. Each event includes the elapsed time since request start.
 
-FReT output is an XML file with an associated XSLT stylesheet. Opening the XML in Internet Explorer (or any XSLT-capable viewer) renders a human-readable timeline. Alternatively you can read the raw XML; the structure is straightforward.
+FReT output is an XML file with an associated XSLT stylesheet. Opening the XML in Internet Explorer (or any XSLT-capable viewer) renders a human-readable timeline. Alternatively you can read the raw XML; the structure is straightforward. A single event in the `<EventList>` looks like this:
+
+```xml
+<Event>
+  <Timestamp>2024-03-15T14:03:22.417</Timestamp>
+  <Data Name="ModuleName">UrlAuthorizationModule</Data>
+  <Data Name="Notification">AUTHORIZE_REQUEST</Data>
+  <Data Name="EventName">MODULE_SET_RESPONSE_ERROR_STATUS</Data>
+  <Data Name="HttpStatus">401</Data>
+  <Data Name="HttpReason">Unauthorized</Data>
+  <Data Name="HttpSubStatus">2</Data>
+  <Data Name="ErrorCode">0</Data>
+  <Data Name="ConfigExceptionInfo"></Data>
+</Event>
+```
+
+That single `<Event>` is the smoking gun the workflow below asks you to find: it names the exact module (`UrlAuthorizationModule`), the exact status/substatus (`401.2`), and the millisecond it happened.
 
 The trace file location is configured per site: by default `%SystemDrive%\inetpub\logs\FailedReqLogFiles\W3SVC<site-id>\`. Each request that triggers the rule gets its own file, named `fr<request-number>.xml`.
 

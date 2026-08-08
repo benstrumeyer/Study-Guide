@@ -48,6 +48,22 @@ Each of these can fail independently. The failure modes at each layer have disti
 
 The core debugging strategy is binary search on the path. You know the request starts at a client and must reach a backend. The question is: at which relay station does it stop? Rather than checking every station, you jump to the middle. If the middle is reachable, the break is in the second half; if not, the break is in the first half. In practice the "stations" are layers, and you walk them bottom-up because lower-layer failures mask upper-layer symptoms.
 
+```mermaid
+flowchart TD
+    A[Symptom reported] --> B{dig resolves correct IP?}
+    B -- no --> F1[DNS is the layer]
+    B -- yes --> C{traceroute reaches target IP?}
+    C -- no --> F2[Routing is the layer]
+    C -- yes --> D{TCP handshake completes?}
+    D -- no --> F3[Firewall or NAT is the layer]
+    D -- yes --> E{TLS chain validates?}
+    E -- no --> F4[TLS is the layer]
+    E -- yes --> G{Backend returns correct response?}
+    G -- no --> F5[Application or load balancer is the layer]
+    G -- yes --> F6[Issue is upstream of this path]
+```
+*Bisecting bottom-up: each gate is one command from the workflow below, and a "no" answer stops the search at that layer.*
+
 The corollary is **forming a hypothesis before you run a command**. Before you type `dig`, you should be able to say: "I believe the failure is at the DNS layer because the error is a connection refused, which could happen if the client is connecting to the wrong IP due to stale cache." Then you run `dig` to confirm or kill that specific belief. If it kills the hypothesis, you update and move to the next layer. This prevents aimless poking and keeps the investigation crisp.
 
 ### "Some users" as a diagnostic clue

@@ -119,6 +119,23 @@ Game feel is not only about making things feel good — it is also about making 
 
 Both techniques make the game feel responsive without actually changing any physics. They are control-layer deceptions in service of the player's intuition.
 
+```csharp
+// Coyote time: a jump still registers for a short window after leaving the ground
+float coyoteTimer = 0f;
+const float COYOTE_WINDOW = 0.1f; // ~6 frames at 60fps
+
+void Update() {
+    if (isGrounded) coyoteTimer = COYOTE_WINDOW;
+    else coyoteTimer -= Time.deltaTime;
+
+    if (Input.GetButtonDown("Jump") && coyoteTimer > 0f) {
+        Jump();
+        coyoteTimer = 0f; // consume it so this can't fire twice
+    }
+}
+```
+*Coyote time as it actually lands in a controller script: a countdown that outlives the ground check.*
+
 ### Separating Feel from Content
 
 One of the most useful insights in game feel is that *feel* and *content* are almost entirely orthogonal.

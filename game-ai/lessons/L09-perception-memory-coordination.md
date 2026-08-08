@@ -146,6 +146,16 @@ The blackboard is not a brain. It does not issue orders. It is a communication m
 
 The critical design rule for blackboards: **writes must be tagged with a timestamp and a source.** An agent reading a LKP from the blackboard should know it was reported 4 seconds ago by Agent 3, not freshly confirmed. Stale blackboard data should be treated with lower confidence than fresh personal perception.
 
+```json
+{
+  "key": "squad.lkp.player_1",
+  "position": [42.3, 0.0, 17.8],
+  "reportedBy": "guard_03",
+  "timestamp": 118.42,
+  "confidence": 0.85
+}
+```
+
 Unity's DOTS/ECS crowd-agent approaches and Unreal's EQS + Behavior Tree combo both encourage blackboard-style shared state, though Unreal's Behavior Tree blackboard is per-agent by default — squads need an additional shared structure (often a UObject or component on a squad manager actor) to share state across the tree.
 
 ---
@@ -260,6 +270,17 @@ A practical detail that ties everything together: **alert states** are the high-
 Transitioning between states requires evidence accumulation, not instant snap. A single noise does not push to Red; it pushes to Yellow. Visual confirmation within a time window pushes to Red. This prevents flickering and makes the AI feel more deliberate.
 
 Alert states are per-agent but contagious. When an agent writes Red to the blackboard, neighboring agents can raise their own state in response — the classic "alarm has been raised" propagation. The radius and speed of propagation is a game-design dial: tight and slow for stealth games, wide and fast for action games.
+
+```mermaid
+stateDiagram-v2
+    [*] --> Green
+    Green --> Yellow: unconfirmed stimulus detected
+    Yellow --> Green: stimulus fades, nothing confirmed
+    Yellow --> Red: visual confirmation within window
+    Red --> Yellow: target lost, confidence decaying
+    Yellow --> Yellow: additional stimuli reinforce suspicion
+```
+*A single noise nudges the agent to Yellow, not Red — only accumulated or confirmed evidence pushes it the rest of the way.*
 
 ---
 

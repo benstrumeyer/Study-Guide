@@ -47,6 +47,27 @@ In reality — and in an open-loop test — real users don't stop clicking becau
 
 The closed-loop tool didn't just measure the stall inaccurately — it never even attempted the 2,450 requests that would have exposed how bad it really was. It silently omits exactly the measurements that would show the problem, and it omits more of them the worse the problem is. That's why it's called coordinated omission: the *degree* of omission is coordinated with the *severity* of the failure. A tool that undercounts more when things are worse will always look reassuring right up until the incident.
 
+```mermaid
+sequenceDiagram
+    participant Closed as Closed-loop generator
+    participant Open as Open-loop generator
+    participant Server
+
+    Closed->>Server: request 1
+    Note over Server: server stalls for 5s
+    Open->>Server: request 1
+    Open->>Server: request 2
+    Open->>Server: request 3
+    Note over Open: keeps sending at the scheduled rate,<br/>2500 requests queue up during the stall
+    Server-->>Closed: response 1, 5s late
+    Closed->>Server: request 2
+    Note over Closed: only ~50 requests were ever attempted,<br/>the stall looks like a rounding error
+    Server-->>Open: responses drain, tail as high as 10s
+    Note over Open: the true tail latency gets measured
+```
+
+*Closed-loop self-throttles during the stall and never attempts the requests that would show the damage; open-loop keeps arriving and captures the real tail.*
+
 This isn't a niche edge case — Gil Tene's "How NOT to Measure Latency" talk is the canonical reference here precisely because closed-loop / fixed-VU-count load testing was (and often still is) the default mental model for most engineers picking up a load tool for the first time.
 
 **The fix is architectural, not statistical.** You can't patch this after the fact by "correcting" percentiles in a closed-loop tool's output (some tools like `wrk2` do apply a coordinated-omission correction by tracking expected vs. actual send times, which is a legitimate mitigation if you're stuck with a closed-loop model). The more robust fix is to not couple arrival rate to server response time in the first place — run open-loop, and the problem structurally can't happen, because the generator never stops trying to send requests just because the last one is slow.
@@ -274,7 +295,7 @@ Two details worth calling out explicitly:
 - **[[L03 — Scripting the Critical Path]](./L03-scripting-k6-gatling-locust.md)** — covers which of k6/Gatling/Locust give you open-loop scheduling natively versus which require a workaround; revisit before picking a tool for a traffic-shape-sensitive test.
 - **[[L05 — Finding the Knee: Ramped Stress Testing]](./L05-finding-the-knee.md)** — a ramp only finds the *real* knee if the traffic shape ramping toward it is realistic; a flat-hammer ramp finds the knee of your fictional system.
 - **[[L06 — Soak and Spike: Time and Shock as Dimensions]](./L06-soak-and-spike.md)** — diurnal arrival curves and spike shapes both depend on the arrival-pattern work in this lesson.
-- **[[backend-performance]](../backend-performance/_index.md)** — queueing behavior under load, connection pool sizing, and the server-side consequences of the concurrency Little's Law describes.
-- **[[distributed-systems]](../distributed-systems/_index.md)** and **[[message-queues]](../message-queues/_index.md)** — queueing theory shows up on both sides of this lesson: how your generator schedules arrivals, and how your system absorbs (or fails to absorb) bursts.
+- **[[backend-performance]](../../backend-performance/_index.md)** — queueing behavior under load, connection pool sizing, and the server-side consequences of the concurrency Little's Law describes.
+- **[[distributed-systems]](../../distributed-systems/_index.md)** and **[[message-queues]](../../message-queues/_index.md)** — queueing theory shows up on both sides of this lesson: how your generator schedules arrivals, and how your system absorbs (or fails to absorb) bursts.
 - Gil Tene, "How NOT to Measure Latency" — the original, still-canonical talk on coordinated omission; worth watching once end to end before you trust any load test report again.
 - k6 docs on the `constant-arrival-rate` and `ramping-arrival-rate` executors, and Gatling's open workload injection profiles — both are worth reading directly since executor semantics (what "dropped" or "queued" means under load) differ in ways that matter once you're near saturation.

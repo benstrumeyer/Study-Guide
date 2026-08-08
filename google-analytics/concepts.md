@@ -35,6 +35,18 @@ Universal Analytics organized data around sessions and used a rigid hit taxonomy
 
 Every GA4 event has a name and zero or more parameters — plain key-value pairs. Events fall into four tiers: **automatically collected** (fired by the tag without any configuration), **enhanced measurement** (opt-in per data stream: `scroll` at 90% depth, `click` for outbound links, `file_download`, `form_start`/`form_submit`, `video_start`/`video_progress`/`video_complete`, and `view_search_results` for site search), **recommended** (named events Google documents for common use cases, like `purchase` or `sign_up`, that unlock richer reporting when used exactly as specified), and **custom** (anything you define). Event names are case-sensitive and must use snake_case; a name like `AddToCart` and `add_to_cart` are two different events. Reserved names (`app_exception`, `session_start`, etc.) cannot be reused as custom event names.
 
+```json
+{
+  "name": "add_to_cart",
+  "params": {
+    "currency": "USD",
+    "value": 29.99,
+    "items": [{ "item_id": "SKU-42", "item_name": "Trail Mug", "price": 29.99 }]
+  }
+}
+```
+*The shape every GA4 event reduces to: a name plus a bag of parameters.*
+
 **Handle:** Enable enhanced measurement on your data stream, then fire one custom event with two custom parameters via `gtag('event', 'your_event_name', { param_one: 'value', param_two: 123 })`, and document for each event whether it was automatic, enhanced, recommended, or custom.
 
 ---
@@ -95,6 +107,16 @@ GA4 uses first-party cookies (`_ga`, `_ga_<ID>`) to persist `client_id` across s
 
 Explorations are GA4's ad-hoc analysis workspace, sitting above the standard reports and offering drag-and-drop free-form tables, funnel visualizations, path analyses, and segment-overlap diagrams. They are powerful but come with two distortions to understand: **sampling** (large date ranges or complex queries trigger sampled results, flagged with an orange icon) and **cardinality** (high-cardinality dimensions get bucketed into an "(other)" row, hiding a portion of data). The **Reporting Identity** setting controls how GA4 merges signals to de-duplicate users across devices — blended (uses modeling), observed (only directly observed cross-device signals), or device-based (no cross-device stitching). The **Measurement Protocol** lets you send events from any server-side context (purchase confirmation, CRM event, offline conversion) by POSTing directly to GA4's collection endpoint with a valid `client_id` and `api_secret` — but you must pass the correct `client_id` from the browser session to avoid creating ghost users. Server-side tagging via a tag server sits between the browser and GA4, enriching or filtering data before forwarding.
 
+```json
+{
+  "client_id": "1712345678.1698765432",
+  "events": [
+    { "name": "subscription_renewed", "params": { "session_id": "1712349000", "plan": "pro" } }
+  ]
+}
+```
+*A minimal Measurement Protocol payload — `client_id` and `session_id` are what let this server-fired event join the user's existing GA4 session.*
+
 **Handle:** Build a funnel exploration for a multi-step flow, segment it by a custom dimension, then send one event via the Measurement Protocol from a script and confirm it joins the same user's session in DebugView.
 
 ---
@@ -104,5 +126,12 @@ Explorations are GA4's ad-hoc analysis workspace, sitting above the standard rep
 **Cluster:** The GA4 BigQuery export as the unsampled source of truth; daily (batch) vs streaming export and the `events_YYYYMMDD` / `events_intraday_YYYYMMDD` tables; the nested/repeated schema (`event_params`, `user_properties`, `items` as RECORDs) and `UNNEST`; export limits on standard properties (check current docs — GA4 360 raises these limits substantially); fields not populated in intraday tables; designing a governed event taxonomy (naming conventions, parameter registry, a tracking plan as the organizational contract); auditing implementation against the plan via SQL; deduplication and identity reconciliation at the warehouse layer.
 
 Enabling the GA4 → BigQuery link gives you unsampled, unthrottled raw data — every event row as it was collected, with no cardinality bucketing. The schema is date-sharded: `events_YYYYMMDD` tables contain finalized daily data; `events_intraday_YYYYMMDD` tables are refreshed throughout the day but are incomplete and missing some fields (notably certain user-level fields are only populated in the final daily table). Every event row has nested repeated records for `event_params`, `user_properties`, and `items` — to query any specific parameter you must `UNNEST` the array and filter by key, then `COALESCE` across the four typed value columns (`string_value`, `int_value`, `float_value`, `double_value`). Standard (free) properties have export volume limits; check current Google documentation for exact row and event limits, as GA4 360 raises them substantially. The BigQuery layer is also where **identity reconciliation** becomes a real engineering problem: the same user may arrive via browser (client_id), authenticated session (user_id), and a Measurement Protocol call from the server — stitching these correctly requires deliberate design, not just hoping GA4 does it. A **tracking plan** — a living document that specifies every event name, each parameter name and type, its scope, and which events are key events — is the governance artifact that makes the BigQuery layer trustworthy. Without it, the warehouse fills with inconsistent event names, misscoped parameters, and no way to audit whether the implementation matches the intent.
+
+```sql
+SELECT (SELECT value.string_value FROM UNNEST(event_params) WHERE key = 'page_location') AS page_location
+FROM `project.dataset.events_20260601`
+WHERE event_name = 'page_view'
+```
+*Reaching into the nested `event_params` array is the one SQL idiom every BigQuery query against the GA4 export needs.*
 
 **Handle:** Connect BigQuery export, write a query that `UNNEST`s `event_params` to reconstruct a funnel from raw rows, reconcile the funnel numbers against the GA4 Explorations UI, and publish a one-page tracking plan (event names, params, scopes, key events) that the whole team commits to as the source of truth.

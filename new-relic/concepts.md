@@ -37,6 +37,23 @@ Everything New Relic stores is a row in NRDB with a timestamp and a set of **att
 
 **Handle:** Produce a reference table mapping each of your instrumented data sources to its MELT type and the NRDB event or metric name it writes to, plus the five attributes you'll most often filter on — verified by finding each in the data explorer.
 
+A `Transaction` event row, stripped to its essentials, looks like this — a timestamp plus flat key-value attributes, nothing more exotic:
+
+```json
+{
+  "eventType": "Transaction",
+  "timestamp": 1749825600123,
+  "appName": "checkout-service",
+  "name": "WebTransaction/Uri/api/checkout",
+  "duration": 0.842,
+  "httpResponseCode": "200",
+  "error": false,
+  "entityGuid": "MzYxMDzY2fEFQTXxBUFBMSUNBVElPTnw0NTY3"
+}
+```
+
+*A single NRDB row: same shape regardless of whether it started life as a metric, an event, a log, or a span.*
+
 ---
 
 ## 4. [Novice] NRQL: Querying the Whole Platform

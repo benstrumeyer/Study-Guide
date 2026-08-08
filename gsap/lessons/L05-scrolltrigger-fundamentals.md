@@ -62,6 +62,16 @@ ScrollTrigger.create({
 
 Visualize it like two rulers sliding past each other. One ruler is the page; the other is the viewport window. `start` is the tick mark where the animation region opens; `end` is where it closes.
 
+```mermaid
+flowchart TD
+  Q{"Should progress follow<br/>scroll position, or play<br/>at its own pace once triggered?"}
+  Q -->|"own pace, once triggered"| TA["toggleActions<br/>(play / pause / resume / reverse<br/>at each threshold)"]
+  Q -->|"progress = scroll position"| SC["scrub<br/>(playhead tracks the scrollbar)"]
+  TA --> TAEX["hero reveal, card fade-in, icon bounce"]
+  SC --> SCEX["parallax depth, progress bar, scroll-scrubbed rotation"]
+```
+*Choosing between `toggleActions` and `scrub` for a given ScrollTrigger — the two modes are mutually exclusive.*
+
 ### toggleActions
 
 When you are not scrubbing, `toggleActions` tells ScrollTrigger what to do at four discrete moments: entering forward, leaving forward (scrolling past the end), entering backward (scrolling back in), and leaving backward (scrolling back past the start).

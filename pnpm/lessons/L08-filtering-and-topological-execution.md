@@ -77,6 +77,15 @@ my-monorepo/
 
 The dependency chain is: `utils` → `core` → `api` and `core` → `web` → `docs`.
 
+```mermaid
+flowchart TD
+    utils["@myco/utils"] --> core["@myco/core"]
+    core --> api["@myco/api"]
+    core --> web["@myco/web"]
+    web --> docs["@myco/docs"]
+```
+*The DAG every `--filter` example in this lesson operates on: `utils` sits at the root, `docs` is the furthest leaf.*
+
 **Step 1 — Verify the graph pnpm sees.**
 
 ```bash

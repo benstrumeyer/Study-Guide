@@ -68,6 +68,25 @@ Walk every non-trivial `ALTER` through this sequence before you touch production
    - Copy existing rows across in small, throttled batches (chunked by primary key range).
    - Capture concurrent writes made during the copy and apply them to the shadow table too — either via triggers on the original table (pt-osc) or by tailing the replication stream/binlog (gh-ost).
    - Once the shadow table is caught up, perform an atomic cutover (rename swap) that holds a brief exclusive lock only for the swap itself, not for the whole migration.
+
+   ```mermaid
+   sequenceDiagram
+       participant Tool as OSC Tool
+       participant Orig as Original Table
+       participant Shadow as Shadow Table
+       participant App as Application Writes
+
+       Tool->>Shadow: CREATE TABLE with new schema
+       Tool->>Orig: Copy existing rows in throttled batches
+       Tool->>Shadow: Insert copied batch
+       App->>Orig: Concurrent INSERT / UPDATE / DELETE
+       Orig-->>Tool: Trigger fires or binlog event captured
+       Tool->>Shadow: Apply captured write
+       Note over Tool,Shadow: Repeat until shadow table is caught up
+       Tool->>Orig: Atomic rename swap
+       Tool->>Shadow: Shadow becomes the live table
+   ```
+   *gh-ost and pt-osc both copy rows into a shadow table while replaying concurrent writes, then swap it in with one brief lock.*
 5. **If the operation is Category D — semantic, not physical — skip both of the above entirely** and use app-level expand-contract (L05): additive expand deploy, dual-write/backfill (L06), contract deploy. No amount of "online DDL" cleverness fixes a meaning change; only sequencing your application code does.
 6. **Regardless of path, rehearse it** on a production-shaped clone or read replica with representative data volume and load before running in production (L08), and know your abort/rollback plan for the specific mechanism (L03) before you start.
 
@@ -144,11 +163,11 @@ Sibling lessons in this guide:
 - L10 [The Architect: Governing Migrations Across an Org](./L10-governing-migrations-across-an-org.md) — when the "shared/critical table" row of the decision table applies
 
 Existing corpus guides worth cross-referencing:
-- [database-internals](../database-internals/_index.md) — how storage engines actually implement locks, MVCC, and page rewrites underneath these operations
-- [postgresql](../postgresql/_index.md) and [sql-server](../sql-server/_index.md) — engine-specific deep dives beyond what fits here
-- [indexes](../indexes/_index.md) — index build mechanics referenced throughout the Category B discussion
-- [query-optimization](../query-optimization/_index.md) — diagnosing whether a long-running query is the thing your `ALTER` is queuing behind
-- [release-management](../release-management/_index.md) — coordinating the deploy windows and rollout gates that wrap around a chosen mechanism
-- [sre-reliability-engineering](../sre-reliability-engineering/_index.md) and [incident-response](../incident-response/_index.md) — what to do when the wrong mechanism gets chosen anyway
+- [database-internals](../../database-internals/_index.md) — how storage engines actually implement locks, MVCC, and page rewrites underneath these operations
+- [postgresql](../../postgresql/_index.md) and [sql-server](../../sql-server/_index.md) — engine-specific deep dives beyond what fits here
+- [indexes](../../indexes/_index.md) — index build mechanics referenced throughout the Category B discussion
+- [query-optimization](../../query-optimization/_index.md) — diagnosing whether a long-running query is the thing your `ALTER` is queuing behind
+- [release-management](../../release-management/_index.md) — coordinating the deploy windows and rollout gates that wrap around a chosen mechanism
+- [sre-reliability-engineering](../../sre-reliability-engineering/_index.md) and [incident-response](../../incident-response/_index.md) — what to do when the wrong mechanism gets chosen anyway
 
 External references worth knowing exist: gh-ost's own documentation (github.com/github/gh-ost) covers its throttling and cut-over flags in detail; Percona's pt-online-schema-change docs cover its trigger and foreign-key handling modes; the Postgres and MySQL manuals' `ALTER TABLE` pages are the ground truth for what's metadata-only versus rewrite-triggering in your exact installed version — always check the version you run, not the version you remember.

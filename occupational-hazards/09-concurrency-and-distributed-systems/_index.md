@@ -10,6 +10,23 @@
 - **Long-running transactions that hold locks** — Keep transactions as short as possible; move expensive computation (API calls, heavy logic) outside the transaction boundary and only commit the final write.
 - **Deadlocks from inconsistent lock ordering** — Always acquire multiple locks in the same global order (e.g., by resource ID ascending) across all code paths; document the order and enforce it in code review.
 - **Distributed locks without fencing tokens** — A lock alone doesn't prevent a slow/resumed holder from writing after expiry; attach a monotonically increasing fencing token to every write and reject stale tokens at the storage layer (e.g., Redis `SET NX PX` + token in payload, or use Redlock only with fencing).
+
+```mermaid
+sequenceDiagram
+    participant A as Client A (slow)
+    participant B as Client B
+    participant S as Storage
+
+    A->>S: acquire lock, token=1
+    Note over A: A stalls (GC pause, network delay)
+    S->>S: A's lease expires
+    B->>S: acquire lock, token=2
+    B->>S: write, token=2
+    S-->>B: accepted
+    A->>S: write, token=1 (resumes late)
+    S-->>A: rejected, token 1 is stale
+```
+*The fencing token lets storage reject the stale write from the client that already lost its lease.*
 - **Non-idempotent retries that double-write on partial success** — Assign a caller-generated idempotency key to every mutating request; the server deduplicates on that key so a retry is a no-op rather than a second write.
 
 ---

@@ -104,6 +104,17 @@ The rules that trip people up on day two, every one of them load-bearing:
 3. **`AnimatePresence` must already be rendered when the child that might exit is rendered.** You can't wrap `AnimatePresence` around a component only at the moment it's about to disappear; it needs to have been watching that key the whole time.
 4. **For animating a list of exits, add `mode="popLayout"`** (verify the exact prop name against current docs) so that departing siblings don't shove the remaining ones around instantly — the remaining items reflow smoothly instead of jumping the moment one leaves.
 
+```mermaid
+stateDiagram-v2
+    [*] --> Mounted
+    Mounted --> Mounted: key unchanged, props update
+    Mounted --> ExitAnimating: item removed from render output
+    ExitAnimating --> Unmounted: exit animation completes
+    Unmounted --> [*]
+```
+
+*AnimatePresence holds a departing element in ExitAnimating until its exit finishes, a state plain React unmounting has no room for.*
+
 **The `layout` prop — automatic FLIP, for free.** Any `motion` element with `layout` on it will smoothly animate whenever its position or size changes for *any* reason — a reorder, a sibling being added or removed, a CSS class changing its width, a flex container reflowing. Motion does this by measuring before and after (the "FLIP" technique — First, Last, Invert, Play — under the hood) and animating the transform delta, so it stays cheap and compositor-friendly even though the property that "changed" might have been `width` or `top`.
 
 ```jsx

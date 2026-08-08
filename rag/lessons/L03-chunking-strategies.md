@@ -122,6 +122,19 @@ Regardless of splitting strategy, every chunk should carry metadata that is stor
 - `chunk_index`: position within the document
 - `document_id`: for grouping chunks at retrieval time
 
+A stored chunk record with this metadata attached looks like:
+
+```json
+{
+  "text": "The wal_level parameter controls how much information is written to the WAL, from minimal to logical.",
+  "source": "postgres_admin_manual.md",
+  "heading_path": "Replication > Configuration > wal_level",
+  "page_number": null,
+  "chunk_index": 42,
+  "document_id": "doc_postgres_admin_v16"
+}
+```
+
 This metadata serves three purposes:
 1. **Attribution**: show users where the answer came from (covered in L07).
 2. **Filtered retrieval**: narrow the vector search to a specific document or section before running ANN (covered in L05).

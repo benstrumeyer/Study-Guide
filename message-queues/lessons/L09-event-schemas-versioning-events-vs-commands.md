@@ -75,6 +75,16 @@ A schema registry is a service that stores the canonical schemas for your stream
 
 This is the key insight: **compatibility problems should be caught at the moment of publishing, not at the moment of consuming**. A consumer that crashes on a bad message is doing so far from the source of the error, often long after the producer deployed. A registry pushes that error back to the producer at deploy time, when it is cheapest to fix.
 
+```
+POST /compatibility/subjects/order.placed-value/versions/latest
+Content-Type: application/vnd.schemaregistry.v1+json
+
+{ "schema": "{...proposed order.placed.v1.1 schema...}" }
+
+-> 200 OK { "is_compatible": true }
+```
+*The registry rejects an incompatible schema at publish time — before any consumer ever sees the bad message.*
+
 Common serialization formats that registries work with include binary formats like Avro and Protocol Buffers, and text-based formats like JSON Schema. Each has different tradeoffs around schema expressiveness, encoding size, cross-language support, and how naturally they model schema evolution. The important point is not which format you choose but that you choose one and register it, so the compatibility contract is explicit and machine-enforced rather than implicit and honor-based.
 
 Compatibility modes you configure per stream:
@@ -98,6 +108,24 @@ The pattern:
 6. **Retire the v1 schema** — remove it from the registry and the producer's code.
 
 This process takes days or weeks, not minutes. That is intentional. It is the cost of not breaking anyone.
+
+```mermaid
+sequenceDiagram
+    participant Pr as order-service
+    participant Reg as Schema Registry
+    participant C1 as Consumer (still on v1)
+    participant C2 as Consumer (migrated to v2)
+
+    Pr->>Reg: register order.placed.v2
+    loop dual-publish window
+        Pr->>C1: publish v1 event
+        Pr->>C2: publish v2 event
+    end
+    Note over C2: migrates at its own pace,<br/>no coordination with C1's schedule
+    Pr->>Reg: confirm all consumers on v2
+    Pr->>C2: stop publishing v1, v1 retired
+```
+*The dual-publish window decouples the producer's migration timeline from every consumer team's own schedule.*
 
 The dual-publish window is the critical mechanism. It decouples the producer migration from the consumer migrations entirely. The producer can deploy on Tuesday; individual consumer teams can deploy over the following two weeks; no one's schedule is blocked by anyone else's.
 

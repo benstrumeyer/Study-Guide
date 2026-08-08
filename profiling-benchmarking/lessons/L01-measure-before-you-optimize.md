@@ -112,6 +112,19 @@ Never report a single number and call it done. A single number has no error bars
 
 With a distribution in hand, compare it to your hypothesis. Was the operation you suspected actually slow? Is the median much higher than you expected? Is the tail unexpectedly long? Does the spread suggest noise or variability you did not anticipate? Let the data inform what you do next. If the operation you measured is fast, your hypothesis was wrong — go back to step 2 with a revised hypothesis. If it is slow, you now have a baseline measurement: a reference point you will compare every subsequent change against.
 
+```mermaid
+flowchart TD
+    A[Reproduce the slow thing reliably] --> B[Write the hypothesis before touching code]
+    B --> C[Wrap the specific operation in a timer]
+    C --> D[Run it many times]
+    D --> E[Report min / median / p90 / max]
+    E --> F{"Does the data match the hypothesis?"}
+    F -- "No, it was fast" --> B
+    F -- "Yes, it is slow" --> G[Now consider what to change]
+```
+
+*The measurement loop always returns to a revised hypothesis when the data disagrees with it.*
+
 ---
 
 ## Produce the Artifact

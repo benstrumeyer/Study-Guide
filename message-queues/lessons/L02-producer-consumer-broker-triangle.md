@@ -42,6 +42,24 @@ This is the crucial gap: **delivered does not mean processed**. A message being 
 
 **Stage 5 — Acknowledge.** The consumer tells the broker "I'm done, this message can be removed from the queue." The broker deletes (or marks as consumed) the message and tears up the redelivery slip. The cycle is complete. Only at this point is it safe to say the message was both delivered and processed.
 
+```mermaid
+sequenceDiagram
+    participant P as Producer
+    participant B as Broker
+    participant C as Consumer
+
+    P->>B: publish message
+    B->>B: persist to durable storage
+    B-->>P: ack (message is safe)
+    Note over B,C: Failure Point A here means no loss,<br/>broker still holds the message
+    B->>C: fetch (message goes in-flight)
+    C->>C: process (do the work)
+    Note over C,B: Failure Point B here means a duplicate,<br/>visibility timeout expires, broker redelivers
+    C->>B: acknowledge
+    B->>B: remove message from queue
+```
+*The five-stage lifecycle of one message, with the two failure points this lesson's handle asks you to annotate.*
+
 ### The acknowledgment is the heartbeat of reliability
 
 Why is the ack so important? Because it's the only signal the broker has. The broker cannot reach into the consumer's process and check whether the database write committed. It cannot observe the consumer's internal state. The ack is a one-bit signal — "I'm done" — and the entire reliability contract is built on it.
@@ -59,6 +77,14 @@ Where you place the ack in your consumer code is the single most consequential d
 **Ack after work (risk: duplicate processing).** The consumer fetches the message, does the work, then sends the ack. If the consumer crashes between completing the work and sending the ack, the broker redeliver. Another consumer (or the same one after restart) picks it up and does the work again. This is the standard model, and the standard expectation is that your processing logic is designed to handle it — or at least that you know duplicates can happen and you account for them. This is what "at-least-once delivery" means in practice: you will process it once in the happy path, and more than once when things go sideways.
 
 **The invisible third option: auto-ack.** Many client libraries have a mode where the ack is sent automatically as soon as the message is handed to your callback, before your callback has even started running. This is sometimes called "auto-ack" mode. It is an ack-before-work model under the hood, and it often surprises developers who assume the library is smart enough to wait. Always check what your client library's default behavior is. Assuming it waits until your handler returns, when it actually acks on delivery, is one of the most common silent-loss bugs in production message queue code.
+
+```javascript
+channel.consume('orders', async (msg) => {
+  await processOrder(JSON.parse(msg.content.toString())); // do the work first
+  channel.ack(msg);                                        // ack only after it succeeds
+}, { noAck: false });                                       // noAck: false disables auto-ack
+```
+*Manual acknowledgment with amqplib — the ack fires only after the handler's work has completed.*
 
 ### Durability: why the broker bothers writing to disk
 

@@ -44,6 +44,15 @@ Players do not boot up a game and read the source code first. They feel somethin
 
 This bidirectional arrow explains one of the oldest frustrations in game design: something can be mechanically correct and feel completely wrong. A mechanic that looks elegant on paper may produce dynamics nobody enjoys. The gap between the two directions is where most design work actually lives.
 
+```mermaid
+flowchart LR
+    M[Mechanics] -->|designer authors| D[Dynamics]
+    D -->|designer authors| A[Aesthetics]
+    A -.->|player feels first| D
+    D -.->|player notices second| M
+```
+*Solid arrows: the designer's authoring direction. Dashed arrows: the player's experienced direction.*
+
 ### The Core Verb
 
 Every game has a center of gravity — the single verb that describes what the player is doing most of the time. This is sometimes called the **core mechanic** or the **core verb**.

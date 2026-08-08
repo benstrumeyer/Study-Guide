@@ -80,6 +80,11 @@ Suppose you want to split a CamelCase string into words: `CamelCaseWord` → `Ca
 
 The lookaround version: split on `(?<=[a-z])(?=[A-Z])`. This matches the zero-width position between a lowercase and an uppercase letter. The lookbehind confirms a lowercase letter ends just before this position; the lookahead confirms an uppercase starts just after. The split lands exactly in the seam, consuming nothing. Both letters stay in their respective tokens.
 
+```js
+"CamelCaseWord".split(/(?<=[a-z])(?=[A-Z])/);
+// => ["Camel", "Case", "Word"]  — both boundary letters survive intact
+```
+
 Similarly in replacement: inserting a comma every three digits in a large number without consuming the digits themselves. The position before each group of three digits can be asserted with a lookahead like `(?=(\d{3})+$)` while a lookbehind `(?<=\d)` ensures there is a preceding digit (to avoid inserting a leading comma).
 
 ### The portability caveat: engine support and width restrictions

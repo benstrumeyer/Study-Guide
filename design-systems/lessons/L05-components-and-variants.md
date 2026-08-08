@@ -67,7 +67,23 @@ Boolean prop explosion has two failure modes. The first is combinatorial impossi
 
 A variants engine solves both problems by making variant modeling **declarative and exhaustive**. Instead of booleans, you define a schema: a `variant` prop accepts exactly `primary | secondary | destructive | ghost`. A `size` prop accepts exactly `sm | md | lg`. Compound variants — style rules that only apply when two specific prop values are combined — are explicit, not implicit. The engine generates the class names or style objects from this schema at build time or definition time, and any combination not in the schema is simply not possible to express.
 
-The specific implementation — whether you use a class-variance-authority-style recipe, a CSS-in-JS approach, Tailwind's `cva` function, or a bespoke object mapping — matters less than the structural discipline. What matters is:
+The specific implementation — whether you use a class-variance-authority-style recipe, a CSS-in-JS approach, Tailwind's `cva` function, or a bespoke object mapping — matters less than the structural discipline. A `cva`-style schema for a Button looks like this:
+
+```typescript
+import { cva } from "class-variance-authority";
+
+const button = cva("btn", {
+  variants: {
+    variant: { primary: "btn-primary", secondary: "btn-secondary", ghost: "btn-ghost" },
+    size: { sm: "btn-sm", md: "btn-md", lg: "btn-lg" },
+  },
+  defaultVariants: { variant: "primary", size: "md" },
+});
+
+// button({ variant: "primary", size: "lg" }) -> "btn btn-primary btn-lg"
+```
+
+Every combination the schema does not declare is simply not a value `variant` or `size` can take — TypeScript rejects it before the component ever renders. What matters is:
 
 1. Every variant is named and documented, not inferred from booleans.
 2. The variant-to-token mapping is explicit and reviewable, not scattered through conditional logic.

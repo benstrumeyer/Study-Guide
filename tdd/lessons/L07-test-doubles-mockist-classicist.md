@@ -58,6 +58,20 @@ A mock is pre-programmed before the code runs. You configure it with exact expec
 
 Mocks assert on **interactions** — the *how* of calling collaborators — rather than on results. This makes them the right tool when the interaction *is* the observable behavior (an email actually being sent, an audit log entry being written, a payment being charged). It makes them the wrong tool when the interaction is merely an internal implementation step that could change without altering the visible outcome.
 
+```mermaid
+sequenceDiagram
+    participant Test
+    participant Mock
+    participant Unit
+
+    Test->>Mock: pre-declare expected call to sendEmail
+    Test->>Unit: process(order)
+    Unit->>Mock: sendEmail with confirmation subject
+    Test->>Mock: verify expectations were met
+    Mock-->>Test: pass or fail
+```
+*A mockist test pre-programs the expectation before the unit runs, then checks it was honored.*
+
 ### State verification vs interaction verification
 
 These are two fundamentally different ways of deciding whether a test passes.

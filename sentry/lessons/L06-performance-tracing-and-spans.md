@@ -47,6 +47,21 @@ On the receiving server, the Sentry SDK reads these headers automatically. If th
 
 If you use server-side rendering (SSR), Sentry supports injecting the server's trace context as `<meta>` tags into the initial HTML, which the browser SDK picks up on load, connecting the SSR pass and the client-side hydration into one trace.
 
+```mermaid
+sequenceDiagram
+    participant Browser as Browser SDK
+    participant API as Backend SDK
+
+    Browser->>Browser: Start pageload root span
+    Browser->>API: fetch() carrying sentry-trace and baggage headers
+    API->>API: Read headers, start child root span
+    API->>API: Auto-instrumented DB/HTTP spans run
+    API-->>Browser: Response
+    Browser->>Browser: End root span
+    Note over Browser,API: Both sides share one trace ID, shown together in the waterfall
+```
+*The headers are what let a browser span and a server span be drawn as one tree instead of two unrelated traces.*
+
 ### How the waterfall works
 
 The waterfall visualization in Sentry's Trace View displays every span in a trace as a horizontal bar on a shared time axis. The bars are indented by parent-child depth. You read it like a Gantt chart:

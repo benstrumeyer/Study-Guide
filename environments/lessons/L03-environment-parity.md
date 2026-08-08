@@ -125,6 +125,18 @@ IaC (see the **terraform** sibling guide) extends this to infrastructure: the sa
 5. Review the parity matrix (see artifact below) on every new service
 ```
 
+The version-check in step 4 is a real CI assertion, not just an idea — something like this, failing the build loudly on mismatch:
+
+```bash
+# ci: assert the running Node version matches the Dockerfile's pinned version
+DOCKERFILE_VERSION=$(grep -oP 'FROM node:\K[0-9.]+' Dockerfile)
+RUNTIME_VERSION=$(node --version | tr -d 'v')
+[ "$DOCKERFILE_VERSION" = "$RUNTIME_VERSION" ] || {
+  echo "drift: Dockerfile pins $DOCKERFILE_VERSION, CI runner has $RUNTIME_VERSION"
+  exit 1
+}
+```
+
 ### When you find drift
 
 ```

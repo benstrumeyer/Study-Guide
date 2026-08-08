@@ -66,6 +66,18 @@ This strategy also cannot test transactional behaviour itself. A test that verif
 
 **The verdict:** Transaction-rollback isolation is the right first choice for straightforward integration tests against a simple CRUD service. It is a bad fit once your application uses multiple connections, connection pools, or has code paths that commit explicitly.
 
+```python
+@pytest.fixture
+def db_session():
+    conn = engine.connect()
+    txn = conn.begin()
+    session = Session(bind=conn)
+    yield session
+    session.close()
+    txn.rollback()  # every insert/update the test made vanishes
+    conn.close()
+```
+
 ### Isolation strategy 2: truncate-and-reseed
 
 The second strategy abandons transactional magic entirely. Between each test (or between each test class/suite, depending on your tolerance), you issue `TRUNCATE` or `DELETE FROM` against every relevant table, then you reseed any reference data the tests require.
@@ -111,6 +123,18 @@ Start here:
 3. Do you need the suite to run in parallel to meet a CI time budget? If yes, per-test schema/namespace is the most robust path, even if it requires more setup.
 
 4. Are you early in a project and want the simplest thing that works? Truncate-and-reseed between test files is a safe, simple default that you can tighten later.
+
+```mermaid
+flowchart TD
+    A["Can you inject a single<br/>connection from the harness?"] -->|No| B[Truncate-and-reseed]
+    A -->|Yes| C{"Does the code commit explicitly<br/>or use multiple connections?"}
+    C -->|Yes| B
+    C -->|No| D{"Does the suite need<br/>to run in parallel?"}
+    D -->|Yes| E[Per-test schema/namespace]
+    D -->|No| F[Transaction-rollback isolation]
+```
+
+*Choosing an isolation strategy against your Rung-4 dependency.*
 
 Write this decision down. Put it in a comment at the top of your test setup file or in a short ADR. Future contributors should not have to reverse-engineer why your harness is structured the way it is.
 

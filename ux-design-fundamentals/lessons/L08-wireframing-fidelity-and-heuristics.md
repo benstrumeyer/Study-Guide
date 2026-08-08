@@ -162,6 +162,17 @@ Every violation found in a heuristic evaluation gets a severity rating. The stan
 
 Severity is a function of two factors: frequency (how often will this come up?) and impact (when it does come up, how bad is it?). A rarely triggered bug that causes data loss is still severity 4. A confusing label on a rarely visited settings screen might be severity 1.
 
+```json
+{
+  "heuristic": "User control and freedom",
+  "screen": "Step 3 of 4 checkout wizard",
+  "violation": "No back button; users cannot return to step 2",
+  "severity": 4,
+  "needsUserTest": false
+}
+```
+*One row of a heuristic evaluation, shaped as a record a tracker could actually store.*
+
 ### The critical caveat: heuristic review is not user testing
 
 Here is the thing experts get wrong about heuristic evaluation more than anything else: they treat a clean heuristic review as a pass.

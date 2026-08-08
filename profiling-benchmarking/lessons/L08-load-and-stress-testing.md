@@ -82,6 +82,22 @@ The name "coordinated omission" was coined by Gil Tene, who explained it with a 
 
 The primary defense is **open-loop sending**. Instead of waiting for a response before sending the next request, you send requests on a schedule — a fixed rate driven by a clock, regardless of whether previous requests have returned. If you are targeting 100 requests per second, you send a request every 10 milliseconds whether or not the previous one has come back. Outstanding requests accumulate, queue depth is real, and you measure the actual end-to-end latency including time spent waiting in line. This is how real production traffic arrives at your server: the internet does not pause its requests while your server is slow.
 
+```javascript
+export const options = {
+  scenarios: {
+    checkout_traffic: {
+      executor: 'constant-arrival-rate',
+      rate: 100,              // 100 requests/sec, sent on schedule
+      timeUnit: '1s',
+      duration: '10m',
+      preAllocatedVUs: 200,   // enough VUs to keep up during a stall
+    },
+  },
+};
+```
+
+*An open-loop load profile: requests fire on a fixed schedule regardless of whether prior responses have returned.*
+
 Some load testing tools offer **coordinated omission correction** in their reporting, where they retroactively fill in the "missing" latency measurements by reasoning about what requests would have been in-flight during a stall. This is better than nothing but is an approximation; open-loop sending is more honest because it actually generates the load rather than inferring it.
 
 A second defense is **awareness**: know whether your tool uses open-loop or closed-loop sending. Most naive hand-rolled load tests and many older tools are closed-loop. A tool that advertises coordinated omission protection is telling you it uses open-loop sending or omission correction. If the documentation does not address this at all, assume the worst.

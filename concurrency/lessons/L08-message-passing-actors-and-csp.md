@@ -77,6 +77,20 @@ case <-done:
 
 The single-owner pattern in Go looks like this: one goroutine owns a piece of state and loops on `select`, the only entity that ever reads or writes that state. Everyone else sends requests on channels and waits for reply channels. The owned state never escapes the goroutine.
 
+```mermaid
+sequenceDiagram
+    participant C as Caller
+    participant O as Account owner goroutine
+    C->>O: Deposit request, amount 500, replyCh
+    O->>O: balance += 500
+    O-->>C: Response, newBalance on replyCh
+    C->>O: Withdraw request, amount 200, replyCh
+    O->>O: balance -= 200
+    O-->>C: Response, newBalance on replyCh
+```
+
+*Every access to `balance` funnels through the owner goroutine, so no two callers ever touch the same memory.*
+
 ---
 
 ### Actors vs CSP: the practical differences

@@ -144,6 +144,31 @@ The lock key uses `SET ... NX EX` which is atomic: set only if not exists, with 
 
 The tradeoff: requests that don't win the lock must wait. For very high concurrency and slow database queries, this wait can cascade. A common refinement is to return a stale value if one exists (a "stale-while-revalidate" approach) rather than waiting.
 
+```mermaid
+sequenceDiagram
+    participant A as Client A
+    participant B as Client B
+    participant R as Redis
+    participant DB as Database
+
+    A->>R: GET product:42
+    R-->>A: nil (cache miss)
+    B->>R: GET product:42
+    R-->>B: nil (cache miss)
+    A->>R: SET lock:product:42 1 NX EX 5
+    R-->>A: OK (lock acquired)
+    B->>R: SET lock:product:42 1 NX EX 5
+    R-->>B: nil (lock held by A)
+    B->>B: sleep and retry
+    A->>DB: query product 42
+    DB-->>A: product data
+    A->>R: SETEX product:42 60 data
+    A->>R: DEL lock:product:42
+    B->>R: GET product:42
+    R-->>B: product data, cache now warm
+```
+*Only the lock-holder queries the database; everyone else waits and retries against the now-warm cache.*
+
 #### Mitigation 2: Jittered TTLs
 
 The simplest mitigation: don't let all related keys expire at the same time. Add a random offset to each TTL.

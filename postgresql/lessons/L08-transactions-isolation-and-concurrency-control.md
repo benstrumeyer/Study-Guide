@@ -15,6 +15,19 @@ The mental model to carry: **isolation is not about data freshness; it is about 
 
 The other piece of intuition worth carrying: **locking and isolation are different mechanisms solving overlapping problems.** Isolation levels work through visibility rules (MVCC snapshots). Explicit locks work through blocking. Understanding when to reach for each — and when using one substitutes for the other — is the practical payoff of this lesson.
 
+```mermaid
+sequenceDiagram
+    participant A as Session A
+    participant DB as on_call table
+    participant B as Session B
+    A->>DB: SELECT on_call rows, sees Anya and Ben both on call
+    B->>DB: SELECT on_call rows, sees Anya and Ben both on call
+    A->>DB: UPDATE Anya off call, COMMIT
+    B->>DB: UPDATE Ben off call, COMMIT
+    Note over DB: Invariant violated, zero doctors on call
+```
+*Two Repeatable-Read transactions each read a safe snapshot, then commit writes that jointly break an invariant neither write violated alone.*
+
 ---
 
 ## What's Actually Happening

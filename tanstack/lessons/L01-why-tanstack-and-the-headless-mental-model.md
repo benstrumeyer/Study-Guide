@@ -65,6 +65,17 @@ In v5 (the current major version as of this writing), `useQuery` returns a unifi
 
 The convenience booleans (`isPending`, `isSuccess`, `isError`, `isFetching`) are derived from these. The important subtlety: a query can be in `status: 'success'` and `fetchStatus: 'fetching'` at the same time — this is the **background refetch** state, where you have good-enough data to show and are quietly checking for newer data. In the `useEffect+useState` world, this state is extremely hard to represent cleanly.
 
+```mermaid
+stateDiagram-v2
+  [*] --> pending: useQuery mounts
+  pending --> success: queryFn resolves
+  pending --> error: queryFn rejects
+  success --> success: background refetch, fetchStatus fetching
+  error --> success: manual refetch resolves
+```
+
+*The `status` axis only moves forward once data has ever arrived — a background refetch keeps you in `success` the whole time.*
+
 ### The headless architecture
 
 "Headless" is a design philosophy that separates **logic** from **markup**. TanStack libraries ship behavior — state management, sorting algorithms, routing trees, virtual scrolling math — without shipping a single `<div>`. You own 100% of the HTML and CSS. The library owns 0%.

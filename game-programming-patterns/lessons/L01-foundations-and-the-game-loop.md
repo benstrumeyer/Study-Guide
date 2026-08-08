@@ -143,6 +143,16 @@ Walk through what this does step by step.
 
 **Alpha for render interpolation.** After draining the accumulator, some fractional time may remain. The render sees `alpha` — a value between 0 and 1 representing how far between the last tick and the next tick we currently are. A sophisticated renderer can interpolate object positions between their current and previous tick state using alpha, producing visually smooth motion even when the render rate is not a multiple of the tick rate. Simple games often ignore alpha and just render state from the most recent tick, accepting minor visual jitter.
 
+```python
+def render(alpha):
+    # blend between last tick's position and this tick's position
+    interpolated = lerp(previous_position, current_position, alpha)
+    draw(interpolated)
+
+def lerp(a, b, t):
+    return a + (b - a) * t
+```
+
 ### Frames and Ticks: Two Clocks
 
 It helps to think of your game as having two clocks.

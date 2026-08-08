@@ -36,6 +36,18 @@ Every probe type — liveness, readiness, and startup — supports three check m
 
 **`exec`** runs an arbitrary command inside the container. An exit code of zero means success; any non-zero exit code means failure. This is the escape hatch for applications that have no network interface at all, or for checks that require inspecting internal state that an HTTP endpoint does not expose. Be careful with `exec` probes — they spin up a new process inside the container on every check, which has non-trivial overhead at high frequency.
 
+```yaml
+livenessProbe:
+  tcpSocket:
+    port: 5432
+  periodSeconds: 10
+
+readinessProbe:
+  exec:
+    command: ["cat", "/tmp/healthy"]
+  periodSeconds: 5
+```
+
 ### Key parameters (the same set applies to all three probe types)
 
 - **`initialDelaySeconds`**: how long the kubelet waits after the container starts before running the first probe. For liveness and readiness, this used to be the only tool for handling slow boots. Now startup probes are the cleaner solution, but initialDelaySeconds still exists and still matters.
@@ -78,6 +90,19 @@ The startup probe holds off both the liveness and readiness probes until it pass
 The startup probe has its own `failureThreshold` and `periodSeconds`. The effective maximum boot time you are granting is `failureThreshold × periodSeconds`. A common pattern is to set `periodSeconds: 10` and `failureThreshold: 30`, which gives the app up to 300 seconds (five minutes) to finish booting. If boot is not complete within that window, the startup probe gives up, the container is killed, and the restart cycle begins. After successful startup, the startup probe stops running entirely — it is a one-shot gate, not an ongoing check.
 
 The startup probe typically hits the same endpoint as liveness, since "the app can respond to a health check" is a reasonable definition of "done booting." But it can also be a cheaper or different check if your app has a more explicit ready-to-start signal.
+
+```mermaid
+stateDiagram-v2
+    [*] --> Booting
+    Booting --> Booting: startup probe still failing
+    Booting --> Live: startup probe passes
+    Live --> Live: liveness and readiness both passing
+    Live --> NotReady: readiness probe fails
+    NotReady --> Live: readiness probe passes again
+    Live --> Booting: liveness probe fails, container restarts
+```
+
+*The startup probe gates liveness and readiness until boot completes; a liveness failure restarts the container and re-triggers the startup gate.*
 
 ### The readiness-to-endpoints link in depth
 

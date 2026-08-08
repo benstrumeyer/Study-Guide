@@ -66,6 +66,14 @@ Tables are the primary container for data-dense screens, and almost every table 
 
 **Tabular figures.** Most modern typefaces include two numeral styles: proportional figures, where each digit has a width natural to its shape (a "1" is narrower than an "8"), and tabular figures (also called monospaced figures), where every digit occupies exactly the same advance width. In running text, proportional figures look better — they fit naturally into the rhythm of the sentence. In tables, proportional figures are wrong — a column of right-aligned proportional numbers will have digits that shift left and right because "1" occupies less space than "4". Tabular figures fix this: every digit stacks vertically, and right-alignment is true. Most well-featured UI typefaces offer tabular figures as a font feature or as a separate variant. Use them in any numeric column.
 
+```css
+.table-numeric {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+```
+*One CSS property fixes both problems at once — no more digit-shift as the column scrolls past.*
+
 **Clear column structure.** Column headers should have clear visual distinction from data rows — achieved through weight (semibold header, regular data), case (uppercase headers in a smaller size is a common approach), or subtle background — but the distinction should be quiet enough not to compete with the data. Column widths should reflect the data they contain. A "Status" column with three-character values should be narrower than a "Description" column with variable-length text. Fixed-width columns for fixed-format data (IDs, dates, amounts) prevent the layout from jumping when the data changes.
 
 **Restrained zebra striping.** Alternating background fills on table rows — zebra striping — can help the eye track a specific row across many columns in a very wide table. But the fill needs to be extremely subtle: the difference between the two values should be near the limit of perception. A heavy zebra stripe (clearly distinct alternating grays or a color tint) adds visual complexity and fights against highlighted or state-colored rows. If your table is narrow enough that the eye can track rows naturally, skip zebra striping entirely.
@@ -115,6 +123,17 @@ Not every dense dataset belongs in a table. Part of expert-level data visualizat
 **Charts** work when: the user needs to understand trend, distribution, proportion, or magnitude across a dimension — time being the most common. A table of daily revenue figures lets you find any specific day. A line chart lets you see whether revenue is growing. These are different questions, and they require different containers. For a dashboard that needs to support both, you may need both: a summary chart for trend and a table for detail.
 
 The expert judgment call is: what question is this user actually asking? If the answer is "is this specific value above or below a threshold?" — that is a table question. If the answer is "is this metric trending up or down over the last month?" — that is a chart question. Getting this wrong means building a container that requires the user to do cognitive work to answer their natural question, which adds friction in proportion to how often they ask it.
+
+```mermaid
+flowchart TD
+    A["What is the user trying to do?"] --> B{"Compare or look up<br/>specific values?"}
+    B -->|Yes| C["Table"]
+    B -->|No| D{"Browse heterogeneous<br/>records?"}
+    D -->|Yes| E["Cards"]
+    D -->|No| F{"See trend or magnitude<br/>across a dimension?"}
+    F -->|Yes| G["Chart"]
+```
+*The container follows the question, not the data volume — a table forced to answer a trend question makes the user do the charting in their head.*
 
 ---
 

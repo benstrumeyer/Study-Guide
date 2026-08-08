@@ -43,6 +43,22 @@ This is the most powerful strategy when the symptom is a wrong value rather than
 
 These strategies are not alternatives: they are phases. You typically grep first to find an anchor, then use the call graph to orient yourself, then switch to data flow once you've identified the specific value that's misbehaving.
 
+```mermaid
+flowchart TD
+    A["Symptom observed<br/>(error, wrong value)"] --> B["Grep the exact error string<br/>or field name"]
+    B --> C{"Hit found?"}
+    C -->|"No"| D["Broaden the search,<br/>check interfaces/callbacks"]
+    D --> B
+    C -->|"Yes"| E["Trace call graph from a<br/>known entry point toward the hit"]
+    E --> F{"Is the symptom a wrong value<br/>rather than a crash?"}
+    F -->|"Yes"| G["Switch to data-flow tracing:<br/>walk upstream to last-correct point"]
+    F -->|"No"| H["Read signatures at the<br/>suspect boundary"]
+    G --> I["Fault pinned to a function<br/>or boundary"]
+    H --> I
+```
+
+*Backward-from-symptom tracing blends the three strategies in sequence rather than picking one — grep gives the anchor, the call graph gives the corridor, data flow gives the exact boundary.*
+
 ### Grep: finding the anchor
 
 `grep` (and its faster equivalent `ripgrep`, invoked as `rg`) is your first instrument in unfamiliar code. You are not reading — you are searching for a literal string that you know exists.
@@ -112,6 +128,18 @@ Together, blame and the pickaxe answer the question: "What happened to this part
 In any well-maintained codebase, the intended behavior of a module is documented in two machine-readable ways: its type signatures and its tests.
 
 A **type signature** is a contract expressed in the language itself. It says: this function takes a value of this shape and returns a value of that shape. When a bug is a type mismatch — a null where a non-null was expected, an integer where a string was required, an array where a scalar was assumed — the type signature shows you exactly where the contract was supposed to be enforced. In statically typed languages the compiler finds these; in dynamically typed languages you find them at runtime or in optional type annotations.
+
+```typescript
+// The contract, in the signature:
+function applyDiscount(order: Order, code: CouponCode): Order
+
+// What actually got called at the crash site:
+applyDiscount(order, undefined)
+// TypeScript would catch this at compile time — but a `.js` call site,
+// or a `code as any` cast upstream, lets `undefined` slip through.
+```
+
+*The signature says what's promised; grep the call sites for where reality stops matching it.*
 
 **Tests** are contracts expressed as executable specifications. A test that says "given input X, the function returns Y" documents the author's understanding of the function's behavior. When you're in unfamiliar code, the tests are often the fastest way to understand what a function is supposed to do. They show you the happy path, the edge cases, the error cases. A bug is often visible as a test that almost covers the failing case but not quite — the test says `userId >= 0` is valid, and someone passed a string.
 

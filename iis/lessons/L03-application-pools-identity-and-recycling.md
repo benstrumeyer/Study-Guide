@@ -55,6 +55,26 @@ IIS ships with four identity options:
 
 A **custom domain account** becomes necessary when your app needs to authenticate to a remote resource — a SQL Server instance on another box using Windows auth, a file share on a NAS, an SMTP relay that requires Kerberos. In that case you create a service account in Active Directory, give it only the permissions it needs (principle of least privilege), set a strong password, configure the pool to run as that account, and grant the account rights to the content directory.
 
+Every setting described above is just an attribute on an `<add>` element in `applicationHost.config`. A pool named `MyApp` with a custom identity and a 3 AM recycle looks like this on disk:
+
+```xml
+<applicationPools>
+  <add name="MyApp" managedRuntimeVersion="" managedPipelineMode="Integrated">
+    <processModel identityType="SpecificUser"
+                   userName="DOMAIN\svc-myapp"
+                   password="[enc:...]"
+                   idleTimeout="00:20:00" />
+    <recycling>
+      <periodicRestart time="00:00:00">
+        <schedule>
+          <add value="03:00:00" />
+        </schedule>
+      </periodicRestart>
+    </recycling>
+  </add>
+</applicationPools>
+```
+
 ### NTFS permissions and the content folder
 
 The pool identity needs at minimum **Read & Execute** on the content folder so IIS can read your deployed files. If your app writes to disk — logs, temp files, uploaded content — it needs **Write** (or **Modify**) on those specific subdirectories, not on the entire site root.
@@ -130,6 +150,18 @@ Recycle trigger fires (time, memory, or manual)
     → New requests route to new w3wp
     → Old w3wp drains and exits
 ```
+
+```mermaid
+stateDiagram-v2
+    [*] --> Stopped
+    Stopped --> Starting: first request arrives (OnDemand)<br/>or IIS starts (AlwaysRunning)
+    Starting --> Running: w3wp loads modules,<br/>reads web.config, runs app startup
+    Running --> Idle: no requests for idleTimeout minutes
+    Idle --> Stopped: WAS shuts down w3wp,<br/>memory freed
+    Running --> Recycling: schedule, memory limit,<br/>request count, or manual trigger
+    Recycling --> Running: new w3wp initialized and<br/>draining old w3wp (overlapped)
+```
+*Every arrow into or out of Running discards in-process state — sessions, caches, and static fields all restart cold.*
 
 ---
 

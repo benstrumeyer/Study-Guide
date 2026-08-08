@@ -45,6 +45,14 @@ while (game_is_running) {
 
 Three phases, every iteration, forever. Let's look at each one.
 
+```mermaid
+flowchart TD
+    A[Handle Input] --> B[Update World]
+    B --> C[Render Frame]
+    C --> A
+```
+*One iteration of the game loop — the cycle repeats until the game exits.*
+
 **Phase 1: Handle Input**
 
 The computer reads everything the player has done since the last loop iteration — which keys are currently held, which were just pressed or released, where the mouse moved, what the gamepad sticks are doing. This information is collected and made available for the next phase. Importantly, the game does not immediately react to input here; it just records it. Reactions happen in the update phase.

@@ -28,6 +28,21 @@ A burn rate is how fast you're consuming budget relative to "even" spend. Burn r
 
 The short window makes the page fast to fire and fast to clear (so a 5-minute blip doesn't ruin your night unless it persists). The long window catches the slow bleed that a short window would miss. Together they replace a dozen static threshold alerts with two that are both sensitive and quiet. The deep mechanics — exact windows, dual-window-dual-rate setups, picking thresholds — live in the dedicated guide ([SLOs, Error Budgets & Alerting](../../slos-and-alerting/_index.md)); for this rung the principle is enough: *the page is keyed to the budget, not to a raw resource number.*
 
+A fast-burn rule keyed to the budget, not a raw resource, looks like this:
+
+```yaml
+alert: CheckoutErrorBudgetBurnFast
+expr: |
+  (1 - sum(rate(http_requests_total{service="checkout",status!~"5.."}[1h]))
+       / sum(rate(http_requests_total{service="checkout"}[1h])))
+    > (14 * 0.001)
+for: 5m
+labels:
+  severity: page
+annotations:
+  runbook: https://runbooks.internal/checkout-burn-fast
+```
+
 ### The severity ladder
 
 Not every signal deserves the same response. Sort every alert onto exactly one of three rungs:
@@ -64,6 +79,20 @@ How to audit an existing noisy alert set and cut it down, one alert at a time:
    - *Does this fire on a symptom a user feels, or a cause that may not matter?* Cause → candidate for demotion to dashboard.
    - *When it fires, does a human take an action in the next ten minutes?* No → demote to ticket or dashboard.
    - *In the last 30 days, what fraction of its fires led to real action?* Low → it's noise; demote or delete.
+
+```mermaid
+flowchart TD
+    A[Alert fires] --> Q1{"Symptom users feel,<br/>or a cause that may not matter?"}
+    Q1 -->|cause| D[Dashboard only]
+    Q1 -->|symptom| Q2{"Human acts in<br/>next 10 minutes?"}
+    Q2 -->|no| T[Ticket]
+    Q2 -->|yes| Q3{"Last 30 days:<br/>fired but no action taken?"}
+    Q3 -->|mostly| T
+    Q3 -->|rarely| P["Page (rung 1)"]
+```
+
+*The three killer questions, applied in order, sort every alert onto exactly one rung of the severity ladder.*
+
 3. **Sort survivors onto the severity ladder.** Be ruthless about rung 1. If it doesn't need to wake someone, it isn't a page.
 4. **Re-express the page-tier alerts as symptom/burn-rate alerts where you can.** Replace "CPU > 90%", "memory > 85%", "queue > 1000" with one budget-burn alert on the user-facing SLI. The causes become dashboard panels you consult *after* the page.
 5. **Attach a runbook to every surviving page.** One link, current, with the first three things to check. No runbook is itself a finding.

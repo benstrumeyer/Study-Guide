@@ -107,6 +107,14 @@ Do select by:
 - Semantic HTML element types where they are stable and meaningful
 - Stable `data-testid` attributes you own and control (as a last resort — it is better than a class, but worse than a role)
 
+```typescript
+// Fragile: coupled to markup structure
+await page.click("div.checkout-form__submit-btn");
+
+// Resilient: coupled to the accessible interface contract
+await page.getByRole("button", { name: "Pay now" }).click();
+```
+
 ### Wait on observable conditions, not the clock
 
 The other primary source of UI test flakiness is timing. The fix is always the same: wait on a condition the application makes observable, not on a fixed duration.

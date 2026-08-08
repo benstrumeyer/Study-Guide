@@ -167,6 +167,15 @@ The orchestrator maintains a task queue. Once a task's dependencies are satisfie
 
 This means: in a repo where `@acme/button`, `@acme/icon`, and `@acme/tokens` all have no internal dependencies, their `build` tasks start simultaneously. `@acme/design-system`, which depends on all three, waits until all three complete, then starts. The total wall-clock time is determined by the longest chain in the graph — the critical path — not by the sum of all tasks.
 
+```mermaid
+flowchart TD
+  button["@acme/button:build"] --> ds["@acme/design-system:build"]
+  icon["@acme/icon:build"] --> ds
+  tokens["@acme/tokens:build"] --> ds
+```
+
+*button, icon, and tokens have no ordering constraint on each other, so they run concurrently; design-system is blocked until all three finish.*
+
 The **run summary** is the orchestrator's ledger. After a run, Turborepo prints a table showing each task, its duration, whether it was a cache hit or miss, and the overall run time. Nx offers `nx run-many` output with similar information, plus `nx show project <name>` for per-package inspection. Reading the run summary is how you spot bottlenecks: if one package's `build` takes 45 seconds and all downstream packages are blocked waiting for it, that is your critical path. You optimize there first, not across the board.
 
 ### The Daemon (Nx-specific)

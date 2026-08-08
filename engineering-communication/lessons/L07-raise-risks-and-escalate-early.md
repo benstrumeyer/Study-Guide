@@ -84,6 +84,20 @@ When a risk spans two teams, escalate to the manager who is above both teams —
 
 Over-escalation has real costs. It signals that you don't have judgment about what needs senior attention. It trains leadership to see you as someone who brings everything to them. It can damage your relationship with the person you bypassed. Under-escalation also has real costs — the problem doesn't get resolved, and you end up raising it late when it's a crisis anyway.
 
+```mermaid
+flowchart TD
+    A["Blocker or risk identified"] --> B{"Can I resolve this<br/>myself?"}
+    B -->|Yes| C["Resolve it — no escalation needed"]
+    B -->|No| D{"Is it contained<br/>within my team?"}
+    D -->|Yes| E["Escalate to my manager"]
+    D -->|"No, spans teams"| F["Escalate to the manager<br/>above both teams"]
+    E --> G{"Would they need to<br/>escalate it further?"}
+    F --> G
+    G -->|Yes| H["Go one level higher"]
+    G -->|No| I["Right altitude reached"]
+```
+*Picking the lowest level that can actually decide — too low wastes time, too high burns trust.*
+
 ### Disagreeing up
 
 Escalation is sometimes about more than a logistical blocker — sometimes you genuinely disagree with a decision that's been made, and the person who made it outranks you. This is one of the most uncomfortable situations in engineering work, and one of the most important to handle well.

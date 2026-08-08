@@ -27,6 +27,19 @@ Every record lives in exactly one namespace. There is no concept of a record "be
 
 The **default namespace** is a special, unnamed partition. If you omit the `namespace` parameter on any operation, Pinecone routes the request to the default namespace. In practice, most production multitenant systems never use the default namespace — they always pass an explicit tenant-scoped name — but it exists and behaves identically to any named namespace.
 
+```mermaid
+erDiagram
+    INDEX ||--o{ NAMESPACE : contains
+    NAMESPACE ||--o{ RECORD : contains
+    RECORD {
+        string id
+        floats values
+        json metadata
+    }
+```
+
+*Every record lives in exactly one namespace, and every namespace lives in exactly one index — a query never crosses that boundary.*
+
 ### How the API enforces isolation
 
 Every data-plane operation accepts a `namespace` parameter:

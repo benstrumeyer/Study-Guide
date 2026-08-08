@@ -105,6 +105,26 @@ This is the central trade-off in AG design.
 
 *Asynchronous commit:* The primary acknowledges the commit immediately after hardening locally; the secondary catches up as fast as it can. Zero latency impact on the primary, but there is a *replication lag* — on failover, the secondary may be seconds or minutes behind, meaning some committed transactions are lost. Suitable for geographically distant replicas used for DR, not zero-data-loss HA.
 
+```mermaid
+sequenceDiagram
+    participant App as Application
+    participant P as Primary
+    participant S as Secondary
+
+    App->>P: COMMIT
+    P->>S: send log record
+    S-->>P: log hardened on disk
+    P-->>App: commit acknowledged
+    Note over P,S: Synchronous — primary waits for the secondary
+
+    App->>P: COMMIT
+    P-->>App: commit acknowledged
+    P->>S: send log record (async)
+    Note over P,S: Asynchronous — secondary catches up later
+```
+
+*Synchronous commit trades latency for zero data loss; asynchronous commit trades a lag window for speed.*
+
 **Automatic vs. Manual Failover:**
 
 Automatic failover requires a synchronous-commit secondary and a Windows Server Failover Cluster (WSFC) quorum. The cluster detects that the primary is unhealthy and promotes the synchronous secondary automatically, typically in seconds to a minute or two. No human in the loop.
@@ -133,6 +153,18 @@ TDE encrypts the database files on disk — data files, log files, and backups �
 
 Key management is critical: if you lose the certificate protecting the DEK, you cannot restore the backup on another server. The certificate must be backed up separately and stored securely (e.g., Azure Key Vault, an HSM, or an encrypted offline store). Forgetting to back up the TDE certificate is a common and catastrophic mistake.
 
+```sql
+USE master;
+CREATE MASTER KEY ENCRYPTION BY PASSWORD = 'StrongPassword!123';
+CREATE CERTIFICATE TDE_Cert WITH SUBJECT = 'TDE Certificate';
+
+USE YourDatabase;
+CREATE DATABASE ENCRYPTION KEY
+    WITH ALGORITHM = AES_256
+    ENCRYPTION BY SERVER CERTIFICATE TDE_Cert;
+ALTER DATABASE YourDatabase SET ENCRYPTION ON;
+```
+
 **Always Encrypted:**
 
 A fundamentally different model. Encryption and decryption happen entirely inside the client application using keys that SQL Server *never sees*. The server stores ciphertext; it cannot read the plaintext even if an attacker has full DBA access. This protects against privileged insiders and compromised DBA credentials. The trade-off: the server cannot filter, sort, or index on encrypted columns in the general case (deterministic encryption supports equality comparisons; randomized encryption supports nothing). Schema and query changes are required.
@@ -144,6 +176,12 @@ Force encrypted connections by configuring the SQL Server certificate and settin
 **Row-Level Security, Dynamic Data Masking, and Auditing:**
 
 At the architect level you should be aware of these features even if the details live in a security-focused lesson. Row-Level Security filters the rows a user sees based on a predicate function — useful for multi-tenant schemas. Dynamic Data Masking obfuscates data in query results without changing the stored value, useful for limiting exposure to non-privileged users while avoiding schema changes. SQL Server Audit writes granular event records to a target (a file, the Windows event log, or Azure Monitor) and is often required for compliance.
+
+```sql
+ALTER TABLE dbo.Customers
+ALTER COLUMN Email ADD MASKED WITH (FUNCTION = 'email()');
+-- A non-privileged SELECT now returns 'aXXX@XXXX.com' instead of the real address
+```
 
 ### Platform and Edition Trade-Offs
 

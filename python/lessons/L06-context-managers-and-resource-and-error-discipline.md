@@ -48,6 +48,26 @@ else:
 
 Two method calls: `__enter__` (setup, returns the resource) and `__exit__` (teardown, receives exception info). That is the entire protocol.
 
+```mermaid
+sequenceDiagram
+    participant Caller
+    participant Manager as context manager
+    participant Body as with-block body
+
+    Caller->>Manager: __enter__()
+    Manager-->>Caller: resource
+    Caller->>Body: run body with resource
+    alt body raises
+        Body-->>Caller: exception
+        Caller->>Manager: __exit__(exc_type, exc_val, exc_tb)
+        Manager-->>Caller: return False, re-raise
+    else body completes
+        Caller->>Manager: __exit__(None, None, None)
+        Manager-->>Caller: return
+    end
+```
+*The `with` statement always calls `__exit__`, but passes different arguments depending on which path the body took.*
+
 ### `__exit__` return value controls suppression
 
 `__exit__` receives three arguments: `exc_type`, `exc_val`, `exc_tb`. If no exception occurred, all three are `None`. If it returns a **truthy** value, Python treats the exception as handled and does not re-raise it. If it returns `None` or `False`, the exception propagates normally.

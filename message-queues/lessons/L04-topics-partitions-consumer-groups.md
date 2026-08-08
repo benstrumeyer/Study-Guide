@@ -48,6 +48,16 @@ partition_index = hash(key) % partition_count
 
 Same key always produces the same hash. Same hash always produces the same index (as long as partition count does not change). Therefore: same key always routes to the same partition. This is what preserves per-entity ordering.
 
+```javascript
+await producer.send({
+  topic: 'order-events',
+  messages: [
+    { key: orderId, value: JSON.stringify(event) }, // same orderId -> same partition
+  ],
+});
+```
+*Same key, same partition, every time — this is what preserves per-order ordering.*
+
 Choosing the right key means asking: **whose order matters?** If you are building an order management system and you need all events for a given order — placed, payment-attempted, payment-confirmed, fulfillment-started, shipped — to arrive in sequence so your consumer can process them as a coherent state machine, then the key should be `order_id`. Every event for order 99124 lands in the same partition, in sequence. Events for order 99125 land in their own partition assignment, and the two orders proceed in parallel without interfering.
 
 If you instead keyed on something irrelevant, like the current timestamp, you would scatter each order's events across random partitions. The consumer might see "shipped" before "placed" for the same order. Your state machine would break.

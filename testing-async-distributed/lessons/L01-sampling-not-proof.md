@@ -145,6 +145,25 @@ This test *looks* like it's testing the race. Whether it actually does depends e
 
 Seven rows, not twenty, because collapsing raw shuffles into observable-outcome classes (step 4 of the workflow) merges most of the 20 raw permutations into rows 1–6, and adds row 7 for a failure mode the raw interleaving math doesn't even capture (I/O errors, not just ordering).
 
+```mermaid
+sequenceDiagram
+    participant A as Goroutine A
+    participant B as Goroutine B
+    participant Store as dedupStore
+    participant Gateway as paymentGateway
+    A->>Store: Exists(evt_123)
+    B->>Store: Exists(evt_123)
+    Store-->>A: false
+    Store-->>B: false
+    A->>Gateway: processPayment(evt_123)
+    B->>Gateway: processPayment(evt_123)
+    Note over Gateway: both charges succeed, evt_123 charged twice
+    A->>Store: Insert(evt_123)
+    B->>Store: Insert(evt_123)
+```
+
+*Row 3 of the interleaving inventory made concrete: both goroutines observe "not seen" before either writes, producing the double charge.*
+
 **Step 3 — what the inventory tells you.** The existing test is green, and it has been green in CI for months. But it has *never once* sampled rows 3–6 — the actual race window the test was written to catch — because both goroutines are launched close enough together that on this hardware, one of them (usually A) reliably wins the "check" step and finishes its "act" step before the other's `Exists` call returns. The test's assertion (`ChargeCount == 1`) is real and correct, but it is checking a claim that has only ever been substantiated for the *boring* interleaving. The dangerous interleaving is unverified, not disproven.
 
 **Step 4 — write it down next to the test.** A short header comment or adjacent `.md` note stating: which rows are covered, which aren't, and why (e.g., "needs a forced sync point between A.R and B.R to reach rows 3–6 — see L03 for provocation technique") turns a one-time debugging insight into institutional memory instead of something the next engineer has to rediscover the hard way. In this repo's convention, that looks like:

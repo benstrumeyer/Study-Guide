@@ -58,6 +58,18 @@ The noise floor is not a minor inconvenience. It is the central design constrain
 
 **Same-hardware, same-run baseline comparison.** The most powerful mitigation is to never compare against a number stored from a previous run on potentially different hardware. Instead, in the same CI job, on the same runner, measure both the baseline branch (usually `main`) and the candidate branch. Check out `main`, run the benchmark, record the number. Check out the candidate, run the benchmark, record the number. Compare the two. This is not perfect — the runner's state changes between the two measurements — but it eliminates the entire class of between-run, between-machine hardware variance. The two measurements share the same hardware generation, the same VM configuration, the same overall load on that runner. What remains is within-run variation, which is substantially smaller.
 
+```yaml
+# .github/workflows/perf-gate.yml (excerpt)
+- name: Benchmark baseline (main)
+  run: ./bench.sh --branch main --runs 10 --out baseline.json
+- name: Benchmark candidate
+  run: ./bench.sh --branch "$GITHUB_HEAD_REF" --runs 10 --out candidate.json
+- name: Compare against threshold
+  run: ./compare.sh baseline.json candidate.json --max-regression-pct 15
+```
+
+*Same-run, same-runner comparison — baseline and candidate measured back to back before the threshold check.*
+
 **Multiple runs and a statistical threshold.** Run the benchmark not once but several times for each branch (five, ten, twenty — the right number depends on how noisy the runner is and how sensitive the budget is). Take the median or a low percentile of those runs. Now compare distributions, not single numbers. A real regression — a code change that made the operation 20% slower — will show up consistently across all runs. Runner noise will be random across runs and will wash out in the aggregate.
 
 The statistical threshold is the rule you apply to decide whether the difference between the two distributions is a signal or noise. A simple but effective approach is a percentage threshold: "flag if the candidate's median is more than X% higher than the baseline's median." The X must be calibrated to the noise floor of your specific runners. If you measure that your runners have 5% natural variance, your threshold should be larger than 5% — perhaps 10% or 15% — so that genuine regressions clear the threshold and random noise does not. This feels uncomfortable because it means a 6% regression could slip through. But a gate that fires on noise will be disabled, and a disabled gate catches nothing. It is better to catch the 15% regressions reliably than to catch nothing reliably.

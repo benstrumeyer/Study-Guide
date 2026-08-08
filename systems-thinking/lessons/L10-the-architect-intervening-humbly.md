@@ -118,6 +118,17 @@ This distinction matters enormously in practice. A pilot culture will interpret 
 
 The probe-and-feedback loop has a specific structure. You design a probe that is small enough to be reversible if it has unexpected negative effects. You commit, before running the probe, to a feedback checkpoint — a specific point in time at which you will examine the system's response. You set that checkpoint to account for the dominant delay in the system: if your change affects a stock that accumulates over months, your checkpoint is in months, not in days. You specify in advance what signals you are looking for: what would a positive response look like? What would no response look like? What would a negative response look like? Then you run the probe, wait for the checkpoint without over-interpreting early noise, examine the actual signals, and revise the map.
 
+```mermaid
+stateDiagram-v2
+    [*] --> Map
+    Map --> Probe: small, reversible action
+    Probe --> Wait: dominant delay
+    Wait --> Observe: feedback checkpoint
+    Observe --> Map: revise
+```
+
+*The loop has no exit state — a "final" map is not the goal; the next probe is.*
+
 The revision step is not optional. If you probe and then don't update the model based on what you learned, you've burned the probe's value. The map that exists after the probe should be different from the map that existed before it — either confirming parts you were uncertain about, or correcting parts that were wrong. A system of probes that doesn't produce map revisions is a system of actions dressed up as learning.
 
 ### The ethics and reversibility note

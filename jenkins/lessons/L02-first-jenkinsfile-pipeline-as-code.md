@@ -74,6 +74,25 @@ At build time, Jenkins:
 
 This means the `Jenkinsfile` that runs is always the one from *that branch's HEAD*. If you're on `feature/new-auth` and you change the Jenkinsfile there, your branch builds with your modified pipeline. The `main` branch is unaffected until you merge.
 
+```mermaid
+sequenceDiagram
+    participant SCM as Git Host
+    participant Jenkins as Multibranch Job
+    participant Agent
+
+    SCM->>Jenkins: webhook or scan trigger
+    Jenkins->>SCM: list branches
+    SCM-->>Jenkins: branch list
+    Jenkins->>SCM: check each branch for Jenkinsfile
+    Jenkins->>Jenkins: create sub-job per branch with Jenkinsfile
+    Jenkins->>Agent: queue build for changed branch tip
+    Agent->>SCM: checkout scm at branch HEAD
+    Agent->>Agent: parse and validate Jenkinsfile
+    Agent->>Agent: execute stages top to bottom
+    Agent-->>Jenkins: report stage results
+```
+*Scan time discovers branches and Jenkinsfiles; build time always reads from that branch's own HEAD.*
+
 ### The stage view
 
 Classic Jenkins renders completed pipeline runs as a table: columns are stages, rows are build numbers. Each cell is green (passed), red (failed), or grey (skipped/not run). This is enough feedback for most teams. Blue Ocean, a Jenkins plugin available from the plugin manager, renders the same data as a full-screen visual timeline with real-time log streaming per stage. Both read the same underlying build data; it is purely a presentation choice.

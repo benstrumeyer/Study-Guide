@@ -54,6 +54,16 @@ Neither replaces the other. The scoped CI gate catches "this PR made checkout 40
 
 6. **Decide gate severity deliberately: hard fail vs. soft warn.** A brand-new gate that hard-fails builds on day one, before you've calibrated the tolerance band, will produce false positives and get bypassed or disabled by an annoyed team within weeks. Common maturity path: run in **shadow mode** first (collect data, report but never block) for a few weeks to calibrate noise, then promote to **soft warn** (visible in the PR, doesn't block), then promote to **hard gate** (blocks merge/promotion) once the tolerance band is trustworthy.
 
+```mermaid
+stateDiagram-v2
+    [*] --> ShadowMode
+    ShadowMode --> SoftWarn: tolerance band calibrated
+    SoftWarn --> HardFail: false-positive rate trusted
+    HardFail --> SoftWarn: quarantined after<br/>repeated false positives
+```
+
+*A new gate earns the right to block a build only after its tolerance band has been proven trustworthy — and can be demoted back if it starts crying wolf.*
+
 7. **Keep the periodic full-scale suite running on its own cadence in parallel** — the scoped CI gate is additive to L05–L08, not a replacement. Schedule nightly or weekly stress/soak/spike runs against the dedicated staging environment, and treat their failures with the same seriousness (and the same blast-radius discipline from L08).
 
 8. **Review and recalibrate the budget and tolerance band periodically**, especially after intentional architectural changes (a new auth check that legitimately adds 15ms should reset the baseline, not get treated as a regression forever) and after the gate has been live long enough to know its real false-positive rate.

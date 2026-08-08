@@ -8,6 +8,15 @@
 
 - **Adding a dependency for a 10-line utility** — Inline the code instead; a dependency adds a transitive graph, license obligation, and ongoing maintenance burden that far outweighs copying 10 lines.
 - **Unpinned version ranges (`^`, `~`, `*`)** — Pin to an exact version in your manifest (`"lodash": "4.17.21"`) and commit the lockfile; ranges mean a fresh `npm install` or `pip install` can silently change behavior between runs.
+
+```json
+{
+  "dependencies": {
+    "lodash": "4.17.21"
+  }
+}
+```
+*Exact version, no `^`/`~` range — paired with a committed, CI-enforced lockfile.*
 - **No lockfile committed or enforced in CI** — Commit `package-lock.json` / `poetry.lock` / `Cargo.lock` and add a CI step that fails if the lockfile is out of sync (`npm ci`, `pip install --require-hashes`, `cargo fetch --locked`).
 - **Pulling latest base images (`FROM node:latest`)** — Pin to an image digest (`FROM node:20.14.0@sha256:<digest>`) so your container build is reproducible and cannot be silently replaced upstream.
 

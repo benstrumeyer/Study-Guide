@@ -80,6 +80,22 @@ This is the source that Rung 3 addresses with test independence and Rung 4 addre
 
 Environment variables and configuration are a special case. A test that reads `process.env.API_URL` and behaves differently depending on whether that variable is set is nondeterministic across machines. The fix is to inject configuration, or to set the relevant variables explicitly in the test's arrange phase and restore them in teardown.
 
+```mermaid
+flowchart TD
+  A["CI failure: actual value differs from expected"] --> B{"What kind of difference<br/>shows up in the diff?"}
+  B -->|"Date/time off by hours or a day"| C["Wall clock:<br/>inject a fixed clock"]
+  B -->|"Wrong or unexpected ID/value"| D["Randomness:<br/>seed or inject the RNG"]
+  B -->|"Same elements, different order"| E["Unstable ordering:<br/>sort before asserting"]
+  B -->|"Missing or partial result"| F["Concurrency:<br/>replace sleeps with a real sync point"]
+  B -->|"Only fails in CI or on rerun"| G["Environment:<br/>replace the live dependency with a fake"]
+  C --> H["Run N=100 times to confirm stability"]
+  D --> H
+  E --> H
+  F --> H
+  G --> H
+```
+*Matching a flake's symptom in the CI diff to its nondeterminism source and countermeasure.*
+
 ### The deeper discipline: refusing the retry
 
 When a test is flaky, the path of least resistance is to add a retry. Most test frameworks offer one. Run the test up to three times; if it passes on any run, count it as a pass. This is seductive because it makes the CI pipeline green without any digging.

@@ -25,6 +25,19 @@ Think of it as a two-stage filter:
 
 The ratio can be extraordinary. In a typical open-world game, the broad phase might discard 99.9% of the pairs before the narrow phase ever runs.
 
+```mermaid
+flowchart TD
+    A["All object pairs<br/>(O(n²) candidates)"] --> B["Broad phase<br/>(grid / SAP / BVH)"]
+    B --> C{"AABBs could overlap?"}
+    C -->|No| D["Discard pair"]
+    C -->|Yes| E["Apply layer/mask filter"]
+    E --> F{"Layers compatible?"}
+    F -->|No| D
+    F -->|Yes| G["Narrow phase<br/>(exact SAT/circle/AABB test)"]
+    G --> H["Contact manifold"]
+```
+*Broad phase and layer filtering discard the vast majority of pairs before any exact test runs.*
+
 ---
 
 ## What's Actually Happening
@@ -141,6 +154,15 @@ This is a bit-field operation:
 Layers and masks are not a spatial optimization — they're a semantic one. They prevent the "bullet tests against other bullets" case without any spatial knowledge. Engines typically do this check as early as possible (even in the broad phase event loop) to avoid wasted work.
 
 In Unity Physics, this maps to the **Layer Collision Matrix** in Project Settings. In Godot, every `CollisionObject` has `collision_layer` and `collision_mask` as bit fields. In Unreal, collision channels and responses serve the same role.
+
+```csharp
+// Unity: hitscan shot restricted to the "Enemy" and "Environment" layers
+int mask = LayerMask.GetMask("Enemy", "Environment");
+if (Physics.Raycast(gunMuzzle.position, gunMuzzle.forward, out RaycastHit hit, 100f, mask))
+{
+    Debug.Log($"Hit {hit.collider.name} at {hit.point}");
+}
+```
 
 ---
 

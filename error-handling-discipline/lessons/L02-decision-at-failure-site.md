@@ -69,6 +69,22 @@ Run this sequence at *every* error site — not once per codebase, once per site
 
 8. **Write the decision down at the site.** A one-line comment or a structured log field (`decision: "retry", reason: "transient network, idempotent GET"`) turns an implicit, forgettable choice into an explicit, reviewable one. This is the artifact for this lesson, and it should become habitual for every error path you write from here on.
 
+```mermaid
+flowchart TD
+    A["Classify the error<br/>(L01: expected vs unexpected)"] --> B{"Unexpected fault,<br/>blast radius unknown?"}
+    B -->|"Yes"| Halt2["HALT the process"]
+    B -->|"No"| C{"Is state still<br/>trustworthy after this?"}
+    C -->|"No, torn write"| Halt1["HALT the unit"]
+    C -->|"Yes"| D{"Idempotent and<br/>looks transient?"}
+    D -->|"Yes"| Retry["RETRY (bounded, backoff)"]
+    D -->|"No"| E{"Caller still correct<br/>if step is skipped?"}
+    E -->|"Yes, auxiliary"| Continue["CONTINUE"]
+    E -->|"No"| F{"Can produce a labeled,<br/>less-complete result?"}
+    F -->|"Yes"| Degrade["DEGRADE (labeled)"]
+    F -->|"No, damage contained"| Halt1
+```
+*The failure-site decision procedure: four legitimate destinations — continue, degrade, retry, halt — never a fifth.*
+
 Notice what this procedure is *not*: it is not "wrap everything in try/catch and log." Logging is orthogonal to the decision (see [[L07-no-error-dies-silently]] for the observability half of this). The decision is about what the *control flow* does next, not whether you wrote a log line.
 
 ## Produce the artifact

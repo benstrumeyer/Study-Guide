@@ -13,6 +13,20 @@ Module Federation lets one independently built and deployed application — a *r
 
 The mental model that unlocks the rest of the ladder is the request sequence. The host loads and starts running. At the point it needs the remote, it fetches the remote's entry file, which is a tiny container describing the remote's name, its exposed modules, and the dependencies it is willing to share. The host then asks the container for a specific exposed module, the container returns it (fetching its chunks if needed), and the module executes inside the host's page — same DOM, same globals, same JavaScript realm. It is not an iframe (no isolation boundary) and it is not an npm package (no build-time stitching). It is code loaded over the network and run in your house.
 
+```mermaid
+sequenceDiagram
+    participant Host
+    participant Remote
+    Host->>Remote: fetch remoteEntry
+    Remote-->>Host: container (name, exposes, shared deps)
+    Host->>Remote: init(shareScope)
+    Remote-->>Host: shared deps negotiated
+    Host->>Remote: get(exposedModule)
+    Remote-->>Host: module (fetches its own chunks first)
+    Host->>Host: execute module in host realm
+```
+*Manifest first, chunks only on request — the shape every later rung assumes.*
+
 **Handle:** Draw the host→remoteEntry→exposed-module request sequence for a single federated component, labeling host, remote, container, and the share scope.
 
 ---
@@ -24,6 +38,24 @@ The mental model that unlocks the rest of the ladder is the request sequence. Th
 A remote declares what it offers; a host declares where to find it. On the remote side you give the build a `name` and an `exposes` map: keys are public names, values are the internal modules behind them — a button, a utility, an entire route subtree. The build emits a `remoteEntry` file that is the public contract. On the host side you declare a `remotes` map: keys are local aliases, values point at a remote's name and its entry URL. Once configured, the host imports across the boundary with a specifier like `remoteName/exposedKey`, and that import resolves *at runtime* against the fetched container — the bundler does not and cannot inline it. This is why every federated import must sit behind an async boundary: the code literally is not present until the network delivers it.
 
 The tooling varies but the shape is constant. Webpack 5 ships `ModuleFederationPlugin`; Rspack offers a compatible plugin with the same mental model and faster builds; the Vite ecosystem has a community plugin that adapts the model to Vite's dev server and Rollup production builds. They differ in defaults and dev-mode ergonomics, not in the host/remote/exposes/remotes vocabulary. Learning the vocabulary once transfers across all of them. What you expose is an API-design decision in disguise: a too-granular expose surface is chatty, a too-coarse one couples consumers to internals.
+
+```js
+// remote's config
+new ModuleFederationPlugin({
+  name: 'checkout',
+  exposes: { './CartSummary': './src/CartSummary' },
+});
+
+// host's config
+new ModuleFederationPlugin({
+  remotes: { checkout: 'checkout@https://cdn.example.com/remoteEntry.js' },
+});
+
+// host's usage — the async boundary is not optional
+const CartSummary = React.lazy(() => import('checkout/CartSummary'));
+```
+
+**Handle:** Stand up a minimal host and remote where the host renders a component the remote exposes, with `name`, `exposes`, and `remotes` configured and the cross-boundary import working.
 
 **Handle:** Stand up a minimal host and remote where the host renders a component the remote exposes, with `name`, `exposes`, and `remotes` configured and the cross-boundary import working.
 

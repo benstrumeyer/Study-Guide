@@ -60,6 +60,21 @@ Task estimates should be honest best-guesses at the likely effort if things go n
 
 Then, separately, you analyze the project-level risks: the things that could go wrong that are not already captured by the range on individual tasks. These get listed explicitly. Each one gets a rough probability and a rough impact on the schedule if it materializes. The total of (probability × impact) across your named risks is your contingency budget — a project-level buffer held as a visible line item in the plan.
 
+```typescript
+type NamedRisk = {
+  description: string;
+  probability: "unlikely" | "possible" | "likely";
+  impactDays: number;
+  contributionDays: number; // rough probability weight * impactDays
+};
+
+const buffer: NamedRisk[] = [
+  { description: "Auth API has a breaking change", probability: "possible", impactDays: 3, contributionDays: 1 },
+  { description: "Requirements unclear in admin permissions", probability: "likely", impactDays: 2, contributionDays: 1.5 },
+];
+```
+*The contingency total is just a sum over this array — each row traceable back to a specific, named risk.*
+
 This buffer is not a vibe percentage. It is not "I always add 20%." It is the sum of: "There is a reasonable chance the authentication service we are depending on will have a breaking change before we integrate, and if it does, that is about three days of re-work. There is a smaller chance our new database schema will require a migration rewrite, and if it does, that is five days." You can show that math. A skeptic can argue with it — they can say they think the authentication risk is lower, or that the migration risk is not real. That is a productive conversation, because the buffer now has a face and a reason.
 
 ### No double-counting

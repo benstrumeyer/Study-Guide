@@ -54,7 +54,25 @@ Key structural facts about CrUX:
 
 **PageSpeed Insights (PSI)** is the one surface that shows you both side by side. The top of a PSI report shows the CrUX field data for that URL (or origin, if URL data is unavailable). Below it is the Lighthouse lab report with the full diagnostic suite. This juxtaposition is intentional — Google wants you to compare them. PSI is the fastest way to spot a divergence.
 
-**The CrUX API** (`https://developer.chrome.com/docs/crux/api`) lets you query field data programmatically for any URL or origin, at both granularities, and returns the full distribution across "good," "needs improvement," and "poor" bands. It is rate-limited and requires a Google Cloud API key; check current documentation for the precise rate limits.
+**The CrUX API** (`https://developer.chrome.com/docs/crux/api`) lets you query field data programmatically for any URL or origin, at both granularities, and returns the full distribution across "good," "needs improvement," and "poor" bands. It is rate-limited and requires a Google Cloud API key; check current documentation for the precise rate limits. A response for a single metric looks like this:
+
+```json
+{
+  "record": {
+    "key": { "url": "https://example.com/checkout" },
+    "metrics": {
+      "largest_contentful_paint": {
+        "percentiles": { "p75": 4120 },
+        "histogram": [
+          { "start": 0, "end": 2500, "density": 0.42 },
+          { "start": 2500, "end": 4000, "density": 0.21 },
+          { "start": 4000, "density": 0.37 }
+        ]
+      }
+    }
+  }
+}
+```
 
 **CrUX Vis** (`cruxvis.withgoogle.com`) is Google's newer experimental visualization tool built on the CrUX History API. It replaced the older CrUX Dashboard (which Google retired in late 2025). CrUX Vis lets you visualize a URL or origin's Core Web Vitals trend over time with weekly granularity, which is useful for confirming that a fix is moving the field metric in the right direction.
 
@@ -118,6 +136,20 @@ Compare each metric's lab value against its field value. Look for the largest ab
 - Field INP is failing, TBT is fine → suspect a post-load interaction pattern the lab never runs; look for heavy click handlers, synchronous layout recalculation during interactions, or third-party script contention
 - Field CLS >> Lab CLS → suspect dynamically injected content (ad slots, cookie banners, font swap FOIT) that only appears in real sessions
 - Lab LCP >> Field LCP → field data may reflect a warm-cache population of returning users; or the lab throttle is more aggressive than your median user's actual network
+
+```mermaid
+flowchart TD
+    Q1{"Field LCP much higher<br/>than lab LCP?"}
+    Q1 -->|Yes| A1["Suspect real-device CPU/network,<br/>cache variance, or a third-party<br/>blocking the LCP element"]
+    Q1 -->|No| Q2{"Field INP failing<br/>but TBT is fine?"}
+    Q2 -->|Yes| A2["Suspect a post-load interaction<br/>pattern the lab never runs"]
+    Q2 -->|No| Q3{"Field CLS much higher<br/>than lab CLS?"}
+    Q3 -->|Yes| A3["Suspect dynamically injected<br/>content (ads, banners, font swap)"]
+    Q3 -->|No| Q4{"Lab LCP higher<br/>than field LCP?"}
+    Q4 -->|Yes| A4["Field reflects warm-cache returning<br/>users, or the lab throttle is<br/>too aggressive"]
+    Q4 -->|No| A5["No major divergence —<br/>trust both signals"]
+```
+*Decision path for diagnosing the biggest lab-vs-field gap (Step 4).*
 
 **Step 5 — Form a hypothesis.**
 Based on the gap pattern, write one sentence naming the most likely structural cause. (Example: "Field INP is failing at 340 ms despite a low TBT of 180 ms, suggesting a heavy click handler fires on an accordion element that only appears after the hero section resolves — the lab never clicks it.") Do not fix anything yet. You are diagnosing.

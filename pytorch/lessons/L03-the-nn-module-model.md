@@ -65,6 +65,17 @@ Two built-in layers use this flag to change their runtime behavior:
 
 If you forget to call `model.eval()` before inference, Dropout is still active (adding noise to predictions) and BatchNorm is computing statistics from each single-sample "batch" (which are terrible estimates). Both are silent correctness bugs.
 
+```mermaid
+stateDiagram-v2
+    [*] --> Eval
+    Eval --> Train : model.train()
+    Train --> Eval : model.eval()
+    Train : Dropout drops + scales activations<br/>BatchNorm normalizes with batch stats,<br/>updates running_mean/running_var
+    Eval : Dropout is a no-op<br/>BatchNorm normalizes with<br/>frozen running_mean/running_var
+```
+
+*The whole module tree is in exactly one mode at a time — `train()`/`eval()` flips it recursively on every child.*
+
 ### How .to(device) works
 
 `.to(device)` visits every entry in `_parameters` and `_buffers` of every module in the tree, moves the underlying storage to the target device, and updates the tensor in place. Child `_modules` are visited recursively. Plain tensors that were never registered are **not moved**. This is why `register_buffer` matters: it is the correct way to declare state that is not a learnable parameter.

@@ -9,7 +9,21 @@
 - **No auth on internal endpoints** — Treat every endpoint as public from day one; add auth middleware unconditionally and rely on network controls only as a second layer, never the first.
 - **Client-side authorization** — Enforce all permission checks server-side; the client is attacker-controlled. UI hiding is UX, not security.
 - **IDOR: ID taken without ownership check** — After fetching a record by ID, assert `record.owner_id === authed_user_id` (or equivalent) before returning or mutating it. Never trust that guessing IDs is "hard."
+
+```js
+const record = await db.records.findById(id);
+if (record.ownerId !== req.user.id) {
+  return res.status(404).send(); // 404, not 403 — don't confirm existence to a non-owner
+}
+```
+*The ownership check gates every fetch-by-ID before the record is ever returned.*
+
 - **Unverified JWT / `alg:none`** — Always verify the signature with a fixed allowed-algorithm list (e.g., `algorithms=["HS256"]`); reject tokens that specify `alg:none` or an unexpected algorithm.
+
+```js
+const payload = jwt.verify(token, publicKey, { algorithms: ['RS256'] });
+```
+*Pinning `algorithms` explicitly rejects a token that claims `alg: none` or an algorithm-confusion attack.*
 - **Long-lived tokens with no revocation** — Issue short-lived access tokens (≤15 min) plus refresh tokens stored server-side with a revocation table; invalidate on logout, password change, and privilege change.
 - **Session cookies missing security flags** — Set `HttpOnly; Secure; SameSite=Lax` (or `Strict`) on every session cookie; missing any one flag opens XSS theft or CSRF.
 - **No rate limiting on auth endpoints** — Apply exponential backoff + lockout (e.g., 5 failures → 15 min lock) and IP-level rate limiting on `/login`, `/token`, and `/reset-password`.

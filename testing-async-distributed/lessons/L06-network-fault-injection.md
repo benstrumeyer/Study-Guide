@@ -38,6 +38,17 @@ Toxiproxy is the default recommendation for this lesson's artifact because it's 
 ## The workflow
 
 1. **Name the contract before you touch a proxy.** What is the caller *supposed* to do under fault? Concretely: timeout after 2s; retry up to 3 times with jittered exponential backoff; open the circuit after 5 consecutive failures (or a 50% error rate over a 10-call window); on open circuit, fail fast without touching the network; on cooldown expiry, half-open and probe. If this contract isn't written down anywhere, this test is the thing that forces you to write it down — that's a feature, not scope creep.
+```mermaid
+stateDiagram-v2
+    [*] --> Closed
+    Closed --> Open: failure threshold reached
+    Open --> HalfOpen: cooldown expires
+    HalfOpen --> Closed: probe succeeds
+    HalfOpen --> Open: probe fails
+```
+
+*The three-state breaker lifecycle the contract in step 1 names — this is what the test in this lesson's artifact asserts transitions through.*
+
 2. **Stand up the real dependency**, disposable and local — a docker-compose service scoped to the CI job, or testcontainers. Never a shared or production-adjacent instance; see Pitfall 8.
 3. **Put the fault-injecting proxy in front of it**, and point the code under test at the *proxy's* address instead of the dependency's real address. This is the only seam you need: your client's configured endpoint, nothing else. If your client hardcodes an endpoint or can't be pointed at an alternate host in tests, that's the actual prerequisite this technique exposes (see L10).
 4. **Script a fault timeline against the proxy's control API**, not against your code. Toxiproxy exposes an HTTP API for adding/removing named "toxics" (latency, timeout/black-hole, bandwidth, slicer, reset). You add a toxic, drive calls, remove it, add the next one — building up a timeline: healthy → degraded → partitioned → healed.

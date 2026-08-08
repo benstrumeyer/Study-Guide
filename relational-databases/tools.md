@@ -98,8 +98,8 @@ The staff move is that the incident is never the time to *add* instrumentation �
 
 - [./debug.md](./debug.md) — the staff-level debugging playbook that puts these instruments to work.
 - [./high-level-lesson.md](./high-level-lesson.md) — the 10-level course these tools serve; the concept ground truth.
-- [./L05-index-types.md](./L05-index-types.md) — reading EXPLAIN ANALYZE and choosing index shapes in depth.
-- [./L07-deadlock-mvcc.md](./L07-deadlock-mvcc.md) — `pg_locks` / `pg_stat_activity` in the deadlock context.
-- [./L08-replication-lag-ryw.md](./L08-replication-lag-ryw.md) — LSN comparison, vacuum, and the replication views.
+- [./L05-index-types.md](./lessons/L05-index-types.md) — reading EXPLAIN ANALYZE and choosing index shapes in depth.
+- [./L07-deadlock-mvcc.md](./lessons/L07-deadlock-mvcc.md) — `pg_locks` / `pg_stat_activity` in the deadlock context.
+- [./L08-replication-lag-ryw.md](./lessons/L08-replication-lag-ryw.md) — LSN comparison, vacuum, and the replication views.
 - [../postgresql/_index.md](../postgresql/_index.md) — Postgres-specific operational depth.
 - [../query-optimization/_index.md](../query-optimization/_index.md) — going deeper on planning and index tuning.

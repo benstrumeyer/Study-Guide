@@ -83,6 +83,12 @@ For a 28-day window:
 
 That's it. Forty minutes. Per month. If your service suffers a single incident that takes forty-five minutes to resolve, you've blown your monthly allowance. If you deploy three times per week and each deploy has a one-minute window of elevated error rate during restarts, you burn about twelve minutes in a typical four-week period — leaving you twenty-eight minutes for actual incidents.
 
+```javascript
+const windowMinutes = 28 * 24 * 60;      // 40,320
+const sloTarget = 0.999;
+const allowedBadMinutes = windowMinutes * (1 - sloTarget);  // 40.32
+```
+
 Do the same math for requests if your SLI is event-based rather than time-based. If you handle ten million requests per day over a 28-day window, that's 280 million total requests. At 99.9%, you're allowed 280,000 bad requests in the window. That sounds large — until you realize a single bad deploy that fails one in ten requests for two minutes at peak traffic can burn tens of thousands of them.
 
 The act of translating the percentage into a concrete count or duration almost always produces a reaction. Sometimes: "That's way tighter than I realized. We'd never survive this." Sometimes: "That's surprisingly generous. We could handle a real incident and still be fine." Either reaction is useful. That's the sanity check.

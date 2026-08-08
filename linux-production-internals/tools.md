@@ -58,6 +58,18 @@ Read that table top-to-bottom and you have the natural escalation ladder: cheap 
 
 **Blind spot:** it shows socket *state*, not payload or latency — it can't tell you the request was slow, only that the connection existed and in what condition. It sees your side of the conversation; the peer's behavior is inferred, never observed.
 
+The three failure signatures side by side, straight from `ss -tan`:
+
+```
+$ ss -tan
+State      Recv-Q Send-Q Local Address:Port   Peer Address:Port
+LISTEN     412    511    0.0.0.0:8080         0.0.0.0:*
+CLOSE-WAIT 0      0      10.0.0.5:8080        10.0.0.9:51422
+TIME-WAIT  0      0      10.0.0.5:8080        10.0.0.7:59310
+```
+
+Recv-Q of 412 against a 511 backlog on the `LISTEN` line is the accept queue nearly full — the app isn't calling accept fast enough.
+
 ### `lsof` — the open-handle ledger
 
 **What it is:** "list open files" — every fd held by every process, and since everything is a file (Rung 4), that means sockets, pipes, devices, and deleted-but-still-open files too.

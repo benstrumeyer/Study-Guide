@@ -34,9 +34,37 @@ This distinction matters enormously. Your `package.json` might list fifteen dire
 
 ### Integrity hashes
 
-Every entry in a modern lockfile includes an integrity field. In npm-ecosystem lockfiles this looks like a string beginning with `sha512-` followed by a long base64-encoded value. Other ecosystems use similar mechanisms — a SHA-256 hash stored alongside each resolved entry.
+Every entry in a modern lockfile includes an integrity field. In npm-ecosystem lockfiles this looks like a string beginning with `sha512-` followed by a long base64-encoded value. Other ecosystems use similar mechanisms — a SHA-256 hash stored alongside each resolved entry. A single entry in `package-lock.json` looks like this:
+
+```json
+"node_modules/express": {
+  "version": "4.18.2",
+  "resolved": "https://registry.npmjs.org/express/-/express-4.18.2.tgz",
+  "integrity": "sha512-5/PsL6iGPdfQ/lKM1UuielYgv3BUoJfz1aUwU9vHZ+J7gyvwdQXFEBIEIaxeGf0GIcreATNyBExtalisDbuMqQ=="
+}
+```
 
 The mechanism is straightforward. When the lockfile is first generated, the package manager downloads the archive, computes a hash over its bytes, and stores that hash in the lockfile. On every subsequent install, it re-downloads the archive and recomputes the hash. If the two values match, the file is accepted. If they differ by even a single bit, the install fails loudly with an integrity error.
+
+```mermaid
+sequenceDiagram
+    participant Dev as Developer/CI
+    participant PM as Package Manager
+    participant Lock as Lockfile
+    participant Reg as Registry
+
+    Dev->>PM: npm ci
+    PM->>Lock: read recorded version and hash
+    PM->>Reg: fetch package archive
+    Reg-->>PM: archive bytes
+    PM->>PM: compute hash of downloaded bytes
+    alt hash matches lockfile
+        PM-->>Dev: install succeeds
+    else hash mismatch
+        PM-->>Dev: install fails with integrity error
+    end
+```
+*Strict install re-fetches and re-hashes every locked package, refusing to proceed if the bytes don't match what was recorded.*
 
 What does this defend against? It defends against a narrow but important class of attacks:
 

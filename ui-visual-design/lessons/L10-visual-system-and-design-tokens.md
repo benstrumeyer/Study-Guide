@@ -48,6 +48,27 @@ A **semantic token** is a role: `text-secondary` or `surface-overlay` or `border
 
 Components reference semantic tokens, not primitive tokens. A card's background is `surface-default`, not `gray-50`. An error message's icon color is `semantic-error`, not `red-600`. This indirection is the whole point. When you add dark mode, you remap the semantic layer — `surface-default` now points to `gray-900`. Every component that referenced `surface-default` switches correctly. You didn't touch the components; you remapped the tokens.
 
+```typescript
+const primitives = {
+  gray50: "#f9fafb",
+  gray900: "#111827",
+  blue600: "#2563eb",
+} as const;
+
+const semanticLight = {
+  surfaceDefault: primitives.gray50,
+  textPrimary: primitives.gray900,
+  interactivePrimary: primitives.blue600,
+};
+
+const semanticDark = {
+  surfaceDefault: primitives.gray900,
+  textPrimary: primitives.gray50,
+  interactivePrimary: primitives.blue600,
+};
+```
+*A component that reads `semanticLight.surfaceDefault` never touches a primitive directly — swapping the whole object for `semanticDark` is the entire dark-mode implementation.*
+
 A system that skips the semantic layer — components pointing straight at `gray-50` and `blue-500` — looks like a token system but isn't. It's renamed magic numbers. The indirection is everything.
 
 ### Components as consumers of one vocabulary
@@ -59,6 +80,20 @@ Consider a button. Its background is `interactive-primary`. Its text is `text-on
 Now consider a card. Its background is `surface-raised`. Its padding is `space-4` on all sides. Its border radius is `radius-lg`. Its border (if it has one) is `border-default`, which is a token pointing to `gray-200`. Its title uses `text-lg` and `font-semibold`. Its body uses `text-base` and `text-primary`. Its secondary metadata uses `text-sm` and `text-muted`.
 
 The button and the card have never been designed in relation to each other. But they share a radius scale, a spacing scale, a type scale, a color role vocabulary. If you saw them on the same screen, they'd look like they belong together — because they share a grammar.
+
+```mermaid
+stateDiagram-v2
+    [*] --> Idle
+    Idle --> Hover: pointer enters
+    Hover --> Idle: pointer leaves
+    Hover --> Pressed: pointer down
+    Pressed --> Hover: pointer up
+    Idle --> Focused: keyboard tab
+    Focused --> Idle: blur
+    Idle --> Disabled: disabled = true
+    Disabled --> Idle: disabled = false
+```
+*Each state maps to one token swap — `interactive-primary` to `interactive-primary-hover` to `interactive-disabled` — never a one-off value.*
 
 This is why a well-built system makes a product feel coherent even when it's been worked on by many people over several years. The system is the shared language.
 

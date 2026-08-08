@@ -98,6 +98,13 @@ Where does this LIFO discipline appear in software?
 
 The recognition pattern: if a problem says "process the most recent item first," or "the last thing that happened must be undone first," or "check that this nesting closes in the right order" — it is a stack problem.
 
+```python
+history = []           # stack backed by a dynamic array
+history.append(edit)   # push — O(1) amortized
+last = history.pop()   # pop — undo the most recent edit, O(1)
+```
+*A plain list used with `append`/`pop` at the back is the idiomatic stack — no dedicated class needed.*
+
 ### Queue: the FIFO discipline
 
 A queue imposes the opposite discipline: First In, First Out. Items leave in the order they arrived. The rules:
@@ -123,6 +130,14 @@ Where does FIFO discipline appear in software?
 **Event streams and message queues.** In distributed systems, producers publish events into a queue and consumers read them out in order. The queue decouples the production rate from the consumption rate and guarantees that messages are processed in the order they arrived.
 
 The recognition pattern: if a problem says "process items in the order they arrived," or "serve the oldest waiting item next," or "explore all possibilities at the current distance before going further" — it is a queue problem.
+
+```python
+from collections import deque
+jobs = deque()             # queue — O(1) at both ends, unlike a plain list
+jobs.append(job)           # enqueue at the back
+next_job = jobs.popleft()  # dequeue from the front, O(1)
+```
+*`deque` avoids the O(n) front-shift a plain list pays for `pop(0)`.*
 
 ### Structure vs discipline: separating the two ideas
 

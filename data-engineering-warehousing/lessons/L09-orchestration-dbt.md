@@ -143,6 +143,16 @@ On subsequent runs: the `{% if is_incremental() %}` block activates, limiting th
 
 **`ephemeral`**: The model is a CTE (Common Table Expression), inlined into any model that references it. No physical materialization. Good for reusable transformation logic that doesn't need to be queried directly.
 
+```sql
+-- models/staging/base_completions.sql
+{{ config(materialized='ephemeral') }}
+
+SELECT id AS completion_id, respondent_id, survey_id, completed_at
+FROM {{ source('raw', 'completions') }}
+WHERE completed_at IS NOT NULL
+```
+Any model that does `{{ ref('base_completions') }}` gets this query inlined as a CTE — `base_completions` itself is never created as a table or view.
+
 ### The idempotency requirement
 
 **Idempotency**: running the pipeline (or any single step) twice with the same input parameters produces the same output as running it once.

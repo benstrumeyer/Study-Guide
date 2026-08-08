@@ -132,6 +132,21 @@ git bisect reset
 
 The script can be anything: `npm test`, `pytest tests/auth_test.py`, a shell one-liner that `grep`s a log file. As long as the exit code is 0 for "good" and non-zero for "bad," bisect handles the rest.
 
+```mermaid
+flowchart TD
+    Start["git bisect start<br/>git bisect bad HEAD<br/>git bisect good v2.3.0"] --> Checkout["Git checks out the midpoint commit"]
+    Checkout --> Run["Run the test<br/>(manually, or via bisect run script)"]
+    Run --> Q{"Exit code?"}
+    Q -- "0, good" --> MarkGood["git bisect good"]
+    Q -- "non-zero, bad" --> MarkBad["git bisect bad"]
+    MarkGood --> Q2{"Interval narrowed<br/>to one commit?"}
+    MarkBad --> Q2
+    Q2 -- No --> Checkout
+    Q2 -- Yes --> Report["Git reports the first bad commit"]
+    Report --> Reset["git bisect reset"]
+```
+*Each round halves the candidate range, so 400 commits resolve to one culprit in about nine rounds.*
+
 **One requirement:** the test must be deterministic. Flaky tests will mark commits inconsistently and produce a wrong answer.
 
 **What bisect can't find:** a commit where the bug was introduced as a latent defect and only manifests under a race condition or specific data. Bisect is only as good as your test.
@@ -208,7 +223,18 @@ git submodule add https://github.com/org/libfoo.git vendor/libfoo
 # This creates:
 # .gitmodules  — config file listing submodule URLs
 # vendor/libfoo/  — directory with its own .git/
+```
 
+The `.gitmodules` file itself is plain INI text, tracked like any other file in the repo:
+
+```ini
+[submodule "vendor/libfoo"]
+	path = vendor/libfoo
+	url = https://github.com/org/libfoo.git
+	branch = main
+```
+
+```bash
 # After cloning a repo with submodules, others must run:
 git submodule update --init --recursive
 ```

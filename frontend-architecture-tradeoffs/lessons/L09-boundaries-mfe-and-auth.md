@@ -245,6 +245,29 @@ Fill in this decision record template. Every field is required. "TBD" is not an 
 
 **Logout:** POST to BFF `/api/auth/logout`. BFF revokes the session from Redis, clears the cookie, and calls Auth0's `/v2/logout` to invalidate the upstream token. All tabs receive a `storage` event (BroadcastChannel fallback) to clear any in-memory state and redirect to `/login`.
 
+```mermaid
+sequenceDiagram
+    participant Browser
+    participant Edge as Edge Middleware
+    participant BFF
+    participant IdP as Auth0
+    participant API
+
+    Browser->>Edge: GET /app/dashboard
+    Edge->>BFF: Validate session cookie
+    BFF-->>Edge: No valid session
+    Edge-->>Browser: Redirect to login
+    Browser->>IdP: Authorize with PKCE
+    IdP-->>Browser: Redirect with auth code
+    Browser->>BFF: GET callback with code
+    BFF->>IdP: Exchange code for tokens
+    IdP-->>BFF: Access token, refresh token
+    BFF-->>Browser: Set-Cookie session, HttpOnly
+    Browser->>API: Request with session cookie
+    API-->>Browser: Authorized response
+```
+*The browser never receives an access token at any point in this exchange — only an opaque, HttpOnly session cookie.*
+
 **Attack surface mitigation:**
 - XSS: access token never in JS-readable storage. HttpOnly cookie cannot be exfiltrated by injected script.
 - CSRF: SameSite=Strict cookie; BFF requires Origin header check on state-mutating routes.

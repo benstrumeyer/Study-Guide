@@ -42,6 +42,20 @@ There is a subtle failure mode here worth naming: a lock with too short an expir
 
 Some implementations use a "fencing token" pattern on top of the lock to detect this scenario: the lock store assigns an incrementing token to each holder, and the job passes that token with every write it makes; the data store rejects writes from an older token. This is robust but requires infrastructure that many teams do not have. For most production schedules, a well-chosen expiry combined with runtime monitoring is sufficient.
 
+```mermaid
+sequenceDiagram
+    participant S1 as Scheduler A
+    participant S2 as Scheduler B
+    participant L as Lock Store
+    S1->>L: acquire cron:daily-rollup (TTL 10m)
+    L-->>S1: lock granted
+    S2->>L: acquire cron:daily-rollup
+    L-->>S2: already held, denied
+    Note over S2: skip this tick, log and exit
+    S1->>L: release lock on completion
+```
+*Only one scheduler instance wins the lock each tick; the loser skips cleanly instead of double-firing.*
+
 ### Missed-tick policy: the decision you must make explicitly
 
 When a scheduler restarts after being down, it may discover that one or more ticks fired while it was offline. What it does next should be a documented policy, not whatever the framework happens to do by default.

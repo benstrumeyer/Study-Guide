@@ -99,6 +99,17 @@ The correct model is defense in depth with three layers:
 
 **Layer 3 — Database/ORM row-level security.** For sensitive multi-tenant data, the database itself enforces access. This is the defense-in-depth layer that survives any application bug.
 
+```mermaid
+flowchart TD
+    A["Request arrives"] --> B["Layer 1: Middleware<br/>(session cookie present?)"]
+    B -->|No| C["Redirect to /login"]
+    B -->|Yes| D["Layer 2: Data Access Layer<br/>requireUser() validates the session"]
+    D -->|Invalid or expired| C
+    D -->|Valid| E["Layer 3: DB / ORM row-level security<br/>(scoped to the owning user)"]
+    E --> F["Protected data returned"]
+```
+*Each layer catches what the one before it cannot — a cookie's presence is not a valid session, and a valid session does not by itself prove ownership of the row.*
+
 **Session storage choice** is a classic architectural trade-off:
 
 | | JWT (stateless) | Database session (stateful) |

@@ -119,6 +119,26 @@ The roles must be asymmetric: if both peers yield or both peers persist, you're 
 
 The key API that makes polite-peer rollback possible is `setLocalDescription()` called without arguments (the "implicit description" form introduced in modern browsers). When called with no argument in `have-local-offer` after receiving a remote offer, the browser automatically generates a rollback. The full perfect-negotiation implementation is shown in the workflow section below.
 
+```mermaid
+sequenceDiagram
+    participant Alice as Alice (impolite)
+    participant Bob as Bob (polite)
+
+    Alice->>Alice: addTrack fires negotiationneeded
+    Bob->>Bob: addTrack fires negotiationneeded
+    Alice->>Bob: offer, sent via signaling
+    Bob->>Alice: offer, sent via signaling
+    Note over Bob: Bob detects an offer collision.<br/>He is polite, so he yields.
+    Bob->>Bob: setLocalDescription() with no args, rolls back
+    Bob->>Bob: setRemoteDescription(Alice's offer)
+    Bob->>Alice: answer, sent via signaling
+    Note over Alice: Alice detects the collision too,<br/>but she is impolite, so she keeps her offer<br/>and ignores Bob's earlier offer
+    Alice->>Alice: setRemoteDescription(Bob's answer)
+    Note over Alice,Bob: Both sides reach signalingState "stable"
+```
+
+*Perfect negotiation resolves simultaneous offers: the polite peer rolls back, the impolite peer persists.*
+
 ---
 
 ## The Workflow (copy this)

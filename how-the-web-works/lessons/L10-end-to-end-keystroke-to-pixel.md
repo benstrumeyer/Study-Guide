@@ -78,6 +78,18 @@ The most important thing this lesson teaches is not the debugging workflow itsel
 
 **Origin.** Attach a request ID (also called a trace ID or correlation ID) to every inbound request at the edge, propagate it through every downstream service call, and log it everywhere. When a user reports a slow request, you want to be able to take the request ID from the browser's network panel and find the matching server-side trace that shows which database query or downstream API call was the bottleneck. Without a request ID, distributed tracing is impossible.
 
+```json
+{
+  "trace_id": "4bf92f3577b34da6a3ce929d0e0e4736",
+  "request_id": "req_8f21c9",
+  "spans": [
+    { "name": "edge.cache_lookup", "duration_ms": 2, "result": "MISS" },
+    { "name": "origin.db_query", "duration_ms": 340 },
+    { "name": "origin.render", "duration_ms": 12 }
+  ]
+}
+```
+
 **Browser.** Use the Navigation Timing API (exposed automatically in many analytics platforms) to capture DNS, TCP, TLS, TTFB, and rendering metrics from real user browsers. Set up Core Web Vitals monitoring so you get LCP, CLS, and INP segmented by device and region. A synthetic test from a single location is a canary; real user monitoring is the population.
 
 ---

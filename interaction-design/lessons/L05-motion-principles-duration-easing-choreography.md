@@ -78,6 +78,23 @@ The key concept is the **acceleration profile as the carrier of feel**. The same
 
 **Spring and elastic motion** deserve a note here. Spring-based easing — where the element overshoots its destination and oscillates before settling — is attractive and feels physically satisfying on small, contained UI elements: a toggle snapping into place, a bottom sheet bouncing lightly as it arrives. It becomes a problem on structural layout changes. When a list collapses and the remaining items spring into place and then oscillate, the user is watching physics, not understanding layout. Spring motion on structural changes creates the feeling that the interface is unstable. Reserve it for small, decorative confirmations.
 
+```css
+:root {
+  --ease-out: cubic-bezier(0.0, 0.0, 0.2, 1);  /* entrances */
+  --ease-in:  cubic-bezier(0.4, 0.0, 1, 1);    /* exits */
+}
+.row--exiting {
+  transition: opacity 200ms var(--ease-in), transform 200ms var(--ease-in);
+  opacity: 0;
+  transform: translateX(-8px);
+}
+.row--reflow {
+  transition: transform 180ms cubic-bezier(0.4, 0.0, 0.2, 1);
+  transition-delay: 140ms; /* starts 80% through the exit above */
+}
+```
+*Named curves for entrance/exit, plus a delayed reflow transition — the delay is what creates the overlap the choreography section below describes.*
+
 ### Choreography: sequencing so the eye follows the story
 
 Choreography is what happens when more than one thing moves.

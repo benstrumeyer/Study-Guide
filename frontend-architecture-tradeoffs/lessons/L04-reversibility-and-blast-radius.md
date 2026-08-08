@@ -90,6 +90,18 @@ ADRs are not meant to be long. They are meant to be honest. A good ADR captures 
 
 ADRs live in your repository, versioned alongside the code they govern. Common conventions place them in `docs/adr/` or `docs/decisions/`. They are numbered sequentially (`ADR-001`, `ADR-002`, ...) so they can be referenced from code comments, pull requests, and onboarding docs. Once an ADR is superseded, you do not delete it — you update its status to `Superseded by ADR-NNN` and write a new one explaining the change.
 
+```mermaid
+stateDiagram-v2
+    [*] --> Proposed
+    Proposed --> Accepted
+    Accepted --> Superseded
+    Accepted --> Deprecated
+    Superseded --> [*]
+    Deprecated --> [*]
+```
+
+*An ADR is always in exactly one status; superseding never deletes the record, it links forward to the new one.*
+
 ---
 
 ## The Workflow (Copy This)

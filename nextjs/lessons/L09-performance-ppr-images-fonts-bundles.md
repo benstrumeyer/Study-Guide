@@ -29,6 +29,21 @@ All three dials have one common root: knowing precisely where computation runs â
 
 2. **Dynamic pass.** The dynamic holes are rendered on the server and streamed as React's deferred chunks over the same HTTP connection. The browser receives the shell's HTML immediately, paints it, then progressively hydrates the dynamic slots as their chunks arrive.
 
+```mermaid
+sequenceDiagram
+    participant Browser
+    participant CDN as CDN Edge
+    participant Server as Next.js Server
+
+    Browser->>CDN: GET /dashboard
+    CDN-->>Browser: stream cached static shell, instant
+    CDN->>Server: forward request for dynamic Suspense holes
+    Server->>Server: render DynamicUserSection, reads cookies
+    Server-->>Browser: stream dynamic chunk into the shell
+    Note over Browser: shell paints first, hole hydrates when its chunk arrives
+```
+*One HTTP response, two paces â€” the shell is a cache hit, the hole is a live render.*
+
 The key insight: the browser gets a non-empty response whose `Content-Length` is not known in advance (`Transfer-Encoding: chunked`). TTFB is fast because the static shell is cached; LCP can be fast if the LCP element is in the shell.
 
 **Configuration (Next.js 15 vs. 16).** The API changed between versions.

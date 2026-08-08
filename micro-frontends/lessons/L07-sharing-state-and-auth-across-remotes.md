@@ -67,6 +67,23 @@ The shell application handles the entire authentication flow: redirecting to the
 
 The shell also owns the refresh loop. When the token is within a configurable window of its expiry, the shell silently refreshes it and re-passes the new token to all mounted remotes. Remotes do not know this happened. They simply observe a new token through the same contract channel.
 
+```json
+{
+  "sub": "usr_8f2c1a",
+  "roles": ["customer"],
+  "tenantId": "acme-retail",
+  "exp": 1731022800,
+  "iat": 1731021900
+}
+```
+
+```js
+// shell exposes a getter, not a stored value, so remotes always read the latest token
+export function getAuthToken() {
+  return currentToken // reassigned in place by the shell's refresh loop
+}
+```
+
 This pattern is strongest when:
 - The shell is a real, persistent application (not a thin edge-composed wrapper that is built and discarded per request).
 - All remotes live inside the same host application lifecycle.

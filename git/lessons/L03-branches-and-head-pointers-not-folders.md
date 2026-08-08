@@ -63,6 +63,17 @@ a3f9c2b4d1e8f7a6b5c4d3e2f1a0b9c8d7e6f5a4
 
 No `ref:` prefix. HEAD is no longer chained to any branch. If you make new commits here, Git still advances HEAD — but it updates `.git/HEAD` directly (writing the new commit hash), not any branch file. When you switch away, that commit hash in `.git/HEAD` gets overwritten and those commits become reachable only if you remember their hash or find them via the reflog (covered in L08).
 
+```mermaid
+stateDiagram-v2
+    [*] --> AttachedToBranch
+    AttachedToBranch --> AttachedToBranch : commit<br/>(advances branch ref, HEAD unchanged)
+    AttachedToBranch --> DetachedHEAD : git switch --detach &lt;hash&gt;
+    DetachedHEAD --> DetachedHEAD : commit<br/>(advances HEAD directly, no ref moves)
+    DetachedHEAD --> AttachedToBranch : git switch &lt;branch&gt;<br/>(unlabeled commits orphaned)
+    DetachedHEAD --> AttachedToBranch : git branch rescue && git switch rescue<br/>(captures the work first)
+```
+*HEAD is always in exactly one of two states — the danger is only in the transition that abandons unlabeled commits.*
+
 ### Switching and the working tree
 
 When you run `git switch main` (or the older `git checkout main`), Git does three things:

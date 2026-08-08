@@ -76,7 +76,7 @@ Then mitigate. Root-cause from the captured evidence, land the real fix, and onl
 ## See also
 
 - [Tools](./tools.md) — the instrument panel these triage moves reach for.
-- [Full ladder overview](./high-level-lesson.md) — the ten-level concept map this playbook debugs (this guide has no separate `concepts.md`; the ladder lesson is the conceptual index). Jump to the level a bug lives in: [Level 4 event loop](./L04-event-loop-simulator.md), [Level 7 inline caches & hidden classes](./L07-ic-hidden-classes.md), [Level 8 memory & AST](./L08-memory-leak-ast.md).
+- [Full ladder overview](./high-level-lesson.md) — the ten-level concept map this playbook debugs (this guide has no separate `concepts.md`; the ladder lesson is the conceptual index). Jump to the level a bug lives in: [Level 4 event loop](./lessons/L04-event-loop-simulator.md), [Level 7 inline caches & hidden classes](./lessons/L07-ic-hidden-classes.md), [Level 8 memory & AST](./lessons/L08-memory-leak-ast.md).
 - [../event-loop-and-schedulers/_index.md](../event-loop-and-schedulers/_index.md) — the scheduling model behind every ordering and starvation bug here.
 - [../garbage-collection/_index.md](../garbage-collection/_index.md) — reachability and collection, the substrate of the leak playbook.
 - [../profiling-benchmarking/_index.md](../profiling-benchmarking/_index.md) — the measurement discipline for the correct-but-slow class of bug.

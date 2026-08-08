@@ -54,6 +54,16 @@ After the old primary recovers, it rejoins as a **secondary**, not as primary. I
 
 This rollback is not data corruption — it is the system behaving correctly. It is, however, data loss if those rolled-back writes were acknowledged to the client. This is precisely what write concern is designed to control.
 
+```mermaid
+stateDiagram-v2
+    [*] --> SECONDARY
+    SECONDARY --> PRIMARY: wins election
+    PRIMARY --> SECONDARY: steps down / unreachable
+    SECONDARY --> ROLLBACK: rejoins after being deposed<br/>with unreplicated writes
+    ROLLBACK --> SECONDARY: catches up to new primary
+```
+*A replica set member is always in exactly one of these states; only one member holds PRIMARY at a time.*
+
 ### Write Concern: How Durable Is "Acknowledged"?
 
 Write concern answers: *how many members must confirm a write before the driver gets an OK back?*

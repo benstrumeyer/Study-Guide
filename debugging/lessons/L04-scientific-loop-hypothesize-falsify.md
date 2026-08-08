@@ -46,6 +46,21 @@ The key constraint: change one thing. One variable at a time. If you add a log s
 
 **Update.** You read the result. There are three meaningful outcomes. First: the result matches your prediction, which is weak evidence that the hypothesis is correct (you have failed to disprove it, not proven it). Second: the result does not match your prediction, which is strong evidence that the hypothesis is wrong — rule it out, move to the next one. Third: the result is ambiguous or unexpected, which usually means your understanding of the system has a gap — update your mental model and write a new hypothesis.
 
+```mermaid
+stateDiagram-v2
+    [*] --> Proposed
+    Proposed --> Predicted: write falsifiable prediction
+    Predicted --> Tested: run one-variable experiment
+    Tested --> RuledOut: result contradicts prediction
+    Tested --> StillAlive: result matches prediction
+    StillAlive --> Predicted: design next disproving test
+    RuledOut --> [*]
+    StillAlive --> Confirmed: survives repeated attempts to kill it
+    Confirmed --> [*]
+```
+
+*A hypothesis holds exactly one status at a time — the loop only advances by trying to kill it, not confirm it.*
+
 This asymmetry is important. A matching result is a failure to disprove — it does not prove anything. A non-matching result is a definitive signal. Disconfirmation is the high-value signal in the loop. This is why you should prefer experiments designed to disprove rather than experiments designed to confirm. More on this below.
 
 **Repeat.** You loop. Each cycle narrows the space of possible causes. After three or four well-chosen experiments, even on a genuinely subtle bug, you typically know where to look.

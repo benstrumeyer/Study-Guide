@@ -148,6 +148,18 @@ Common candidates: a managed service (moves operational burden), a vendor SLA wi
 **Step 4 — If avoidance, mitigation, and transfer are all disproportionate to the risk size, name acceptance.**
 Write the contingency plan now, not later. Two sentences: the trigger (what does "this fired" look like?) and the response (what exactly do you do?). If you cannot write those two sentences, you haven't accepted the risk — you've ignored it.
 
+```mermaid
+flowchart TD
+  A["Risk sized via Rung 3<br/>(likelihood x impact)"] --> B{"Can we change the plan<br/>so the risk cannot occur?"}
+  B -->|"Yes, upside given up is worth it"| C["Avoid"]
+  B -->|"No"| D{"Can we reduce likelihood<br/>or impact at reasonable cost?"}
+  D -->|"Yes"| E["Mitigate"]
+  D -->|"No"| F{"Is there a party better<br/>positioned to absorb the consequence?"}
+  F -->|"Yes, and it is real"| G["Transfer"]
+  F -->|"No"| H["Accept, write contingency plan"]
+```
+*The four-response decision order from Steps 1 through 4 — fall through to the next family only when the previous one isn't proportionate.*
+
 **Step 5 — Justify each choice against size and response cost.**
 One sentence per risk: "We're mitigating because the likelihood is high and an integration test in CI costs two hours of engineering." "We're accepting because the likelihood is very low, the impact is a one-day delay, and the mitigation would cost a week." The justification doesn't need to be precise — it needs to be honest.
 

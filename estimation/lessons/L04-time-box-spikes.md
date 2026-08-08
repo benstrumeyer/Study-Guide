@@ -109,6 +109,17 @@ Every spike ends in one of three ways, and all three are useful:
 
 None of these outcomes is failure. The only failure mode is a spike that ends with no report, or a spike that overran its box without acknowledgment.
 
+```mermaid
+flowchart TD
+    Q["Named unknown, worst case moves the estimate 20%+"] --> B["Set the time-box before starting"]
+    B --> I["Investigate within the box"]
+    I --> S["Time-box expires - stop"]
+    S --> O1["Confirmed approach<br/>estimate narrows"]
+    S --> O2["Narrowed range<br/>bounds tighten, maybe a second spike"]
+    S --> O3["Bigger than thought<br/>re-plan before committing"]
+```
+*Every spike ends in one of three reportable outcomes — the only failure mode is silence, not any particular answer.*
+
 ### The spectrum: from blind commit to rabbit hole
 
 Spikes live on a spectrum between two failure modes, and the goal is to stay in the middle.

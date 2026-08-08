@@ -90,6 +90,18 @@ Not every indicator needs an automated alert. There are two practical mechanisms
 
 **Monitored metric or automated alert.** This is the right tool when the indicator is something you can measure continuously — an error rate, a latency percentile, a queue depth, a cost figure from a billing API. You define the signal, the threshold, and the alert, and the system does the watching. This is cheap to maintain once set up and immune to humans forgetting to check.
 
+A watch-it-tier alert rule for the payment-latency example below might look like this in an alerting system's rule syntax:
+
+```yaml
+- alert: PaymentApiLatencyDegraded
+  expr: histogram_quantile(0.99, payment_api_latency_seconds) > 0.8
+  for: 5m
+  labels:
+    severity: watch-it
+  annotations:
+    action: "Notify on-call; act-now threshold is 1.5s for two windows"
+```
+
 **Recurring human check.** This is the right tool when the indicator requires judgment, context, or access to qualitative information — reviewing a vendor's changelog, checking in with a team member, scanning a status page manually, asking a question in sprint planning. You put it on a calendar or a recurring agenda item. The cadence should match the pace at which the risk can develop. A fast-moving technical risk might need a daily check; a slow-burning people risk might be monthly.
 
 The mistake is neither. A risk that has no mechanism — automated or human — for its indicator to be observed is just a named worry on a document no one is reading.
@@ -119,6 +131,17 @@ Not all leading indicators should trigger the same urgency. Most risks that gene
 **Act-now tier.** The indicator has crossed the intervention threshold. You execute the pre-decided response. You do not negotiate with yourself about whether it is really that bad. The threshold was set when you were calm, by people who understood the risk. Trust it.
 
 The practical mechanism for this is simple: your threshold-action pair can have two levels. "If X reaches A, move to watch-it. If X reaches B, execute the response." Many teams with mature monitoring systems will recognize this as roughly the distinction between a warning alert and a critical alert, with a defined runbook for the latter.
+
+```mermaid
+flowchart TD
+  A["Leading indicator observed"] --> B{"Crosses watch-it threshold?"}
+  B -->|"No"| A
+  B -->|"Yes"| C["Watch-it tier<br/>increase monitoring, notify owner"]
+  C --> D{"Crosses act-now threshold?"}
+  D -->|"No"| C
+  D -->|"Yes"| E["Act-now tier<br/>execute pre-decided response"]
+```
+*Two thresholds on the same indicator, not one — the gap between them is your action window.*
 
 ---
 

@@ -130,6 +130,24 @@ Even when traffic flows through a DERP relay, it is still WireGuard-encrypted en
 
 From this point, your SSH session, HTTP request, or database query flows as WireGuard UDP packets, encrypted with the session key, over whatever path magicsock found. The coordination server sees none of this. It continues to receive keepalive pings from the `controlclient` connection and to push incremental map updates when things change (a device goes offline, ACLs are updated, a new device joins).
 
+```mermaid
+sequenceDiagram
+    participant A as Node A
+    participant CS as Coordination Server
+    participant B as Node B
+    Note over A,CS: Control plane - registration
+    A->>CS: Register public key and endpoints
+    CS-->>A: MapResponse, network map
+    B->>CS: Register public key and endpoints
+    CS-->>A: Updated MapResponse, B joined
+    CS-->>B: MapResponse, includes A
+    Note over A,B: Data plane - WireGuard handshake
+    A->>B: Noise IK handshake, initiate
+    B-->>A: Noise IK handshake, response
+    Note over A,B: Session key derived, traffic flows directly
+```
+*Control-plane registration hands out keys; the data-plane WireGuard handshake never touches the coordination server.*
+
 ---
 
 ### The long-lived control channel

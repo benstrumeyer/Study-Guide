@@ -115,6 +115,31 @@ Polymorphic associations connect an entity to different *targets*. Relational in
 
 The relational model does not have native inheritance. You have three patterns, each a different trade.
 
+```mermaid
+classDiagram
+    Payment <|-- CreditCardPayment
+    Payment <|-- BankTransferPayment
+    Payment <|-- CryptoPayment
+    class Payment {
+        amount
+        status
+        created_at
+    }
+    class CreditCardPayment {
+        card_last_four
+        card_network
+    }
+    class BankTransferPayment {
+        routing_number
+        account_suffix
+    }
+    class CryptoPayment {
+        wallet_address
+        network_name
+    }
+```
+*The conceptual shape all three patterns below are trying to represent in tables — STI, CTI, and concrete-table inheritance each encode this same hierarchy differently.*
+
 #### Single-table inheritance (STI)
 
 All subtypes share one table with all columns. A `type` discriminator column says which subtype each row is.

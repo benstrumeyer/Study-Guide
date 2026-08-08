@@ -123,5 +123,5 @@ The pattern across all of these: Vue's failures are quiet, so your *observabilit
 
 - [Debugging at Staff Level](./debug.md) — the playbook that puts these instruments to work
 - [The Vue guide (high-level lesson)](./high-level-lesson.md) — the 10-level arc these tools serve
-- [L02 — watch vs watchEffect vs lifecycle](./L02-watch-effect.md) · [L04 — reactivity depth & performance](./L04-shallow-ref-perf.md) · [L07 — Nuxt hydration](./L07-nuxt-hydration.md) · [L08 — reactivity internals](./L08-reactivity-internals.md)
+- [L02 — watch vs watchEffect vs lifecycle](./lessons/L02-watch-effect.md) · [L04 — reactivity depth & performance](./lessons/L04-shallow-ref-perf.md) · [L07 — Nuxt hydration](./lessons/L07-nuxt-hydration.md) · [L08 — reactivity internals](./lessons/L08-reactivity-internals.md)
 - [React](../react/_index.md) · [Frontend architecture tradeoffs](../frontend-architecture-tradeoffs/_index.md) · [Browser rendering pipeline](../browser-rendering-pipeline/_index.md) · [Web performance](../web-performance/_index.md)

@@ -246,6 +246,15 @@ We will build a schema for a small event-ticketing system. The spec:
 - Customer buys many Tickets (Ticket → Customer, many-to-one)
 - Ticket is for one Event (Ticket → Event, many-to-one)
 
+```mermaid
+erDiagram
+    VENUES ||--o{ EVENTS : hosts
+    EVENTS ||--o{ TICKETS : sells
+    CUSTOMERS ||--o{ TICKETS : buys
+```
+
+*One venue hosts many events; one event and one customer each produce many tickets.*
+
 **Step 4–8 — the DDL**:
 
 ```sql

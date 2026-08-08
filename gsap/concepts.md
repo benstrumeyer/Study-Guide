@@ -15,6 +15,15 @@ GSAP (GreenSock Animation Platform) is the industry-standard JavaScript animatio
 
 GSAP does not operate through stylesheets; it drives values frame by frame via a shared requestAnimationFrame loop, which means it can animate anything with a number in it. `gsap.to` animates from the current state to the vars you specify; `gsap.from` treats the vars as the starting state and animates to where the element currently sits; `gsap.fromTo` locks both ends explicitly so the animation is fully self-contained and repeatable regardless of prior state. Understanding which method to reach for — and why `fromTo` exists — is the single most clarifying concept for beginners.
 
+```js
+gsap.to(".card", { x: 200, opacity: 1, duration: 0.6 });        // animate TO these values
+gsap.from(".card", { x: -200, opacity: 0, duration: 0.6 });     // animate FROM these values
+gsap.fromTo(".card",
+  { x: -200, opacity: 0 },                                       // explicit start
+  { x: 200, opacity: 1, duration: 0.6 }                          // explicit end
+);
+```
+
 **Handle:** Animate a single card from off-screen to its resting position using `gsap.from`, then reproduce the exact same motion with `gsap.to` and `gsap.fromTo`, and explain out loud why `fromTo` exists and when you would need it.
 
 ---
@@ -45,6 +54,18 @@ A timeline is a container that treats its member tweens as a single controllable
 
 Stagger lets one tween drive dozens of targets with cascading start times — no manual looping required. The advanced stagger config object turns simple cascades into spatially aware patterns: `grid` radiates the delay from a center cell, a corner, or any position in a 2D grid; `ease` bends the timing distribution across the group. Keyframes move a single tween past the A-to-B limitation: you describe a sequence of property states, and the tween interpolates through all of them in order, optionally with per-keyframe eases and durations. Combining grid stagger with per-item keyframe paths produces choreography that would otherwise require dozens of manual tweens.
 
+```js
+gsap.to(".grid-item", {
+  scale: 1,
+  stagger: {
+    amount: 1.2,       // total seconds spread across all elements
+    from: "center",    // ripple origin
+    grid: "auto",      // infer rows/cols from layout
+    ease: "power2.out"
+  }
+});
+```
+
 **Handle:** Animate a grid of items in with a grid-aware stagger radiating from center, where each item follows a multi-step keyframe path (e.g., scale up, translate, then settle) rather than a straight A-to-B move.
 
 ---
@@ -54,6 +75,16 @@ Stagger lets one tween drive dozens of targets with cascading start times — no
 **Cluster:** Registering plugins with `gsap.registerPlugin`; `trigger`, `start`, `end`, and the start/end string syntax (`"top center"`, `"bottom 80%"` etc.); `toggleActions` vs `scrub`; `markers` for debugging; `pin`; the conceptual difference between play-on-enter animations and scrubbed (scroll-linked) animations; `onEnter` / `onLeave` / `onLeaveBack` / `onEnterBack` callbacks; basic `refresh` behavior on window resize.
 
 ScrollTrigger is the most widely used GSAP plugin and the one most likely to produce subtle bugs if you do not understand the measurement model. Start and end strings describe positions as pairs: a point on the element and a point on the viewport. Scrubbing binds the timeline's playhead directly to scroll position — the animation only progresses as the user scrolls, which feels physical but requires you to think about timeline duration differently. Pinning holds an element in viewport-relative position while the page continues to scroll past it, enabling immersive section transitions. Markers should be removed before shipping; they exist only to make start/end positions visible during development.
+
+```js
+ScrollTrigger.create({
+  trigger: ".panel",
+  start: "top center",              // top of .panel meets center of viewport
+  end: "bottom center",
+  toggleActions: "play none none reverse",
+  // scrub: 1,                      // mutually exclusive with toggleActions
+});
+```
 
 **Handle:** Build a section that pins while a timeline scrubs to scroll position, with markers on during development. Correctly identify the start/end strings needed relative to viewport and element edges, then remove markers before calling it done.
 
@@ -95,6 +126,12 @@ GSAP is fast, but it cannot save you from animating expensive properties. The br
 
 These three plugins cover the interaction patterns most likely to appear in a professional brief: reordering layouts gracefully, cinematic path-following motion, and drag-and-drop with physics. The FLIP technique underpinning the Flip plugin is a mental model worth internalizing even if you implement it manually — record DOM state before a change, apply the change, compute the delta, then animate from the inverted delta back to zero. `MotionPathPlugin` requires SVG path data or coordinate arrays and handles the math of moving along a curve, including orienting the element to the path's tangent. `Draggable` abstracts pointer, touch, and wheel events into a unified interface with configurable snap targets and optional momentum via `InertiaPlugin`.
 
+```js
+const state = Flip.getState(".card");   // 1. record
+grid.appendChild(reorderedCard);         // 2. mutate the DOM
+Flip.from(state, { duration: 0.5 });     // 3+4. invert & play
+```
+
 **Handle:** Build a layout that animates between two arrangements with `Flip` on a reorder trigger, sends an element along a curved `MotionPath`, and makes a panel `Draggable` with bounds and snap — all three wired into one coherent interaction.
 
 ---
@@ -104,5 +141,10 @@ These three plugins cover the interaction patterns most likely to appear in a pr
 **Cluster:** `gsap.context` for scoping, cleanup, and framework integration; reusable animation factories and a shared motion language (design tokens for duration and ease); `gsap.defaults` and `gsap.config` for global tuning; coordinating dozens of timelines and ScrollTriggers without conflicts; integration patterns in React, Vue, and other component lifecycles (setup on mount, `revert` / cleanup on unmount); preventing double-init and memory leaks; building a documented, testable, maintainable motion layer for a product team.
 
 At production scale, the enemy is drift — each engineer applies their own durations and eases, animations conflict, ScrollTriggers leak across route changes, and the codebase accumulates disposable one-off tweens. A motion system answers this with a small shared module: a token file (canonical durations, a curated ease palette), factory functions that return timelines rather than running them immediately, and `gsap.context` wrapping every component's animation block so it can be reverted cleanly on unmount. The module is the contract between design intent and implementation; it makes motion reviewable, refactorable, and consistent without requiring every engineer to hold the full GSAP API in their head.
+
+```js
+export const duration = { fast: 0.25, base: 0.45, slow: 0.7 };
+export const ease = { enter: "power3.out", exit: "power2.in" };
+```
 
 **Handle:** Design a small animation system module — ease/duration tokens, two or three reusable timeline factories, `gsap.context`-scoped mount/cleanup for a component, and a light registry coordinating active ScrollTriggers — then prove it mounts, reverts, and re-mounts cleanly across simulated navigation without leaking instances or mismeasuring scroll positions.

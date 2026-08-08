@@ -136,6 +136,25 @@ node reproduce-regression.js
 
 The `set -e` causes the script to exit on any unhandled error. The `exit 125` on build failure tells git to skip untestable commits rather than mark them bad.
 
+```mermaid
+sequenceDiagram
+    participant Dev
+    participant Git as git bisect
+    participant Script as bisect-test.sh
+
+    Dev->>Git: git bisect run ./bisect-test.sh
+    loop each midpoint commit
+        Git->>Git: checkout commit at midpoint
+        Git->>Script: run script
+        Script->>Script: build and reproduce failure
+        Script-->>Git: exit code 0, 1, or 125
+        Git->>Git: mark commit good, bad, or skip
+    end
+    Git-->>Dev: report first bad commit
+```
+
+*`git bisect run` turns the manual good/bad ceremony into an unattended protocol between git and your reproduction script.*
+
 ---
 
 ### Axis 3 in depth: bisecting across layers

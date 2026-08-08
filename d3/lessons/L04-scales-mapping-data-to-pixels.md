@@ -48,6 +48,14 @@ The scale interpolates between those endpoints. For continuous scales, points be
 
 **`d3.scaleSequential()`** and **`d3.scaleDiverging()`** map a continuous numeric domain to a colour interpolator. They are used for heatmaps and choropleth maps where a number should become a colour smoothly.
 
+```js
+const color = d3.scaleSequential()
+  .domain([0, 100])
+  .interpolator(d3.interpolateViridis);
+
+color(72); // → "rgb(94, 201, 98)" — a color string ready for .attr("fill", ...)
+```
+
 ### `.nice()`
 
 Calling `.nice()` on a continuous scale expands the domain outward to round numbers. If your data's max is 973, `nice()` will push the domain to 1,000. This makes axes look human rather than clipped at an awkward value. Call it after you set the domain, before you use the scale.

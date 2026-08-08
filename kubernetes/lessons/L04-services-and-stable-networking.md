@@ -168,6 +168,23 @@ Let's trace a request from scratch so every component clicks into place:
 
 At no point did Pod A need to know any Pod IPs. It only needed the Service name.
 
+```mermaid
+sequenceDiagram
+    participant A as Pod A (frontend)
+    participant DNS as CoreDNS
+    participant Kernel as Node kernel (kube-proxy rules)
+    participant B as Pod B (backend)
+
+    A->>DNS: resolve user-api
+    DNS-->>A: ClusterIP 10.96.45.22
+    A->>Kernel: TCP to 10.96.45.22 port 80
+    Kernel->>B: rewritten to Pod IP 10.244.3.11 port 8080
+    B-->>Kernel: response
+    Kernel-->>A: response
+```
+
+*Pod A never learns a Pod IP — DNS resolves the Service name, and kube-proxy's kernel rules do the rest.*
+
 ---
 
 ## The workflow (copy this)

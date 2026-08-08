@@ -450,6 +450,23 @@ private:
 };
 
 // ---------------------------------------------------------------------------
+```
+
+```mermaid
+stateDiagram-v2
+    [*] --> OwnsNothing: default ctor
+    [*] --> OwnsFd: ctor(path) succeeds
+    OwnsFd --> OwnsNothing: moved from (source)
+    OwnsFd --> OwnsNothing: release()
+    OwnsNothing --> OwnsFd: move ctor/assign (destination)
+    OwnsFd --> [*]: dtor closes fd
+    OwnsNothing --> [*]: dtor is a no-op
+```
+
+*The whole class exists to keep every transition consistent with this one invariant.*
+
+```cpp
+// raii_fd.cpp (continued)
 
 static void risky_work(FileDescriptor& fd, bool explode) {
     fd.write_all("some payload\n");

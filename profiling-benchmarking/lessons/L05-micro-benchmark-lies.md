@@ -175,6 +175,29 @@ measure_my_operation(harness_state, blackhole):
 //               guarded result is Y ns; difference is Z — caused by [warm-up / DCE / folding]"
 ```
 
+The same shape, concretely, in a real harness (JMH, verify current API against its docs before trusting the exact annotations):
+
+```java
+@State(Scope.Benchmark)
+public class HashBenchmark {
+    private String input;
+
+    @Setup
+    public void setup() {
+        input = generateVariedInput(); // runtime-populated, not a literal
+    }
+
+    @Benchmark
+    @Warmup(iterations = 5)
+    @Measurement(iterations = 10)
+    public void hashInput(Blackhole bh) {
+        bh.consume(computeHash(input)); // defeats dead-code elimination
+    }
+}
+```
+
+*A real JMH benchmark: `@Warmup` discards early iterations, `Blackhole.consume()` stops the JIT from deleting the call.*
+
 ---
 
 ## Pitfalls

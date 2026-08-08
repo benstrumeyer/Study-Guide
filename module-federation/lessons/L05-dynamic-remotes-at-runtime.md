@@ -125,6 +125,23 @@ With the MF2 runtime, you are handed a higher-level API that enforces this order
 
 The ordering hazard is especially insidious in React applications because the symptom — multiple React instances — manifests as a confusing runtime error deep inside a component tree, seemingly unrelated to the federation loading code.
 
+```mermaid
+sequenceDiagram
+    participant Host
+    participant Script as remoteEntry script tag
+    participant Container
+
+    Host->>Script: inject and await onload
+    Script-->>Host: window[scope] container registered
+    Host->>Host: __webpack_init_sharing__("default")
+    Host->>Container: init(__webpack_share_scopes__.default)
+    Container-->>Host: sharing negotiated
+    Host->>Container: get("./ExposedModule")
+    Container-->>Host: module factory
+    Host->>Host: factory() returns the module
+```
+*Each step depends on the one before it — skip or reorder any of these and the singleton negotiation fails silently.*
+
 ### The unlock: what dynamic remotes actually enable
 
 Once the URL is data rather than build config, a set of architectural patterns becomes available:

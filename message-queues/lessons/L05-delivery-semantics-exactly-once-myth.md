@@ -57,6 +57,20 @@ Now the producer is in the exact situation from the check story. It has two choi
 
 There is no third choice available to the producer acting alone. It cannot read the broker's mind to determine whether the original message was stored. The network has destroyed that information by losing the acknowledgment.
 
+```mermaid
+sequenceDiagram
+    participant P as Producer
+    participant B as Broker
+
+    P->>B: send message
+    B->>B: store message
+    B-->>P: ack
+    Note over P,B: Ack is lost in transit
+    P->>P: times out, waiting for ack
+    Note over P: Two choices, both risky:<br/>resend (risks duplicate) or don't resend (risks loss)
+```
+*The lost-acknowledgment scenario behind the two-generals impossibility argument.*
+
 This is a variant of the Two Generals Problem, a classic result in distributed systems theory. Two armies need to coordinate an attack. They can only communicate via messengers that may be captured. Neither general can ever be certain the other received their last message, because any "I got it" confirmation is itself subject to capture. The problem proves that perfect agreement over an unreliable channel is impossible — you can get arbitrarily close with enough rounds of confirmation, but you can never eliminate the final uncertainty.
 
 Applied to messaging: the producer and broker are the two generals. The acknowledgment is the messenger. You can add more rounds of confirmation, add sequence numbers, add deduplication IDs — but you cannot eliminate the window of uncertainty without both sides sharing state through a mechanism that is not the unreliable channel itself.
@@ -82,6 +96,13 @@ When a messaging system claims to offer exactly-once semantics, read the fine pr
 This is a real and useful guarantee. Within that boundary, you can rely on it. The problem is what happens the moment you step outside it.
 
 Consider a streaming pipeline that reads from a source topic, transforms the message, and writes to a destination topic — all within the same broker cluster with transactional support enabled. Inside that pipeline, exactly-once semantics hold. The offset advances and the output write commit together. A crash and restart replays from exactly where it left off, with the output write either having committed or not, no ambiguity.
+
+```
+enable.idempotence = true
+transactional.id    = "order-service-producer-1"
+acks                 = "all"
+```
+*Configuration that buys exactly-once semantics — but only within this broker's own transactional boundary.*
 
 Now add one step: after writing to the destination topic, the pipeline also makes an HTTP call to an external payment API. That API is outside the transactional boundary. The broker cannot participate in the API call's atomicity. The pipeline might write to the destination topic, crash before confirming to the payment API, restart, and call the payment API again — and now the payment has been initiated twice even though the within-broker processing was exactly-once.
 

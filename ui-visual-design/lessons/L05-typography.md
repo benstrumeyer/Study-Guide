@@ -42,6 +42,20 @@ The exact ratio is less important than the discipline of using it. What matters 
 
 This directly extends Rung 3 (Visual Hierarchy). Hierarchy is about spending contrast to rank importance. The type scale is your bank account for that contrast. A well-constructed scale means you have big, decisive jumps available when you need them. An accumulated scale means your largest jump is 2px, which buys you almost nothing.
 
+```css
+:root {
+  --text-caption: 12px;
+  --text-body: 16px;
+  --text-lg: 20px;    /* 16 x 1.25 */
+  --text-xl: 25px;    /* 20 x 1.25 */
+  --text-2xl: 31px;   /* 25 x 1.25 */
+}
+
+h1 { font-size: var(--text-2xl); font-weight: 700; line-height: 1.15; }
+p  { font-size: var(--text-body); font-weight: 400; line-height: 1.5; }
+```
+*A Major Third (×1.25) scale generated from the body size — five named steps instead of a dozen accumulated pixel values.*
+
 ### Typeface selection and pairing
 
 A typeface is a family of related fonts (the genus). A font is one specific weight-style-size instance of that typeface (the species). You select typefaces; you use fonts.

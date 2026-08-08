@@ -17,6 +17,17 @@ MongoDB stores data as BSON documents — binary-encoded JSON that adds types li
 
 You talk to MongoDB through mongosh (the interactive shell) or through a language driver; both send commands to the same wire protocol. The fundamental write operations — `insertOne` and `insertMany` — hand you back acknowledgment objects that confirm what was stored and which `_id` values were assigned. Understanding the gap between a document store and a relational row (no fixed columns, nested objects and arrays are first-class, no joins at storage time) is the conceptual foundation everything else builds on.
 
+A BSON document on disk carries richer types than the JSON you typed:
+
+```json
+{
+  "_id": ObjectId("64f1a2b3c4d5e6f7a8b9c0d1"),
+  "sku": "TB-2024",
+  "price": Decimal128("149.99"),
+  "restockedAt": ISODate("2024-03-01T00:00:00Z")
+}
+```
+
 **Handle:** Spin up a local MongoDB instance or a free Atlas tier, connect with mongosh, create a database and a collection, and insert a handful of documents by hand. Then explain in your own words why each document received an `_id`, what type it is, and how BSON differs from plain JSON.
 
 ---
@@ -40,6 +51,15 @@ You talk to MongoDB through mongosh (the interactive shell) or through a languag
 MongoDB's query language is extended through operator objects prefixed with `$`. Comparison operators (`$gt`, `$lt`, `$in`, `$ne`) express range and set membership. Logical operators (`$and`, `$or`, `$not`, `$nor`) compose filters. Element operators (`$exists`, `$type`) test field presence and BSON type. Array operators — particularly `$elemMatch` (match an element satisfying multiple conditions) and `$all` (array must contain every listed value) — are essential once your documents hold arrays, which they frequently do.
 
 Mutation uses a parallel operator vocabulary: `$set` and `$unset` add or remove fields, `$inc` increments a numeric field atomically, `$push` and `$pull` append to and remove from arrays. `updateOne` and `updateMany` apply these operators to matching documents; `replaceOne` swaps the whole document body. Upserts (`{ upsert: true }`) insert when no match is found. Understanding the difference between replacing and patching is critical — a replace wipes every field not in your replacement document.
+
+Filters and updates share the same operator grammar, just aimed in different directions:
+
+```js
+db.orders.updateMany(
+  { status: "pending", total: { $gte: 100 } },
+  { $set: { priority: "high" }, $inc: { touchedCount: 1 } }
+)
+```
 
 **Handle:** Write update statements that surgically modify nested fields and array elements with `$set`, `$push`, and `$pull`; perform an upsert; and demonstrate the difference between replacing a document and updating individual fields with a before/after print.
 
@@ -65,6 +85,11 @@ Without an index, MongoDB performs a collection scan (COLLSCAN), reading every d
 
 **Multikey indexes** index each element of an array field individually, enabling efficient array queries. **Text indexes** support full-text search with stemming and stop-word handling (check current docs for language support). **Partial indexes** index only documents matching a filter expression, keeping the index smaller. **TTL indexes** on a Date field automatically delete documents after a set expiration. The `explain()` method is your diagnostic tool: `executionStats` mode shows stage-by-stage whether your query hit an index, how many keys it scanned, and where time was spent.
 
+```js
+// Equality, Sort, Range
+db.orders.createIndex({ status: 1, customerId: 1, createdAt: -1 })
+```
+
 **Handle:** Take a slow query, run `explain("executionStats")`, build a compound index ordered by the ESR rule that converts the COLLSCAN to an IXSCAN (ideally a covered query), and show the before/after execution statistics side by side.
 
 ---
@@ -89,6 +114,13 @@ A replica set is a group of MongoDB nodes that hold the same data. One node is e
 
 **Write concern** controls how many nodes must acknowledge a write before the driver gets a success response. `w: 1` (primary only) is fast but vulnerable to data loss if the primary fails before replicating; `w: "majority"` waits for a majority of nodes to confirm, making the write durable across a failover. **Read concern** (`local`, `majority`, `linearizable`) controls the recency and isolation guarantees on reads. **Read preference** (`primary`, `primaryPreferred`, `secondary`, etc.) controls which node answers read requests — reading from secondaries can reduce primary load but may return stale data. These are tunable dials: turning up consistency costs latency, turning up availability loosens consistency guarantees.
 
+```js
+db.orders.insertOne(
+  { item: "widget", qty: 5 },
+  { writeConcern: { w: "majority", j: true, wtimeout: 5000 } }
+)
+```
+
 **Handle:** Stand up (or simulate via Atlas) a replica set, force a primary stepdown and watch the election complete, then write a short explanation of what `majority` write concern plus `majority` read concern guarantees about data visibility — and what that combination costs compared to `w: 1` / `local`.
 
 ---
@@ -112,6 +144,10 @@ When you genuinely need to update multiple documents or collections atomically, 
 A sharded cluster distributes data across multiple shards, each of which is itself a replica set. A **mongos** router sits between clients and shards, directing queries based on the **shard key** — a field (or compound of fields) whose value determines which shard holds each document. Config servers store the cluster's metadata and chunk ranges. The entire data space is divided into **chunks** that the balancer migrates between shards to maintain even distribution.
 
 Choosing the shard key is the most consequential and hardest-to-change architectural decision in a sharded deployment. A good key distributes writes evenly (avoiding **hotspots**) and allows queries to be **targeted** to one shard rather than **scatter-gathered** across all of them. **Monotonically increasing keys** (timestamps, auto-increment IDs) are a classic hotspot trap: every new write lands on the same shard. **Hashed sharding** avoids monotonic hotspots by hashing the key value before routing. **Ranged sharding** enables range-based targeting but is more sensitive to key choice. Verify current documentation for chunk size defaults, balancer behavior, and any changes to sharding topology.
+
+```js
+sh.shardCollection("ecommerce.orders", { customerId: 1, createdAt: 1 })
+```
 
 **Handle:** For a high-write workload, evaluate two or three candidate shard keys against distribution and query-targeting criteria, select one with a written rationale, and explain precisely how a monotonically increasing shard key creates a write hotspot and which sharding strategy mitigates it.
 

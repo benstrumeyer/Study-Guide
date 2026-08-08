@@ -64,6 +64,19 @@ A minimal FSM has four ingredients:
 
 The machine can only be in one state at a time. You never need to ask "but what if `isJumping` and `isDucking` are both true?" Because those two conditions cannot both be true when state is represented as a single enum value.
 
+```mermaid
+stateDiagram-v2
+    [*] --> STANDING
+    STANDING --> JUMPING: PRESS_JUMP
+    STANDING --> DUCKING: PRESS_DOWN
+    JUMPING --> DIVING: PRESS_DOWN
+    JUMPING --> STANDING: LAND
+    DUCKING --> STANDING: RELEASE_DOWN
+    DIVING --> STANDING: LAND
+```
+
+*The character controller's full transition graph — every arrow is a recognized input, and every box is a state the character is fully in.*
+
 ### Enum-and-Switch: The Pragmatic First Step
 
 The cheapest way to build an FSM is an enum plus a switch statement:
@@ -185,6 +198,17 @@ A guard is a condition that must be true for a transition to fire. "Press jump" 
 In an enum-and-switch FSM, guards are just `if` statements inside the case. In a state object FSM, they live inside `handleInput` or `update`. Either way, the concept is the same: not every input should cause a transition, only inputs that are both recognized in the current state and whose guard condition is satisfied.
 
 Guards also encode game feel. A coyote-time window (a brief period after walking off a ledge where jumping is still allowed) is implemented as a guard: "allow PRESS_JUMP to transition to JUMPING if `coyoteTimer > 0`, even if `isOnGround` is false." That timer, updated in the STANDING state's exit code and decremented in whatever state follows, captures a design rule that would have been a mystery boolean in the spaghetti version.
+
+```
+function handleInput(input):
+    if input == PRESS_JUMP and (isOnGround or coyoteTimer > 0):
+        transition(JumpingState())
+        coyoteTimer = 0   // consumed — no double jump off the same ledge
+
+function update(dt):
+    if not isOnGround:
+        coyoteTimer -= dt   // ticks down after leaving the ground
+```
 
 ### Hierarchical State Machines (HFSMs)
 

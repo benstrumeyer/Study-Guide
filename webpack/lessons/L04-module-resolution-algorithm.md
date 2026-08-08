@@ -162,6 +162,29 @@ The condition names (`import`, `require`, `types`, `browser`, `node`, `developme
 
 The `exports` field also acts as an **allowlist** — if a path is not listed in `exports`, webpack will refuse to resolve it, even if the file physically exists. This is a deliberate encapsulation mechanism. If you get a resolution error for a path that does exist on disk, check whether the package uses `exports` and whether that sub-path is exported.
 
+```mermaid
+flowchart TD
+    A["import string"] --> B{"Alias match in resolve.alias?"}
+    B -->|"yes"| C["Rewrite specifier to alias target"]
+    B -->|"no"| D{"Specifier shape?"}
+    C --> D
+    D -->|"relative ./ or ../"| E["Resolve against importing file's directory"]
+    D -->|"absolute"| F["Use path literally"]
+    D -->|"bare (e.g. react)"| G["Walk up node_modules from importing file"]
+    E --> H{"Exact file exists?"}
+    H -->|"yes"| Z["Resolved"]
+    H -->|"no"| I["Try each resolve.extensions in order"]
+    I --> J{"File found, or is it a directory?"}
+    J -->|"file found"| Z
+    J -->|"directory"| K["Read package.json mainFields,<br/>or fall back to mainFiles/index"]
+    K --> Z
+    G --> L{"Package directory found?"}
+    L -->|"no"| M["Module not found"]
+    L -->|"yes"| N["Read package.json exports field<br/>(or mainFields if no exports)"]
+    N --> Z
+```
+*The resolver's four-step dance, condensed into the decisions it actually makes.*
+
 ### Symlinks and `resolve.symlinks`
 
 When packages are linked via `npm link`, `yarn link`, or a workspace `node_modules` symlink, the symlink target may live outside your project root. By default, webpack resolves symlinks to their real path before starting resolution (`resolve.symlinks: true`). This can cause subtle issues in monorepos where the same package appears at two real paths.
