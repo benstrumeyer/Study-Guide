@@ -2,7 +2,7 @@
 
 Deep, plain-English, laddered engineering reference guides. Most guides are a 10-rung ladder from beginner to mastery: a **rubric** (rate yourself 1-10), a **concepts** ladder (the route up), a **dictionary** (every term), and **10 lessons** in a consistent house style (Intuition / What's actually happening / The workflow / Produce the artifact / Pitfalls / Terms used / Going deeper). A handful are hands-on lab tracks (L01-L10 exercises).
 
-**239 guides** across  areas.
+**241 guides** across  areas.
 
 ## Roadmaps
 
@@ -112,6 +112,7 @@ Deep, plain-English, laddered engineering reference guides. Most guides are a 10
 - [Message Queues & Event-Driven Architecture — Decoupling Systems in Time](./message-queues/_index.md)
 - [Microservices — Service Boundaries & Inter-Service Communication](./microservices/_index.md)
 - [Module Boundaries](./module-boundaries/_index.md)
+- [MuleSoft & API-Led Integration](./mulesoft-integration/_index.md)
 - [Multi-Tenancy](./multi-tenancy/_index.md)
 - [Node.js — Server-Side JavaScript](./nodejs/_index.md)
 - [Notifications & Email](./notifications-and-email/_index.md)
@@ -123,6 +124,7 @@ Deep, plain-English, laddered engineering reference guides. Most guides are a 10
 - [Realtime Collaboration](./realtime-collaboration/_index.md)
 - [Resilience & Failure Handling — Building Systems That Survive](./resilience-failure-handling/_index.md)
 - [REST — Designing HTTP APIs](./rest/_index.md)
+- [Salesforce Platform Development](./salesforce-platform-development/_index.md)
 - [Search in Product](./search-in-product/_index.md)
 - [Socket.IO — Realtime Engine for Node](./socket-io/_index.md)
 - [System Design — From Requirements to Architecture](./system-design/_index.md)
