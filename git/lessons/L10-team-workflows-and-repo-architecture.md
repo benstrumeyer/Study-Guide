@@ -587,4 +587,4 @@ You have now traveled from "what is a commit?" to "how does a staff engineer set
 
 ---
 
-_This lesson is part of the "Git — Version Control Deeply" series. Previous: [L09 — Rewriting History Safely, Plus Bisect, Hooks, and Submodules](./L09-rewriting-history-safely.md)._
+_This lesson is part of the "Git — Version Control Deeply" series. Previous: [L09 — Rewriting History Safely, Plus Bisect, Hooks, and Submodules](./L09-rewriting-history-safely-bisect-hooks-submodules.md)._

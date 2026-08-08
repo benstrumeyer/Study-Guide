@@ -74,7 +74,7 @@ The sharper CBC failure mode is **predictability**, not reuse. If an attacker ca
 
 ### A worked example of "guaranteed unique" done right: TLS 1.3 record nonces
 
-TLS 1.3 (see the guide's [TLS lesson](../tls/_index.md) for the handshake context) sidesteps the whole "can this deployment coordinate a counter" question by construction. Each connection derives a per-connection `fixed_iv` once, during the handshake, and then combines it with a strictly monotonic 64-bit record sequence number for every record's GCM nonce:
+TLS 1.3 (see the guide's [TLS lesson](../../tcp-tls-quic/_index.md) for the handshake context) sidesteps the whole "can this deployment coordinate a counter" question by construction. Each connection derives a per-connection `fixed_iv` once, during the handshake, and then combines it with a strictly monotonic 64-bit record sequence number for every record's GCM nonce:
 
 ```
 per_record_nonce = fixed_iv XOR pad_to_nonce_length(sequence_number)

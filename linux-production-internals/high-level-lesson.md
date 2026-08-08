@@ -57,7 +57,7 @@ PID, fork, exec, parent/child, process tree, process state (R/S/D/Z), zombie, or
 
 ### Going deeper
 
-[L01 — Processes and Threads](./lessons/L01-the-process-spotter.md)
+[L01 — Processes and Threads](./lessons/L01-processes-and-threads.md)
 
 ---
 
@@ -129,7 +129,7 @@ Pick a running process. Read its `/proc/<pid>/status`, `/proc/<pid>/cmdline`, an
 
 ### Going deeper
 
-[L02 — /proc as an API](./lessons/L02-the-source-reader.md)
+[L02 — /proc as an API](./lessons/L02-proc-as-an-api.md)
 
 ---
 
@@ -201,7 +201,7 @@ CFS, virtual runtime, run queue, `nice`, load average (1/5/15), D-state contribu
 
 ### Going deeper
 
-[L03 — The Scheduler and Load Average](./lessons/L03-the-load-decoder.md)
+[L03 — The Scheduler and Load Average](./lessons/L03-scheduler-and-load.md)
 
 ---
 
@@ -268,7 +268,7 @@ File descriptor, fd table, `RLIMIT_NOFILE`, soft/hard limit, `EMFILE`, `ulimit`,
 
 ### Going deeper
 
-[L04 — File Descriptors and Their Limits](./lessons/L04-the-descriptor-accountant.md)
+[L04 — File Descriptors and Their Limits](./lessons/L04-file-descriptors-and-limits.md)
 
 ---
 
@@ -346,7 +346,7 @@ Blocking/non-blocking I/O, C10K, `epoll_create`/`epoll_ctl`/`epoll_wait`, level-
 
 ### Going deeper
 
-[L05 — epoll and the Event Loops](./lessons/L05-the-multiplexer.md)
+[L05 — epoll and the Event Loops](./lessons/L05-epoll-and-event-loops.md)
 
 ---
 
@@ -412,7 +412,7 @@ Page cache, `available` vs `free`, RSS vs VIRT, minor/major page fault, overcomm
 
 ### Going deeper
 
-[L06 — Memory in Production](./lessons/L06-the-memory-realist.md)
+[L06 — Memory in Production](./lessons/L06-memory-in-production.md)
 
 ---
 
@@ -486,7 +486,7 @@ SIGTERM, SIGINT, SIGHUP, SIGKILL, SIGSTOP, catchable vs uncatchable, default dis
 
 ### Going deeper
 
-[L07 — Signals and Graceful Shutdown](./lessons/L07-the-graceful-operator.md)
+[L07 — Signals and Graceful Shutdown](./lessons/L07-signals-and-graceful-shutdown.md)
 
 ---
 
@@ -564,7 +564,7 @@ cgroups v2, namespaces, controllers (`cpu`, `memory`, `io`, `pids`), `memory.max
 
 ### Going deeper
 
-[L08 — cgroups v2 and How Containers Limit Resources](./lessons/L08-the-container-warden.md)
+[L08 — cgroups v2 and How Containers Limit Resources](./lessons/L08-cgroups-and-containers.md)
 
 ---
 
@@ -646,7 +646,7 @@ USE method (utilization/saturation/errors), `top`/`ps`/`strace`/`lsof`/`ss`/`ios
 
 ### Going deeper
 
-[L09 — The 3am Tool Belt](./lessons/L09-the-incident-responder.md)
+[L09 — The 3am Tool Belt](./lessons/L09-the-3am-tool-belt.md)
 
 ---
 
@@ -708,7 +708,7 @@ Describe, from memory and in your own words, what it would mean if you profiled 
 
 ### Going deeper
 
-[L10 — perf, Flame Graphs, and Judgment](./lessons/L10-the-systems-profiler.md)
+[L10 — perf, Flame Graphs, and Judgment](./lessons/L10-perf-flamegraphs-and-judgment.md)
 
 ---
 

@@ -59,5 +59,5 @@ tags: [security, cryptography, study-guide]
 - [owasp-top-10](../owasp-top-10/_index.md)
 - [web-auth](../web-auth/_index.md)
 - [secrets-management](../secrets-management/_index.md)
-- [tls](../tls/_index.md)
+- [tls](../tcp-tls-quic/_index.md)
 - [authorization](../authorization/_index.md)

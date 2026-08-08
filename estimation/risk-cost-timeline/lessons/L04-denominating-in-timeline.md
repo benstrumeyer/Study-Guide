@@ -18,7 +18,7 @@ And think about a wedding cake. You cannot decorate it until it's baked, and you
 
 ### Ranges, not points — the discipline carries over
 
-This rung does not re-teach what the sibling ladder already established: that a point estimate is a weather cone collapsed to a dot, that the honest unit of an estimate is a range, and that the range width *is* the information. (See [estimation / L05 — ranges, not points](../../estimation/lessons/L05-ranges-not-points.md).) Assume all of that. What's new here is the operator layer on top: once you have an honest range, how do you present a *date* in a way a non-technical decision-maker can act on?
+This rung does not re-teach what the sibling ladder already established: that a point estimate is a weather cone collapsed to a dot, that the honest unit of an estimate is a range, and that the range width *is* the information. (See [estimation / L05 — ranges, not points](../../lessons/L05-ranges-not-points.md).) Assume all of that. What's new here is the operator layer on top: once you have an honest range, how do you present a *date* in a way a non-technical decision-maker can act on?
 
 ### The critical path is what you actually range
 
