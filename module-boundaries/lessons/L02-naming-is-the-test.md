@@ -166,5 +166,5 @@ See [../dictionary.md](../dictionary.md) for definitions of: module boundary, se
 - [L03 — One Reason to Change](./L03-one-reason-to-change.md): the historical version of this same test — instead of asking "can I name it," ask "do its commits share a cause."
 - [L04 — The Four Shapes](./L04-four-shapes.md): once a module is nameable, its name usually reveals which of the four shapes it is.
 - [L07 — Premature Abstraction](./L07-premature-abstraction.md): what happens when a vague, generically-named shared module acquires a second, unrelated consumer.
-- [../../refactoring/_index.md](../../refactoring/_index.md): naming is one of the cheapest refactoring moves that exists — renaming toward precision is often the whole fix.
+- ../../refactoring/_index.md: naming is one of the cheapest refactoring moves that exists — renaming toward precision is often the whole fix.
 - [../../code-review/_index.md](../../code-review/_index.md): "what would you call this file" is a fast, low-conflict review question that surfaces boundary problems without arguing about line counts.

@@ -12,7 +12,7 @@ tags:
 
 > ~208 specific, concise process rules for operating as a staff-level engineer without stepping on the landmines that quietly end careers, break production, or cost money. **The pattern behind every rule: the cost is asymmetric.** The careless path works 99 times out of 100; the 100th takes down prod, leaks data, or loses a customer. Staff engineers reflexively default to the safe move — these are those defaults, written down.
 
-The origin of this list (the single-file version) is [venn/occupational-hazards](../venn/occupational-hazards.md); this collection is the sharpened, built-out canonical version — one folder per protection area.
+The origin of this list (the single-file version) is venn/occupational-hazards; this collection is the sharpened, built-out canonical version — one folder per protection area.
 
 ## The 15 protection areas
 

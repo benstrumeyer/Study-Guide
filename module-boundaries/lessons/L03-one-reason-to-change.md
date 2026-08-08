@@ -176,5 +176,5 @@ See [../dictionary.md](../dictionary.md) for definitions of: responsibility, sea
 - [L07-premature-abstraction.md](./L07-premature-abstraction.md) — the mirror-image mistake: merging on shared pattern without shared reason.
 - [L08-god-component.md](./L08-god-component.md) — applying this exercise at screen-component scale, with a worked graph of `VideoCoachScreen.tsx`.
 - [L09-boundaries-under-change.md](./L09-boundaries-under-change.md) — what it looks like when a once-real boundary stops being one, and how to notice.
-- [../../refactoring/_index.md](../../refactoring/_index.md) — general technique for restructuring code once you've decided where the seams are.
+- ../../refactoring/_index.md — general technique for restructuring code once you've decided where the seams are.
 - [../../reading-codebases/_index.md](../../reading-codebases/_index.md) — more on using version history as a primary source when studying unfamiliar code.

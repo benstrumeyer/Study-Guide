@@ -324,7 +324,7 @@ A class with a constructor, methods, and zero instance fields — every method c
 ## Related Guides
 
 - [frontend-architecture-tradeoffs](../frontend-architecture-tradeoffs/_index.md) — the broader tradeoff space this guide's boundary decisions live inside
-- [refactoring](../refactoring/_index.md) — the general mechanics of the moves listed above
+- refactoring — the general mechanics of the moves listed above
 - [domain-driven-design](../domain-driven-design/_index.md) — bounded contexts, the system-level analog of a module boundary
 - [api-design-beyond-rest](../api-design-beyond-rest/_index.md) and [data-modeling](../data-modeling/_index.md) — boundary design applied to APIs and data, your named weak areas
 - [testing-strategy](../testing-strategy/_index.md) and [writing-good-tests](../writing-good-tests/_index.md) — what a seam (see [L06](./lessons/L06-extract-for-a-seam.md)) is actually for

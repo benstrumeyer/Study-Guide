@@ -218,4 +218,4 @@ See [../dictionary.md](../dictionary.md) for: rule of three, cache-aside, DRY, c
 - [L09 — Boundaries Under Change](./L09-boundaries-under-change.md) — what to do once a premature abstraction has already grown callers and inlining is no longer a five-minute fix.
 - [../../api-design-beyond-rest/_index.md](../../api-design-beyond-rest/_index.md) — wire-format-as-shared-fact, worked in full for API contracts specifically.
 - [../../data-modeling/_index.md](../../data-modeling/_index.md) — the same "is this the same fact or a coincidence" question, applied to schemas instead of functions.
-- [../../refactoring/_index.md](../../refactoring/_index.md) — the mechanics of inlining a function back into its caller safely.
+- ../../refactoring/_index.md — the mechanics of inlining a function back into its caller safely.

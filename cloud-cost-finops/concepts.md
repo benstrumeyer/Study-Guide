@@ -2,7 +2,7 @@
 
 Most cloud cost problems are not pricing surprises — they are the predictable consequence of architectural decisions made without a cost model. This ladder climbs from knowing that cloud resources cost money up through reading the bill, understanding what drives each line item, estimating before you build, reasoning through build-vs-buy, pulling the principal optimization levers, making cost observable, embedding cost into architectural tradeoffs, measuring unit economics, and finally shaping how the whole team thinks about money. Each rung depends on the ones below it: you cannot optimize (Rung 6) what you cannot observe (Rung 7 runs parallel), and you cannot observe what you have never modeled (Rung 4). Work them in order. The upper rungs are not new ideas — they are the lower moves applied systematically, in public, on behalf of other people and the product's viability.
 
-This guide pairs with [Backend Architecture Tradeoffs](../backend-architecture-tradeoffs/_index.md) (where the same decisions are examined for latency and reliability), [Estimation](../estimation/_index.md) (which teaches the modeling muscle), and [Operator Language](../operator-language/_index.md) (which gives vocabulary for the business side of these conversations).
+This guide pairs with [Backend Architecture Tradeoffs](../backend-architecture-tradeoffs/_index.md) (where the same decisions are examined for latency and reliability), [Estimation](../estimation/_index.md) (which teaches the modeling muscle), and Operator Language (which gives vocabulary for the business side of these conversations).
 
 ---
 

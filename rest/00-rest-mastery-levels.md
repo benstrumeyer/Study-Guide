@@ -445,4 +445,4 @@ Start at Level 1. When you can answer every ✅ checklist question for a level w
 
 ---
 
-*After Level 8, return to [05-graphql-and-api-design](../doxy-me/learn/05-graphql-and-api-design.md) — the pain points you just learned are exactly what GraphQL was designed to solve.*
+*After Level 8, return to 05-graphql-and-api-design — the pain points you just learned are exactly what GraphQL was designed to solve.*

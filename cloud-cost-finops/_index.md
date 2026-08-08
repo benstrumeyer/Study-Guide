@@ -29,4 +29,4 @@ tags:
 ## Cross-links
 - [Backend Architecture Tradeoffs](../backend-architecture-tradeoffs/_index.md)
 - [Estimation](../estimation/_index.md)
-- [Operator Language](../operator-language/_index.md)
+- Operator Language

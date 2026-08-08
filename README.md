@@ -2,7 +2,7 @@
 
 Deep, plain-English, laddered engineering reference guides. Most guides are a 10-rung ladder from beginner to mastery: a **rubric** (rate yourself 1-10), a **concepts** ladder (the route up), a **dictionary** (every term), and **10 lessons** in a consistent house style (Intuition / What's actually happening / The workflow / Produce the artifact / Pitfalls / Terms used / Going deeper). A handful are hands-on lab tracks (L01-L10 exercises).
 
-**241 guides** across  areas.
+**245 guides** across  areas.
 
 ## Roadmaps
 
@@ -253,12 +253,16 @@ Deep, plain-English, laddered engineering reference guides. Most guides are a 10
 - [Decision-Making Under Uncertainty — Betting Well Without Complete Information](./decision-making/_index.md)
 - [Engineering Communication & Collaboration — How Writing, Meetings & Influence Scale a Staff Engineer](./engineering-communication/_index.md)
 - [Estimation & Work Breakdown — From Vague Feature to Credible Plan](./estimation/_index.md)
+- [Habit Formation](./habit-formation/_index.md)
 - [Linear — Product & Issue Management for Software Teams](./linear/_index.md)
+- [Mentoring & Coaching](./mentoring-coaching/_index.md)
 - [Occupational Hazards — How Not to Blow Up Your Own Codebase](./occupational-hazards/_index.md)
 - [Problem Reasoning & Engineering Judgment — From Reacting to the Ask to Architecting the Question](./problem-reasoning/_index.md)
 - [Processes — How to Not Blow Everything Up](./processes/_index.md)
 - [Risk Management for Engineers — Seeing the Iceberg Before You Hit It](./risk-management/_index.md)
+- [Staff-Level Thinking](./staff-level-thinking/_index.md)
 - [Systems Thinking — Seeing the Whole, Not the Parts](./systems-thinking/_index.md)
+- [The Only Engineer](./only-engineer/_index.md)
 
 ## Product, Design & UX
 

@@ -267,4 +267,4 @@ A rules function's argument list *is* a small, forced data model — `PhaseMarki
 - [L07 — Premature Abstraction](./L07-premature-abstraction.md): the opposite failure — extracting to share code with an imagined second consumer instead of extracting because a real test needed the seam.
 - [../../testing-strategy/_index.md](../../testing-strategy/_index.md): where unit vs. integration tradeoffs get their own full treatment, including when integration tests are the better first investment.
 - [../../writing-good-tests/_index.md](../../writing-good-tests/_index.md): more on reading a hard-to-write test as a design signal rather than a chore.
-- [../../refactoring/_index.md](../../refactoring/_index.md): the general discipline of changing structure without changing behavior, which step 6 of the workflow above leans on.
+- ../../refactoring/_index.md: the general discipline of changing structure without changing behavior, which step 6 of the workflow above leans on.

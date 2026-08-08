@@ -267,5 +267,5 @@ blast radius.
   cheap substitute for bypass, referenced above.
 - [`./L06-reversibility-at-the-keyboard.md`](./L06-reversibility-at-the-keyboard.md) — why the org's controls are
   mostly just reversibility enforced by policy instead of by habit.
-- [`../../working-in-engineering-teams/concepts.md`](../../working-in-engineering-teams/concepts.md) — the broader
+- `../../working-in-engineering-teams/concepts.md` — the broader
   skill of disagreeing productively with a team, of which arguing a control is one instance.

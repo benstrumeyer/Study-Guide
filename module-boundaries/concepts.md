@@ -4,7 +4,7 @@ Every boundary you draw costs something. An import line, a layer of indirection,
 
 You already do this well in one half of your codebase and badly in the other, and the split is instructive. `SnowboardingExplained/backend/mobile/src/services/` contains six singletons applying four genuinely distinct patterns — a Map-based registry with animated presets (`globalCameraManager`), pub/sub with an unsubscribe closure (`voice`), cache-aside over disk with exponential-backoff retry (`frameExtractionService`, `poseAnalysisService`), and a pure-function module (`videoMetadataService`). Nobody arrives at four correct patterns by accident. Your instinct for non-React boundaries is sound. Then `VideoCoachScreen.tsx` is 1,678 lines with camera lifecycle, phase marking, and playback braided together — while `usePhaseMarking.ts` (133 lines) and `useContextCollection.ts` (132) prove you extract cleanly the moment you can *see* the seam. The gap is not skill. It is that React hides its seams better than a service layer does.
 
-**Companion guides:** [refactoring](../refactoring/_index.md) for the mechanics of moving code safely, [frontend-architecture-tradeoffs](../frontend-architecture-tradeoffs/_index.md) for the layer above this one, [testing-strategy](../testing-strategy/_index.md) because testability is the sharpest boundary detector you have, and [data-modeling](../data-modeling/_index.md) plus [api-design-beyond-rest](../api-design-beyond-rest/_index.md) — both of which are boundary problems wearing different hats. Start at [Rung 1](./lessons/L01-cost-of-a-boundary.md); the [rubric](./rubric.md) tells you where you actually are.
+**Companion guides:** refactoring for the mechanics of moving code safely, [frontend-architecture-tradeoffs](../frontend-architecture-tradeoffs/_index.md) for the layer above this one, [testing-strategy](../testing-strategy/_index.md) because testability is the sharpest boundary detector you have, and [data-modeling](../data-modeling/_index.md) plus [api-design-beyond-rest](../api-design-beyond-rest/_index.md) — both of which are boundary problems wearing different hats. Start at [Rung 1](./lessons/L01-cost-of-a-boundary.md); the [rubric](./rubric.md) tells you where you actually are.
 
 ---
 
@@ -170,7 +170,7 @@ The reason a single-consumer shared module is worse than duplication is that it 
 
 Where this rung is wrong: some abstractions must be built before the second caller, because retrofitting them is prohibitively expensive. Auth, logging, error taxonomies, and anything touching a wire format are worth designing up front — the third caller arrives after the format is frozen, and "we'll generalise later" means "we'll have three incompatible shapes forever." The rule of three is for behaviour you control and can cheaply change, which is most but not all of an app.
 
-Related: [refactoring](../refactoring/_index.md), [software-engineering-fundamentals](../software-engineering-fundamentals/_index.md).
+Related: refactoring, [software-engineering-fundamentals](../software-engineering-fundamentals/_index.md).
 
 ---
 
@@ -206,7 +206,7 @@ Do it incrementally and in this order: extract pure rules first (no React, safes
 
 Where this rung is wrong: some large files are fine. A file that is long because it contains one long linear process — a wizard, a big form, a state machine's transition table — has one reason to change and splitting it just distributes the process across files where you can no longer read it in order. Length is a symptom, not the disease. Check for tangled concerns before you check for lines.
 
-Related: [refactoring](../refactoring/_index.md), [reading-codebases](../reading-codebases/_index.md).
+Related: refactoring, [reading-codebases](../reading-codebases/_index.md).
 
 ---
 

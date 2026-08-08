@@ -4,15 +4,13 @@ type: index
 tags:
   - type/index
   - topic/operations
-  - company/interpret
-  - interview/round-2
 ---
 
 # Processes — How to Not Blow Everything Up
 
-> The operational-safety curriculum behind the Interpret **Director of Systems (Round 2)** round. The one sentence she needs to believe: *"I won't make your integrations and your data my mess — I build for reliability, I change things safely, and when something breaks I own it and make it un-break-able."* Every guide below is a full 10-rung ladder (beginner → mastery) with diagrams, tailored to a fragmented, AI-glued SaaS estate carrying real participant PII.
+> An operational-safety curriculum for engineers who own integrations and data in a fragmented, AI-glued SaaS estate carrying real user PII. The premise: build for reliability, change things safely, and when something breaks, own it and make it un-break-able. Every guide below is a full 10-rung ladder (beginner to mastery) with diagrams.
 
-## The deep guides (built for this round)
+## The deep guides
 
 - [Integration Reliability](./integration-reliability/_index.md) — Webhooks, Idempotency & Not Losing Data Between Systems
 - [Hardening AI-Generated Code](./hardening-ai-generated-code/_index.md) — Shipping the 20% That Makes It Safe
@@ -37,10 +35,6 @@ These general ladders cover the same muscles from the broader workspace — dril
 - [Testing in CI](../testing-in-ci/_index.md) · [Writing Good Tests](../writing-good-tests/_index.md) · [Quality Assurance](../quality-assurance/_index.md) — the green-pipeline promise.
 - [The Only Engineer](../only-engineer/_index.md) — docs-as-survival, ruthless prioritization, translating eng↔business.
 
-## How to use this for Round 2
+## How to use this collection
 
-Pair this collection with the round cheat-sheets:
-- [Round 2 — Study Guide](../interpret/round-2/study-guide.md) and [Director of Systems Study Guide](../interpret/round-2/director-of-systems-study-guide.md) — the section-by-section talking points; each topic here is the deep dive behind a section there.
-- [Interpret — Assembled Architecture](../interpret/round-2/interpret-architecture.md) — the real stack → PanelOps → migration thread.
-
-**Read order for the room:** Integration Reliability → Safe Change → Incident Response for Integrations → Environments & Deploys (the uptime spine), then Hardening AI-Generated Code and MCP & Agent Governance (the differentiators), then Data Migration Safety and Backups & Disaster Recovery (the data-trust close).
+**Read order:** Integration Reliability → Safe Change → Incident Response for Integrations → Environments & Deploys (the uptime spine), then Hardening AI-Generated Code and MCP & Agent Governance (the differentiators), then Data Migration Safety and Backups & Disaster Recovery (the data-trust close).

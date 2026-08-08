@@ -294,4 +294,4 @@ equally" is functionally the same message as "nothing does." And leave the escap
 and logged rather than forbidden — people will need them, and a documented break-glass path is the
 difference between a known exception and a shadow workflow. See
 [staff-level thinking](../staff-level-thinking/_index.md) and
-[working in engineering teams](../working-in-engineering-teams/concepts.md).
+working in engineering teams.

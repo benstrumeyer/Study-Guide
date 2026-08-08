@@ -220,6 +220,6 @@ See the [dictionary](../dictionary.md) for: boundary, coupling, cohesion, seam, 
 - [L06 — Extract for a Seam](./L06-extract-for-a-seam.md): the testing rationale behind pulling `canMarkPhase`-style rules out first.
 - [L04 — The Four Shapes](./L04-four-shapes.md): the hook/component/screen/service taxonomy this lesson's split produces.
 - [L09 — Boundaries Under Change](./L09-boundaries-under-change.md): what happens when a split like this one erodes later — pass-through props, circular imports, and when merging back is the right call.
-- [../../refactoring/_index.md](../../refactoring/_index.md): general technique for restructuring working code without changing behavior.
+- ../../refactoring/_index.md: general technique for restructuring working code without changing behavior.
 - [../../react/_index.md](../../react/_index.md): hooks, rendering, and component design in more depth.
 - [../../staff-level-thinking/_index.md](../../staff-level-thinking/_index.md): on judging which structural decisions are load-bearing versus cosmetic.

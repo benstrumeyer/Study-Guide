@@ -238,5 +238,5 @@ See [../dictionary.md](../dictionary.md) for: boundary, coupling, seam, module-i
 - [L07 — Premature Abstraction](./L07-premature-abstraction.md) — the sibling failure mode: a boundary that was wrong from the start, not one that decayed.
 - [L08 — The God Component](./L08-god-component.md) — the split-in-order recipe this lesson's merge-back sometimes has to partially undo.
 - [L10 — Designing for a Team](./L10-designing-for-a-team.md) — what it costs a team, not just you, when stale boundaries aren't re-checked.
-- [../../refactoring/_index.md](../../refactoring/_index.md) — the general discipline of reversible structural change, of which boundary reversal is one instance.
+- ../../refactoring/_index.md — the general discipline of reversible structural change, of which boundary reversal is one instance.
 - [../../debugging/_index.md](../../debugging/_index.md) — for the circular-import-as-runtime-bug case specifically: treating a structural defect as a debugging problem first, then a design problem.

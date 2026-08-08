@@ -220,7 +220,7 @@ A privacy policy that says "we may use your data for various purposes" does not 
 
 **Practice:** Map your current product's processing activities to lawful bases. Find at least one activity that currently has no documented basis and one that is relying on legitimate interests without a documented LIA.
 
-**See also:** [../interpret/research-ops-app/27-compliance-regimes.md](../interpret/research-ops-app/27-compliance-regimes.md) for how these requirements land in a research-platform context.
+**See also:** ../interpret/research-ops-app/27-compliance-regimes.md for how these requirements land in a research-platform context.
 
 **Bridge to L04 — CCPA/CPRA:**
 GDPR is opt-in and principles-based. CCPA/CPRA is primarily opt-out and more targeted. Many organizations must satisfy both simultaneously for the same users. L04 maps the CCPA/CPRA framework and identifies where it overlaps with and diverges from GDPR — so you can build one system that satisfies both rather than two parallel compliance stacks.

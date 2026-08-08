@@ -32,4 +32,4 @@ tags:
 - [Pinecone](../pinecone/_index.md)
 - [MCP & Agent Governance](../processes/mcp-agent-governance/_index.md)
 - [Hardening AI-Generated Code](../processes/hardening-ai-generated-code/_index.md)
-- [Mindex Architecture](../mindex-architecture/_index.md)
+- Mindex Architecture

@@ -159,6 +159,6 @@ graph TD
 - [L08 — The God Component](./lessons/L08-god-component.md)
 - [L09 — Boundaries Under Change](./lessons/L09-boundaries-under-change.md)
 - [L10 — Designing for a Team](./lessons/L10-designing-for-a-team.md)
-- [Refactoring](../refactoring/_index.md) — the mechanics of moving code safely once you've picked a seam
+- Refactoring — the mechanics of moving code safely once you've picked a seam
 - [Reading Codebases](../reading-codebases/_index.md) — how to build the state/effect graph in an unfamiliar file
 - [Code Review](../code-review/_index.md) — spotting these symptoms in someone else's diff before they compound

@@ -151,5 +151,5 @@ What's deliberately not on this rent-paying list: eslint-plugin-boundaries with 
 - [L09 — Boundaries Under Change](./lessons/L09-boundaries-under-change.md)
 - [Debugging](../debugging/_index.md)
 - [Dev Tooling Hygiene](../dev-tooling-hygiene/_index.md)
-- [Refactoring](../refactoring/_index.md)
+- Refactoring
 - [Reading Codebases](../reading-codebases/_index.md)
