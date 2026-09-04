@@ -8,6 +8,17 @@ Deep, plain-English, laddered engineering reference guides. Most guides are a 10
 
 - [Learning Roadmaps](./roadmaps/README.md) — curated prereq order for Backend, Frontend and System Design
 
+## Tools & Vendor Selection
+
+Not ladders — decision matrices. One file per tool, each teaching the **class** it belongs to:
+the alternatives named, what each is genuinely for, and the one axis that actually separates
+them, with a pointer back to the concept guide for the theory.
+
+- [Tools Knowledge Base](./tools/README.md) — 20 tools across 13 classes: headless CMS, auth,
+  serverless Postgres, payments, transactional email, edge compute, object storage, app hosting,
+  meta-frameworks, bot mitigation, job queues, observability, analytics, browser automation and
+  JVM/.NET web frameworks
+
 ## Languages & CS Fundamentals
 
 - [C# / .NET — ASP.NET Core, EF Core, LINQ](./csharp-dotnet/_index.md)
